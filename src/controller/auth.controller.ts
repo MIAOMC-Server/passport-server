@@ -1,11 +1,12 @@
 import { processReadCurrent, processUserLogin, processUserRegister, processUserUpdate } from '@processor/auth.processor'
 import { processProfileSelect } from '@processor/auth.processor'
-import { ProfileSelectRequest, UserLogin, UserLogout, UserRegistration } from '@schema/auth.schema'
+import { ProfileSelectRequest, UserLogin, UserLogout, UserRegistration, UserSettings } from '@schema/auth.schema'
 import { AuditService } from '@service/audit.service'
 import { checkPasswd } from '@service/passwd.service'
 import { findPlayerByUser } from '@service/player.service'
 import { revokeAllSession, revokeSessionToken } from '@service/session.service'
 import { findTicket } from '@service/ticket.service'
+import { updateUserLastLogin } from '@service/user.service'
 import { isEmail, objectToSnakeCase, structuredResponse } from '@util/common.util'
 import { setSecureCookie, SetSecureCookieConfig } from '@util/cookie.util'
 import { logger } from '@util/logger.util'
@@ -96,6 +97,8 @@ export const loginRequestHandler = async (req: FastifyRequest<{ Body: UserLogin 
         })
 
         const { sessionToken, ...safeSession } = result.data!.session || {}
+
+        await updateUserLastLogin(result.data!.user.uid)
 
         const cookieOptions: SetSecureCookieConfig = {
             name: 'passport-session',
@@ -247,10 +250,7 @@ export const fetchCurrentUserHandler = async (req: FastifyRequest, reply: Fastif
     }
 }
 
-export const userSettingsHandler = async (
-    req: FastifyRequest<{ Body: Partial<{ email: string; password: string; display_name: string }> }>,
-    reply: FastifyReply
-) => {
+export const userSettingsHandler = async (req: FastifyRequest<{ Body: UserSettings }>, reply: FastifyReply) => {
     logger.debug('controller/auth', 'Received user settings update request')
     if (!req.session?.data)
         return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))

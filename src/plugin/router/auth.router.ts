@@ -2,10 +2,11 @@ import {
     fetchCurrentUserHandler,
     loginRequestHandler,
     logoutRequestHandler,
-    registrationRequestsHandler
+    registrationRequestsHandler,
+    userSettingsHandler
 } from '@controller/auth.controller'
 import { sessionHook } from '@plugin/hook/session.hook'
-import { userLoginSchema, userLogoutSchema, userRegistrationSchema } from '@schema/auth.schema'
+import { userLoginSchema, userLogoutSchema, userRegistrationSchema, userSettingsSchema } from '@schema/auth.schema'
 import { FastifyInstance, FastifyPluginAsync, FastifyPluginOptions } from 'fastify'
 import { ZodTypeProvider } from 'fastify-type-provider-zod'
 
@@ -23,4 +24,5 @@ export const authRouter: FastifyPluginAsync = async (fastify: FastifyInstance, _
     router.get('/logout', logoutRequestHandler)
 
     router.get('/me', fetchCurrentUserHandler)
+    router.patch('/settings', { schema: { body: userSettingsSchema } }, userSettingsHandler)
 }

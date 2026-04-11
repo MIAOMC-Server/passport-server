@@ -31,3 +31,34 @@ export const userLogoutSchema = z.object({
 })
 
 export type UserLogout = z.infer<typeof userLogoutSchema>
+
+export const userSettingsSchema = z
+    .object({
+        email: z.email().optional(),
+        password: z.string().optional(),
+        display_name: z.string().min(1).optional(),
+        displayName: z.string().min(1).optional()
+    })
+    .strict()
+    .superRefine((data, ctx) => {
+        const provided = [data.email, data.password, data.display_name, data.displayName].filter(
+            (value) => typeof value === 'string'
+        ).length
+
+        if (provided === 0) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'At least one field must be provided'
+            })
+            return
+        }
+
+        if (provided > 1) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'Only one field can be updated at a time'
+            })
+        }
+    })
+
+export type UserSettings = z.infer<typeof userSettingsSchema>
