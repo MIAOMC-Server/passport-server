@@ -1,4 +1,5 @@
 import { Prisma } from '@generated/prisma/client'
+import { UserUpdateInput } from '@generated/prisma/models'
 import { insertUser, readUser, readUserList, readUserWithProfiles, updateUser } from '@repo/user.repo'
 import { UserRegistrationData } from '@schema/auth.schema'
 import { checkPasswd, hashPasswd } from '@service/passwd.service'
@@ -221,5 +222,26 @@ export const updateUserLastLogin = async (userId: string) => {
     } catch (err) {
         logger.error('service/user', 'Error updating user last login', err)
         return structuredReturn(false, 500, 'Error updating user last login')
+    }
+}
+
+export const updateUserSettings = async (userId: string, settings: Partial<UserUpdateInput>) => {
+    logger.debug('service/user', 'Updating user settings', { userId, settings })
+
+    const allowedFields: (keyof UserUpdateInput)[] = ['email', 'displayName', 'password']
+
+    if (Object.keys(settings).some((key) => !allowedFields.includes(key as keyof UserUpdateInput))) {
+        return structuredReturn(false, 400, 'Invalid fields in settings update')
+    }
+
+    try {
+        const updatedUser = await updateUser('id', userId, settings)
+
+        if (!updatedUser) return structuredReturn(false, 500, 'Failed to update user settings')
+
+        return structuredReturn(true, 200, 'User settings updated successfully', updatedUser)
+    } catch (err) {
+        logger.error('service/user', 'Error updating user settings', err)
+        return structuredReturn(false, 500, 'Error updating user settings')
     }
 }

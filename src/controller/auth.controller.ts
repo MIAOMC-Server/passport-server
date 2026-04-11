@@ -1,4 +1,4 @@
-import { processReadCurrent, processUserLogin, processUserRegister } from '@processor/auth.processor'
+import { processReadCurrent, processUserLogin, processUserRegister, processUserUpdate } from '@processor/auth.processor'
 import { processProfileSelect } from '@processor/auth.processor'
 import { ProfileSelectRequest, UserLogin, UserLogout, UserRegistration } from '@schema/auth.schema'
 import { AuditService } from '@service/audit.service'
@@ -243,6 +243,29 @@ export const fetchCurrentUserHandler = async (req: FastifyRequest, reply: Fastif
             .send(structuredResponse(true, 200, 'message.auth.current_user_fetched', processResult.data))
     } catch (error) {
         logger.error('controller/auth', 'Error processing fetch current user request', error)
+        return reply.status(500).send(structuredResponse(false, 500, 'error.internal_server_error'))
+    }
+}
+
+export const userSettingsHandler = async (
+    req: FastifyRequest<{ Body: Partial<{ email: string; password: string; display_name: string }> }>,
+    reply: FastifyReply
+) => {
+    logger.debug('controller/auth', 'Received user settings update request')
+    if (!req.session?.data)
+        return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
+    try {
+        const userId = req.session.data.user_id
+        const updateResult = await processUserUpdate(userId, req.body)
+
+        if (!updateResult.code || !updateResult.status)
+            return reply
+                .status(400)
+                .send(structuredResponse(false, 400, updateResult.message || 'error.internal_server_error'))
+
+        return reply.status(200).send(structuredResponse(true, 200, 'message.auth.user_settings_updated'))
+    } catch (error) {
+        logger.error('controller/auth', 'Error processing user settings update request', error)
         return reply.status(500).send(structuredResponse(false, 500, 'error.internal_server_error'))
     }
 }

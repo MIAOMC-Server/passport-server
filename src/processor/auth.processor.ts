@@ -1,15 +1,15 @@
 import { User } from '@generated/prisma/client'
 import { processSessionGeneration } from '@processor/session.processor'
 import { UserRegistrationData } from '@schema/auth.schema'
-import { verifyPasswd } from '@service/auth.service'
+import { updateUserPasswd, verifyPasswd } from '@service/auth.service'
 import { sendEmail, sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { checkPasswd } from '@service/passwd.service'
 import { findPlayer } from '@service/player.service'
 import { SessionData, updateSession } from '@service/session.service'
 import { findTicket, updateTicketData } from '@service/ticket.service'
-import { createUser, findUser, findUserWithProfiles, generateUsername } from '@service/user.service'
+import { createUser, findUser, findUserWithProfiles, generateUsername, updateUserSettings } from '@service/user.service'
 import emailTemplates from '@template/mailTemplates'
-import { objectToSnakeCase, omitDeepKeys, structuredReturn } from '@util/common.util'
+import { isEmail, objectToSnakeCase, omitDeepKeys, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
 import { getPlayerAvatarUrl } from '@util/mcavatar.util'
 
@@ -218,5 +218,96 @@ export const processReadCurrent = async (session: SessionData) => {
     } catch (error) {
         logger.error('processor/auth', 'Error processing read current user', error)
         return structuredReturn(false, 500, 'Error processing read current user')
+    }
+}
+
+export const processUserUpdate = async (
+    userId: string,
+    updateData: Partial<{ email: string; password: string; displayName: string; display_name: string }>
+) => {
+    const normalizedDisplayName = updateData.displayName ?? updateData.display_name
+    logger.debug('processor/auth', 'Processing user update', {
+        userId,
+        updateData: omitDeepKeys(updateData, ['password'])
+    })
+    try {
+        const fieldsToUpdate = [
+            typeof updateData.password === 'string' ? 'password' : null,
+            typeof updateData.email === 'string' ? 'email' : null,
+            typeof normalizedDisplayName === 'string' ? 'displayName' : null
+        ].filter((field): field is 'password' | 'email' | 'displayName' => field !== null)
+
+        if (fieldsToUpdate.length === 0) {
+            return structuredReturn(false, 400, 'No valid fields to update')
+        }
+
+        if (fieldsToUpdate.length > 1) {
+            return structuredReturn(false, 400, 'Only one field can be updated at a time')
+        }
+
+        if (updateData.password) {
+            const checkPasswdResult = await checkPasswd(updateData.password)
+            if (!checkPasswdResult.status)
+                return structuredReturn(
+                    false,
+                    checkPasswdResult.code || 500,
+                    checkPasswdResult.message || 'Invalid password'
+                )
+
+            const userPasswdUpdateResult = await updateUserPasswd('id', userId, updateData.password)
+            if (!userPasswdUpdateResult.status)
+                return structuredReturn(
+                    false,
+                    userPasswdUpdateResult.code || 500,
+                    userPasswdUpdateResult.message || 'Error updating password'
+                )
+        }
+
+        // TODO 上线前需要添加邮箱更新后发送通知邮件的功能
+        if (updateData.email) {
+            const checkEmailResult = await isEmail(updateData.email)
+            if (!checkEmailResult.status) return structuredReturn(false, 400, 'Invalid email')
+
+            const existingEmailResult = await findUser('email', updateData.email)
+
+            if (existingEmailResult.status && existingEmailResult.data) {
+                if (existingEmailResult.data.id === userId)
+                    return structuredReturn(false, 400, 'New email is the same as the current email')
+
+                return structuredReturn(false, 400, 'Invalid email')
+            }
+
+            if (!existingEmailResult.status && existingEmailResult.code !== 404)
+                return structuredReturn(
+                    false,
+                    existingEmailResult.code || 500,
+                    existingEmailResult.message || 'Error checking email availability'
+                )
+
+            const userEmailUpdateResult = await updateUserSettings(userId, { email: updateData.email })
+            if (!userEmailUpdateResult.status)
+                return structuredReturn(
+                    false,
+                    userEmailUpdateResult.code || 500,
+                    userEmailUpdateResult.message || 'Error updating email'
+                )
+        }
+
+        if (normalizedDisplayName) {
+            const userDisplayNameUpdateResult = await updateUserSettings(userId, {
+                displayName: normalizedDisplayName
+            })
+            if (!userDisplayNameUpdateResult.status)
+                return structuredReturn(
+                    false,
+                    userDisplayNameUpdateResult.code || 500,
+                    userDisplayNameUpdateResult.message || 'Error updating display name'
+                )
+        }
+
+        return structuredReturn(true, 200, 'User updated successfully')
+    } catch (error) {
+        logger.error('processor/auth', 'Error processing user update', error)
+        return structuredReturn(false, 500, 'Error processing user update')
     }
 }
