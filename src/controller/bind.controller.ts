@@ -1,6 +1,6 @@
 import { processPlayerBind } from '@processor/bind.processor'
 import { PlayerBind, playerBindSchema } from '@schema/bind.schema'
-import { structuredResponse } from '@util/common.util'
+import { objectToSnakeCase, structuredResponse } from '@util/common.util'
 import { setSecureCookie, SetSecureCookieConfig } from '@util/cookie.util'
 import { logger } from '@util/logger.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
@@ -13,7 +13,8 @@ import { omit } from 'lodash'
 */
 export const playerBindHandler = async (req: FastifyRequest<{ Body: PlayerBind }>, reply: FastifyReply) => {
     logger.debug('controller/bind', 'Received player bind request')
-    if (req.bind?.token == null) return reply.status(400).send(structuredResponse(false, 400, 'Bind token missing'))
+    if (req.bind?.token == null)
+        return reply.status(400).send(structuredResponse(false, 400, 'message.bind.token_missing'))
 
     try {
         const processPayload = playerBindSchema.parse(req.body)
@@ -40,19 +41,14 @@ export const playerBindHandler = async (req: FastifyRequest<{ Body: PlayerBind }
                 value: bindResult.data.sessionToken
             }
             setSecureCookie(reply, cookieOptions)
-
-            bindResult.data = omit(bindResult.data, ['sessionToken']) as Omit<typeof bindResult.data, 'sessionToken'> // 不返回 sessionToken 给客户端
         }
-
+        const exclude = ['sessionToken', 'createdAt', 'updatedAt', 'deletedAt']
+        const safeData = omit(bindResult.data, exclude)
+        const toSnakeCase = objectToSnakeCase(safeData)
         return reply
             .status(200)
             .send(
-                structuredResponse(
-                    true,
-                    200,
-                    bindResult.message || 'message.bind.player_bind_successful',
-                    bindResult.data || {}
-                )
+                structuredResponse(true, 200, bindResult.message || 'message.bind.player_bind_successful', toSnakeCase)
             )
     } catch (error) {
         logger.error('controller/bind', 'Error processing player bind request', error)

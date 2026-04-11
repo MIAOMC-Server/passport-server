@@ -4,9 +4,9 @@ export const authLoginSchema = z.object({
     user: z.object({
         uid: z.string(),
         username: z.string(),
-        email: z.string().email(),
+        email: z.email(),
         created_at: z.string(),
-        last_login: z.string()
+        last_login: z.string().nullable()
     }),
     session: z.object({
         expire_at: z.string(),
@@ -43,7 +43,7 @@ export const authMeResponseSchema = z.object({
     id: z.string(),
     status: z.string(),
     status_reason: z.string().nullable(),
-    email: z.string().email(),
+    email: z.email(),
     username: z.string(),
     display_name: z.string(),
     global_role: z.string(),

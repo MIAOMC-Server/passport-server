@@ -55,8 +55,8 @@ export const createPlayerWithUser = async (
 
         return structuredReturn(true, 200, 'Player created successfully', insertResult.data)
     } catch (err) {
-        logger.error('service/player', 'Error creating player service', err)
-        return structuredReturn(false, 500, 'Error creating player service')
+        logger.error('service/player', 'Error creating player user', err)
+        return structuredReturn(false, 500, 'Error creating player with user')
     }
 }
 

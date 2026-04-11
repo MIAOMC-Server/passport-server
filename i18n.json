@@ -2,10 +2,21 @@
     "message": {
         "verifier": {
             "invalid": "无效的 Verifier Token",
-            "success": "Verifier 验证通过"
+            "success": "Verifier 验证通过",
+            "no_session_token": "缺少会话令牌",
+            "conflict_resolution_failed": "会话冲突处理失败",
+            "conflict_resolved_replace": "会话冲突已处理（已替换旧会话）",
+            "conflict_resolved_skip": "会话冲突已处理（保留当前会话）"
         },
         "auth": {
             "missing": "缺失主要参数",
+            "logout": {
+                "not_logged_in": "当前未登录",
+                "failed": "登出失败",
+                "success": "登出成功"
+            },
+            "current_user_fetch_failed": "获取当前用户信息失败",
+            "current_user_fetched": "获取当前用户信息成功",
             "registration": {
                 "missing_fields": "缺少必要字段",
                 "invalid_password": "密码不符合要求",
@@ -21,13 +32,18 @@
             },
             "profile": {
                 "unauthorized": "未授权访问",
+                "invalid_id": "无效的角色 ID",
                 "fetch_failed": "获取用户档案失败",
                 "fetched": "获取用户档案成功",
                 "missing_fields": "缺少必要参数",
                 "invalid_ticket": "凭证无效",
                 "ticket_mismatch": "凭证与用户不匹配",
                 "selected_successfully": "角色选择成功",
-                "no_profiles_found": "未找到有效的 Profile"
+                "no_profiles_found": "未找到有效的 Profile",
+                "error_fetching_profile": "获取角色信息失败",
+                "error_fetching_profiles": "获取角色列表失败",
+                "forbidden": "无权访问该角色",
+                "primary_changed": "主角色切换成功"
             }
         },
         "client": {
@@ -54,6 +70,7 @@
             }
         },
         "bind": {
+            "token_missing": "缺少绑定令牌",
             "player_bind_failed": "玩家绑定失败",
             "player_bind_successful": "已成功绑定玩家"
         }

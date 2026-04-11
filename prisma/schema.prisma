@@ -77,7 +77,7 @@ model Player {
   deletedAt DateTime? @map("deleted_at")
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId    String
+  userId    String     @map("user_id")
   auditLogs AuditLog[]
 
   @@index([playerName], name: "idx_player_name")
@@ -97,13 +97,13 @@ model AuditLog {
   details   Json?
   timestamp DateTime @default(now())
 
-  ipAddress String?
-  userAgent String?
+  ipAddress String? @map("ip_address")
+  userAgent String? @map("user_agent")
 
-  userId String?
+  userId String? @map("user_id")
   user   User?   @relation(fields: [userId], references: [id])
 
-  playerId String?
+  playerId String? @map("player_id")
   player   Player? @relation(fields: [playerId], references: [uuid])
 }
 
