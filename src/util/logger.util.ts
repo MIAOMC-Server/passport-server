@@ -1,6 +1,5 @@
-import { isJSON } from '@util/common.util'
+import { isJSON, omitDeepKeys } from '@util/common.util'
 import { appConfig } from '@util/getConfig.util'
-import _ from 'lodash'
 
 type ArgType = string | object | JSON | boolean | number | null | undefined | unknown
 
@@ -92,7 +91,7 @@ class Loggers {
             'introspectTokenData',
             'sToken'
         ]
-        return _.omit(data, sensitiveFields)
+        return omitDeepKeys(data, sensitiveFields)
     }
 
     log(level: string, domain: string, message: string, args?: ArgType) {

@@ -2,9 +2,9 @@ import { Prisma } from '@generated/prisma/client'
 import { insertUser, readUser, readUserList, readUserWithProfiles, updateUser } from '@repo/user.repo'
 import { UserRegistrationData } from '@schema/auth.schema'
 import { checkPasswd, hashPasswd } from '@service/passwd.service'
-import { generateHex, isEmail, structuredReturn } from '@util/common.util'
+import { generateHex, isEmail, omitDeepKeys, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
-import { omit, pick } from 'lodash'
+import { pick } from 'lodash'
 
 export const createUser = async (userData: UserRegistrationData) => {
     logger.debug('service/user', 'Starting register user', userData)
@@ -52,7 +52,7 @@ export const findUser = async (identifier: 'email' | 'username' | 'id', value: s
         const sensitive = ['password'] as const satisfies readonly (keyof Prisma.UserModel)[]
         // =================================================================
 
-        const safeUser = omit(userData, sensitive)
+        const safeUser = omitDeepKeys(userData, sensitive)
         type SafeUserType = Omit<typeof userData, (typeof sensitive)[number]>
 
         return structuredReturn(true, 200, 'User retrieved successfully', safeUser as SafeUserType)
@@ -71,7 +71,7 @@ export const findUserWithProfiles = async (userId: string, sessionProfileUUID?: 
             return structuredReturn(false, user.code || 500, user.message || 'Internal error')
 
         const sensitive = ['password'] as const satisfies readonly (keyof Prisma.UserModel)[]
-        const safeUser = omit(user.data, sensitive)
+        const safeUser = omitDeepKeys(user.data, sensitive)
 
         return structuredReturn(true, 200, 'User with related profiles retrieved successfully', safeUser)
     } catch (err) {
@@ -138,7 +138,7 @@ export const findUserConditional = async <T extends UserConditions>(
 
         const toExclude = excludeList.filter((field) => !includeList.includes(field))
 
-        const safeUser = omit(userData, toExclude)
+        const safeUser = omitDeepKeys(userData, toExclude)
 
         return structuredReturn(true, 200, 'User retrieved successfully', safeUser as ComputeUserShape<T>)
     } catch (err) {

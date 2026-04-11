@@ -1,10 +1,9 @@
 import { processPlayerBind } from '@processor/bind.processor'
 import { PlayerBind, playerBindSchema } from '@schema/bind.schema'
-import { objectToSnakeCase, structuredResponse } from '@util/common.util'
+import { objectToSnakeCase, omitDeepKeys, structuredResponse } from '@util/common.util'
 import { setSecureCookie, SetSecureCookieConfig } from '@util/cookie.util'
 import { logger } from '@util/logger.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
-import { omit } from 'lodash'
 
 /* TODO：新用户或已有账户绑定后
     1. 记录审计日志，区分新用户绑定和已有账户绑定
@@ -42,8 +41,8 @@ export const playerBindHandler = async (req: FastifyRequest<{ Body: PlayerBind }
             }
             setSecureCookie(reply, cookieOptions)
         }
-        const exclude = ['sessionToken', 'createdAt', 'updatedAt', 'deletedAt']
-        const safeData = omit(bindResult.data, exclude)
+        const exclude = ['sessionToken', 'createdAt', 'updatedAt', 'deletedAt'] as const
+        const safeData = omitDeepKeys(bindResult.data, exclude)
         const toSnakeCase = objectToSnakeCase(safeData)
         return reply
             .status(200)

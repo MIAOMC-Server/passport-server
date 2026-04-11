@@ -1,10 +1,9 @@
 import { Player } from '@generated/prisma/browser'
 import { processPlayerChangePrimary } from '@processor/player.processor'
 import { findPlayer, findPlayerByUser } from '@service/player.service'
-import { objectToSnakeCase, structuredResponse } from '@util/common.util'
+import { objectToSnakeCase, omitDeepKeys, structuredResponse } from '@util/common.util'
 import { logger } from '@util/logger.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
-import { omit } from 'lodash'
 
 export const fetchProfileHandler = async (
     req: FastifyRequest<{ Params: { profileId: string } }>,
@@ -38,7 +37,7 @@ export const fetchProfileHandler = async (
             return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.forbidden'))
 
         const excluded = ['userId', 'updatedAt', 'deletedAt'] as const satisfies readonly (keyof Player)[]
-        const safeProfiles = omit(findPlayerResult.data, excluded)
+        const safeProfiles = omitDeepKeys(findPlayerResult.data, excluded)
         const toSnakeCase = objectToSnakeCase(safeProfiles)
         const playerWithStatus = {
             ...toSnakeCase,
@@ -80,7 +79,7 @@ export const fetchProfileListHandler = async (req: FastifyRequest, reply: Fastif
                 .send(structuredResponse(true, 200, 'message.auth.profile.fetched', { profiles: [] }))
 
         const excluded = ['userId', 'updatedAt', 'deletedAt'] as const satisfies readonly (keyof Player)[]
-        const safeProfiles = findResult.data.map((profile) => omit(profile, excluded))
+        const safeProfiles = findResult.data.map((profile) => omitDeepKeys(profile, excluded))
         const profileWithStatus = safeProfiles.map((profile) => ({
             ...profile
         }))

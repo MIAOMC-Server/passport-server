@@ -246,3 +246,34 @@ export const objectToSnakeCase = <T>(obj: T): SnakeCaseProps<T> => {
         {} as Record<string, unknown>
     ) as SnakeCaseProps<T>
 }
+
+/**
+ * 递归剔除对象（含嵌套对象与数组）中指定的键名。
+ * 只按键名匹配，不按路径匹配。
+ * 使用 as const 来获得精确的返回类型推断。
+ *
+ * @example
+ * const excluded = ['password', 'createdAt'] as const
+ * const result = omitDeepKeys(userData, excluded)
+ */
+export function omitDeepKeys<T, K extends readonly PropertyKey[]>(
+    value: T,
+    keysToOmit: K
+): T extends Record<string, any> ? (K extends readonly (keyof T)[] ? Omit<T, K[number]> : T) : T {
+    if (value === null || typeof value !== 'object') return value as any
+    if (value instanceof Date || value instanceof RegExp || value instanceof Uint8Array) return value as any
+
+    if (Array.isArray(value)) {
+        return value.map((item) => omitDeepKeys(item, keysToOmit)) as any
+    }
+
+    const shouldOmit = new Set(keysToOmit)
+    const output: Record<string, unknown> = {}
+
+    for (const [key, nestedValue] of Object.entries(value as Record<string, unknown>)) {
+        if (shouldOmit.has(key)) continue
+        output[key] = omitDeepKeys(nestedValue, keysToOmit)
+    }
+
+    return output as any
+}

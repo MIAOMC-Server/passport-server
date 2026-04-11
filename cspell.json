@@ -12,6 +12,7 @@
         "autoincrement",
         "Decryptor",
         "infoclient",
+        "mailmask",
         "MCAVATAR",
         "miao",
         "Millis",

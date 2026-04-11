@@ -9,10 +9,9 @@ import { SessionData, updateSession } from '@service/session.service'
 import { findTicket, updateTicketData } from '@service/ticket.service'
 import { createUser, findUser, findUserWithProfiles, generateUsername } from '@service/user.service'
 import emailTemplates from '@template/mailTemplates'
-import { objectToSnakeCase, structuredReturn } from '@util/common.util'
+import { objectToSnakeCase, omitDeepKeys, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
 import { getPlayerAvatarUrl } from '@util/mcavatar.util'
-import { omit } from 'lodash'
 
 //==========================================================================================
 // Auth Service Processors
@@ -20,7 +19,7 @@ import { omit } from 'lodash'
 
 export const processUserRegister = async (userData: UserRegistrationData, OTP: string | null = null) => {
     logger.debug('processor/auth', 'Processing user registration', {
-        userData: omit(userData, ['password']),
+        userData: omitDeepKeys(userData, ['password']),
         OTP: OTP ? 'provided' : 'not provided'
     })
 
@@ -63,7 +62,7 @@ export const processUserRegister = async (userData: UserRegistrationData, OTP: s
         )
         if (!sendWelcome.status) logger.warn('service/auth', 'Failed to send welcome email', sendWelcome)
 
-        const regResult = omit(registerResult.data, ['password'])
+        const regResult = omitDeepKeys(registerResult.data, ['password'])
 
         return structuredReturn(true, 200, 'User registered successfully', regResult)
     } catch (err) {
@@ -169,10 +168,10 @@ export const processReadCurrent = async (session: SessionData) => {
             )
 
         const { players = [], ...userInfo } = readResult.data as { players?: Array<Record<string, unknown>> }
-        const safeUserData = omit(userInfo, excluded)
+        const safeUserData = omitDeepKeys(userInfo, excluded)
 
         const safeProfiles = players.map((profile) => {
-            const sanitizedProfile = omit(profile, ['updatedAt', 'deletedAt']) as Record<string, unknown> & {
+            const sanitizedProfile = omitDeepKeys(profile, ['updatedAt', 'deletedAt']) as Record<string, unknown> & {
                 uuid?: string
                 isPrimary?: boolean
             }
