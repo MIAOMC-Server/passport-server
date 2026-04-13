@@ -83,7 +83,14 @@ export const authProfileDetailResponseSchema = z.object({
 export type AuthProfileDetailResponse = z.infer<typeof authProfileDetailResponseSchema>
 
 export const authProfileSelectResponseSchema = z.object({
-    redirect_to: z.string().url().optional()
+    redirect_to: z.url().optional()
 })
 
 export type AuthProfileSelectResponse = z.infer<typeof authProfileSelectResponseSchema>
+
+// 只有修改Email才会返回OTP相关信息
+export const authSettingsResponseSchema = z.object({
+    OTP: z.enum(['sent'])
+})
+
+export type AuthSettingsResponse = z.infer<typeof authSettingsResponseSchema>
