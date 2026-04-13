@@ -4,11 +4,12 @@
     "description": "",
     "main": "app.js",
     "scripts": {
-        "test": "jest --config jest.config.cjs",
+        "test": "npm run validate:i18n&&jest --config jest.config.cjs",
         "lint": "eslint .",
         "build": "tsx",
         "start": "npm run build && node dist/app.js",
         "dev": "bun ./src/app.ts",
+        "validate:i18n": "tsx scripts/validate-i18n.ts",
         "prepare": "husky"
     },
     "keywords": [],

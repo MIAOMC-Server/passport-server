@@ -6,7 +6,7 @@ import { PrismaClient } from '@generated/prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { appConfig } from '@util/getConfig.util'
 
-const DATABASE_URL = appConfig('DATABASE_URL', 'string', '')
+const DATABASE_URL = appConfig('DATABASE_URL', 'string')
 const connectionString = `${DATABASE_URL}`
 
 const adapter = new PrismaPg({ connectionString })
