@@ -79,7 +79,7 @@ export const isEmailCanSend = async (email: string) => {
     }
 }
 
-const actions = {
+const OTPActions = {
     registration: '注册新账户',
     password_reset: '重置密码',
     email_change: '更改邮箱地址',
@@ -90,7 +90,7 @@ const actions = {
 
 export const sendOTPEmail = async (
     to: string,
-    action: keyof typeof actions,
+    action: keyof typeof OTPActions,
     expireMinute: number,
     OTPLength: number = 4
 ) => {
@@ -105,7 +105,7 @@ export const sendOTPEmail = async (
         const sendResult = await sendEmail(
             to,
             '【MIAOMC】验证你的操作',
-            emailTemplates.verificationEmail({ action: actions[action], OTP, expireMinute })
+            emailTemplates.verificationEmail({ action: OTPActions[action], OTP, expireMinute })
         )
         if (!sendResult.status)
             return structuredReturn(false, sendResult.code || 500, sendResult.message || 'Internal error')
@@ -117,7 +117,7 @@ export const sendOTPEmail = async (
     }
 }
 
-export const verifyOTP = async (to: string, action: keyof typeof actions, OTP: string) => {
+export const verifyOTP = async (to: string, action: keyof typeof OTPActions, OTP: string) => {
     logger.debug('util/mailer', 'Verifying OTP email', { to, action })
     try {
         const cachedOTP = await cache.readCache<string>(`mail:otp:${action}:${to.toLowerCase()}`)
@@ -147,5 +147,37 @@ export const verifyOTP = async (to: string, action: keyof typeof actions, OTP: s
     } catch (err) {
         logger.error('util/mailer', 'Failed to verify OTP email', err)
         return structuredReturn(false, 500, 'Failed to verify OTP email')
+    }
+}
+
+const NotificationActions = {
+    player_bind: '账户绑定',
+    password_changed: '密码更改',
+    email_changed: '邮箱更改',
+    new_login: '新设备登录',
+    suspicious_activity: '异常活动'
+}
+export const sendNotificationEmail = async (
+    to: string,
+    action: keyof typeof NotificationActions,
+    ...args: unknown[]
+) => {
+    logger.debug('util/mailer', 'Sending notification email', { to, action, args })
+    try {
+        const sendResult = await sendEmail(
+            to,
+            `【MIAOMC】${NotificationActions[action]}通知`,
+            emailTemplates.notificationEmail({
+                title: NotificationActions[action],
+                message: `我们检测到您的账户有以下操作：${NotificationActions[action]}，如果是您本人操作，请忽略此邮件；如果不是您本人操作，请立即联系MIAOMC Support。`
+            })
+        )
+        if (!sendResult.status)
+            return structuredReturn(false, sendResult.code || 500, sendResult.message || 'Internal error')
+
+        return structuredReturn(true, 200, 'Notification email sent successfully')
+    } catch (err) {
+        logger.error('util/mailer', 'Failed to send notification email', err)
+        return structuredReturn(false, 500, 'Failed to send notification email')
     }
 }
