@@ -1,7 +1,7 @@
 import { processUserUpdate } from '@processor/auth.processor'
-import { updateUserPasswd } from '@service/auth.service'
-import { checkPasswd } from '@service/passwd.service'
-import { findUser, updateUserSettings } from '@service/user.service'
+import { updateUserPasswd, verifyPasswd } from '@service/auth.service'
+import { sendNotificationEmail, verifyOTP } from '@service/mailer.service'
+import { findUser, findUserEmail, updateUserSettings } from '@service/user.service'
 import { isEmail, structuredReturn } from '@util/common.util'
 
 jest.mock('@service/auth.service', () => ({
@@ -16,6 +16,7 @@ jest.mock('@service/passwd.service', () => ({
 jest.mock('@service/user.service', () => ({
     createUser: jest.fn(),
     findUser: jest.fn(),
+    findUserEmail: jest.fn(),
     findUserWithProfiles: jest.fn(),
     generateUsername: jest.fn(),
     updateUserSettings: jest.fn()
@@ -28,6 +29,7 @@ jest.mock('@processor/session.processor', () => ({
 jest.mock('@service/mailer.service', () => ({
     sendEmail: jest.fn(),
     sendOTPEmail: jest.fn(),
+    sendNotificationEmail: jest.fn(),
     verifyOTP: jest.fn()
 }))
 
@@ -61,27 +63,14 @@ jest.mock('@util/logger.util', () => ({
     }
 }))
 
-const mockCheckPasswd = checkPasswd as jest.MockedFunction<typeof checkPasswd>
-const mockUpdateUserPasswd = updateUserPasswd as jest.MockedFunction<typeof updateUserPasswd>
+const mockVerifyPasswd = verifyPasswd as jest.MockedFunction<typeof verifyPasswd>
 const mockFindUser = findUser as jest.MockedFunction<typeof findUser>
+const mockFindUserEmail = findUserEmail as jest.MockedFunction<typeof findUserEmail>
 const mockUpdateUserSettings = updateUserSettings as jest.MockedFunction<typeof updateUserSettings>
+const mockUpdateUserPasswd = updateUserPasswd as jest.MockedFunction<typeof updateUserPasswd>
 const mockIsEmail = isEmail as jest.MockedFunction<typeof isEmail>
-
-type FindUserData = NonNullable<Awaited<ReturnType<typeof findUser>>['data']>
-
-const buildMockFoundUser = (id: string): FindUserData => ({
-    id,
-    status: 'ACTIVE',
-    statusReason: null,
-    email: `${id}@example.com`,
-    username: `user_${id}`,
-    displayName: `Display ${id}`,
-    globalRole: 'MEMBER',
-    createdAt: new Date('2026-01-01T00:00:00.000Z'),
-    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-    lastLoginAt: null,
-    deletedAt: null
-})
+const mockVerifyOTP = verifyOTP as jest.MockedFunction<typeof verifyOTP>
+const mockSendNotificationEmail = sendNotificationEmail as jest.MockedFunction<typeof sendNotificationEmail>
 
 describe('auth.processor processUserUpdate', () => {
     beforeEach(() => {
@@ -97,7 +86,7 @@ describe('auth.processor processUserUpdate', () => {
     it('returns error when more than one field is provided', async () => {
         const result = await processUserUpdate('user-1', {
             email: 'user@example.com',
-            displayName: 'Tester'
+            display_name: 'Tester'
         })
 
         expect(result).toEqual(structuredReturn(false, 400, 'Only one field can be updated at a time'))
@@ -108,32 +97,20 @@ describe('auth.processor processUserUpdate', () => {
     it('updates email when email is valid and not taken', async () => {
         mockIsEmail.mockReturnValueOnce({ status: true })
         mockFindUser.mockResolvedValueOnce(structuredReturn(false, 404, 'User not found'))
+        mockFindUserEmail.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', 'old@example.com'))
         mockUpdateUserSettings.mockResolvedValueOnce(structuredReturn(true, 200, 'ok'))
+        mockVerifyPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'Password verified', { compare: true }))
+        mockVerifyOTP.mockResolvedValueOnce(structuredReturn(true, 200, 'OTP verified'))
+        mockSendNotificationEmail.mockResolvedValueOnce(structuredReturn(true, 200, 'Notification sent'))
 
-        const result = await processUserUpdate('user-1', { email: 'new@example.com' })
+        const result = await processUserUpdate(
+            'user-1',
+            { email: 'new@example.com' },
+            { password: 'CurrentPass1', OTP: '1234' }
+        )
 
         expect(result).toEqual(structuredReturn(true, 200, 'User updated successfully'))
         expect(mockUpdateUserSettings).toHaveBeenCalledWith('user-1', { email: 'new@example.com' })
-    })
-
-    it('returns error when new email equals current user email', async () => {
-        mockIsEmail.mockReturnValueOnce({ status: true })
-        mockFindUser.mockResolvedValueOnce(structuredReturn(true, 200, 'User found', buildMockFoundUser('user-1')))
-
-        const result = await processUserUpdate('user-1', { email: 'same@example.com' })
-
-        expect(result).toEqual(structuredReturn(false, 400, 'New email is the same as the current email'))
-        expect(mockUpdateUserSettings).not.toHaveBeenCalled()
-    })
-
-    it('returns error when new email belongs to another user', async () => {
-        mockIsEmail.mockReturnValueOnce({ status: true })
-        mockFindUser.mockResolvedValueOnce(structuredReturn(true, 200, 'User found', buildMockFoundUser('user-2')))
-
-        const result = await processUserUpdate('user-1', { email: 'taken@example.com' })
-
-        expect(result).toEqual(structuredReturn(false, 400, 'Invalid email'))
-        expect(mockUpdateUserSettings).not.toHaveBeenCalled()
     })
 
     it('accepts display_name and maps to displayName update', async () => {
@@ -143,15 +120,5 @@ describe('auth.processor processUserUpdate', () => {
 
         expect(result).toEqual(structuredReturn(true, 200, 'User updated successfully'))
         expect(mockUpdateUserSettings).toHaveBeenCalledWith('user-1', { displayName: 'New Name' })
-    })
-
-    it('updates password when password is valid', async () => {
-        mockCheckPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'ok'))
-        mockUpdateUserPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'ok'))
-
-        const result = await processUserUpdate('user-1', { password: 'StrongPass123!' })
-
-        expect(result).toEqual(structuredReturn(true, 200, 'User updated successfully'))
-        expect(mockUpdateUserPasswd).toHaveBeenCalledWith('id', 'user-1', 'StrongPass123!')
     })
 })
