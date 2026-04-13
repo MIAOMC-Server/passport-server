@@ -34,18 +34,29 @@ export type UserLogout = z.infer<typeof userLogoutSchema>
 
 export const userSettingsSchema = z
     .object({
-        email: z.email().optional(),
-        password: z.string().optional(),
-        display_name: z.string().min(1).optional(),
-        displayName: z.string().min(1).optional()
+        updates: z
+            .object({
+                email: z.email().optional(),
+                password: z.string().optional(),
+                display_name: z.string().min(1).optional()
+            })
+            .strict()
+            .optional(),
+        credentials: z
+            .object({
+                OTP: z.string().optional(),
+                password: z.string().optional()
+            })
+            .optional()
     })
-    .strict()
     .superRefine((data, ctx) => {
-        const provided = [data.email, data.password, data.display_name, data.displayName].filter(
-            (value) => typeof value === 'string'
-        ).length
+        const updateKeys = data.updates ? Object.values(data.updates).filter((v) => v !== undefined).length : 0
 
-        if (provided === 0) {
+        const credentialKeys = data.credentials
+            ? Object.values(data.credentials).filter((v) => v !== undefined).length
+            : 0
+
+        if (updateKeys === 0 && credentialKeys === 0) {
             ctx.addIssue({
                 code: 'custom',
                 message: 'At least one field must be provided'
@@ -53,7 +64,7 @@ export const userSettingsSchema = z
             return
         }
 
-        if (provided > 1) {
+        if (updateKeys > 1) {
             ctx.addIssue({
                 code: 'custom',
                 message: 'Only one field can be updated at a time'
