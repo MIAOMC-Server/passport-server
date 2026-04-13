@@ -70,6 +70,12 @@ export const verifierConflictHandler = async (
         const { token } = req.session!
         if (!token) {
             logger.warn('controller/verifier', 'No session token found during conflict resolution')
+            await AuditService.recordAudit({
+                action: 'verifier_conflict_resolve_failed',
+                details: { reason: 'no_session_token' },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown'
+            })
             return reply.status(400).send(structuredResponse(false, 400, 'message.verifier.no_session_token'))
         }
 
@@ -82,6 +88,14 @@ export const verifierConflictHandler = async (
                     'controller/verifier',
                     `Failed to revoke session token during conflict resolution: ${revokeResult.message}`
                 )
+                await AuditService.recordAudit({
+                    action: 'verifier_conflict_resolve_failed',
+                    details: { reason: revokeResult.message || 'revoke_current_session_failed', resolveMethod },
+                    ipAddress: req.ip,
+                    userAgent: req.headers['user-agent'] || 'unknown',
+                    userId: req.session?.data.user_id,
+                    playerId: req.session?.data.profile?.profile_uuid
+                })
                 return reply
                     .status(400)
                     .send(structuredResponse(false, 400, 'message.verifier.conflict_resolution_failed'))
@@ -94,6 +108,16 @@ export const verifierConflictHandler = async (
             }
 
             setSecureCookie(reply, verifierCookieConfig)
+
+            await AuditService.recordAudit({
+                action: 'verifier_conflict_resolve_replace_success',
+                details: { resolveMethod },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: req.session?.data.user_id,
+                playerId: req.session?.data.profile?.profile_uuid
+            })
+
             return reply.status(200).send(structuredResponse(true, 200, 'message.verifier.conflict_resolved_replace'))
         }
 
@@ -103,8 +127,25 @@ export const verifierConflictHandler = async (
                 'controller/verifier',
                 `Failed to revoke new session token during conflict resolution: ${revokeResult.message}`
             )
+            await AuditService.recordAudit({
+                action: 'verifier_conflict_resolve_failed',
+                details: { reason: revokeResult.message || 'revoke_new_session_failed', resolveMethod },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: req.session?.data.user_id,
+                playerId: req.session?.data.profile?.profile_uuid
+            })
             return reply.status(400).send(structuredResponse(false, 400, 'message.verifier.conflict_resolution_failed'))
         }
+
+        await AuditService.recordAudit({
+            action: 'verifier_conflict_resolve_skip_success',
+            details: { resolveMethod },
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] || 'unknown',
+            userId: req.session?.data.user_id,
+            playerId: req.session?.data.profile?.profile_uuid
+        })
 
         return reply.status(200).send(structuredResponse(true, 200, 'message.verifier.conflict_resolved_skip'))
     } catch (err) {

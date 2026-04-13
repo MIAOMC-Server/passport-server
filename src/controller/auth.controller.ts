@@ -124,13 +124,35 @@ export const logoutRequestHandler = async (req: FastifyRequest<{ Body?: UserLogo
     logger.debug('controller/auth', 'Received user logout request')
     try {
         if (!req.session?.token) {
+            await AuditService.recordAudit({
+                action: 'user_logout_failed',
+                details: { reason: 'not_logged_in' },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown'
+            })
             return reply.status(400).send(structuredResponse(false, 400, 'message.auth.logout.not_logged_in'))
         }
 
         if (!req.body) {
             const destroySingleResult = await revokeSessionToken(req.session.token)
-            if (!destroySingleResult.status)
+            if (!destroySingleResult.status) {
+                await AuditService.recordAudit({
+                    action: 'user_logout_failed',
+                    details: { reason: 'revoke_session_failed', logoutAll: false },
+                    ipAddress: req.ip,
+                    userAgent: req.headers['user-agent'] || 'unknown',
+                    userId: req.session?.data.user_id
+                })
                 return reply.status(500).send(structuredResponse(false, 500, 'message.auth.logout.failed'))
+            }
+
+            await AuditService.recordAudit({
+                action: 'user_logout_successful',
+                details: { logoutAll: false },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: req.session?.data.user_id
+            })
 
             return reply
                 .status(200)
@@ -147,8 +169,24 @@ export const logoutRequestHandler = async (req: FastifyRequest<{ Body?: UserLogo
             destroyResult = await revokeSessionToken(token)
         }
 
-        if (!destroyResult.status)
+        if (!destroyResult.status) {
+            await AuditService.recordAudit({
+                action: 'user_logout_failed',
+                details: { reason: 'revoke_session_failed', logoutAll: logoutAll || false },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: req.session?.data.user_id
+            })
             return reply.status(500).send(structuredResponse(false, 500, 'message.auth.logout.failed'))
+        }
+
+        await AuditService.recordAudit({
+            action: 'user_logout_successful',
+            details: { logoutAll: logoutAll || false, includeCurrent: includeCurrent || false },
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] || 'unknown',
+            userId: req.session?.data.user_id
+        })
 
         return reply
             .status(200)
@@ -203,8 +241,17 @@ export const profileSelectHandler = async (
             return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.ticket_mismatch'))
 
         const processResult = await processProfileSelect(profileId, ticket, req.session.token)
-        if (!processResult.status)
+        if (!processResult.status) {
+            await AuditService.recordAudit({
+                action: 'auth_profile_select_failed',
+                details: { reason: processResult.message || 'process_profile_select_failed', profileId, ticket },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: req.session?.data.user_id,
+                playerId: profileId
+            })
             return reply.code(500).send(structuredResponse(false, 500, 'error.internal_server_error'))
+        }
 
         const redirect = ticketInfo.data.redirect_url || undefined
         const code = redirect ? 300 : 200
@@ -220,6 +267,15 @@ export const profileSelectHandler = async (
 
         setSecureCookie(reply, profileCookieOptions)
 
+        await AuditService.recordAudit({
+            action: 'auth_profile_select_success',
+            details: { profileId, ticket, redirect },
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] || 'unknown',
+            userId: req.session?.data.user_id,
+            playerId: profileId
+        })
+
         return reply
             .status(code)
             .send(structuredResponse(true, code, 'message.auth.profile.selected_successfully', data))
@@ -232,7 +288,7 @@ export const profileSelectHandler = async (
 export const fetchCurrentUserHandler = async (req: FastifyRequest, reply: FastifyReply) => {
     logger.debug('controller/auth', 'Received fetch current user request')
     if (!req.session?.data.user_id)
-        return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
+        return reply.status(200).send(structuredResponse(false, 200, 'message.auth.profile.unauthorized'))
     try {
         const userId = req.session?.data.user_id
         if (!userId) return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
@@ -256,14 +312,39 @@ export const userSettingsHandler = async (req: FastifyRequest<{ Body: UserSettin
         return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
     try {
         const userId = req.session.data.user_id
-        const updateResult = await processUserUpdate(userId, req.body)
+        const updateResult = await processUserUpdate(userId, req.body.updates!, req.body.credentials)
 
-        if (!updateResult.code || !updateResult.status)
+        if (!updateResult.status) {
+            await AuditService.recordAudit({
+                action: 'user_settings_update_failed',
+                details: { reason: updateResult.message || 'user_settings_update_failed', updates: req.body.updates },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId
+            })
             return reply
                 .status(400)
                 .send(structuredResponse(false, 400, updateResult.message || 'error.internal_server_error'))
+        }
 
-        return reply.status(200).send(structuredResponse(true, 200, 'message.auth.user_settings_updated'))
+        await AuditService.recordAudit({
+            action: 'user_settings_update_success',
+            details: { updates: req.body.updates },
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] || 'unknown',
+            userId
+        })
+
+        return reply
+            .status(200)
+            .send(
+                structuredResponse(
+                    true,
+                    200,
+                    updateResult.message || 'message.auth.user_settings_updated',
+                    updateResult.data
+                )
+            )
     } catch (error) {
         logger.error('controller/auth', 'Error processing user settings update request', error)
         return reply.status(500).send(structuredResponse(false, 500, 'error.internal_server_error'))

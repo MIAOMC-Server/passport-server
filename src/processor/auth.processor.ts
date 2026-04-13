@@ -2,14 +2,21 @@ import { User } from '@generated/prisma/client'
 import { processSessionGeneration } from '@processor/session.processor'
 import { UserRegistrationData } from '@schema/auth.schema'
 import { updateUserPasswd, verifyPasswd } from '@service/auth.service'
-import { sendEmail, sendOTPEmail, verifyOTP } from '@service/mailer.service'
+import { sendEmail, sendNotificationEmail, sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { checkPasswd } from '@service/passwd.service'
 import { findPlayer } from '@service/player.service'
 import { SessionData, updateSession } from '@service/session.service'
 import { findTicket, updateTicketData } from '@service/ticket.service'
-import { createUser, findUser, findUserWithProfiles, generateUsername, updateUserSettings } from '@service/user.service'
+import {
+    createUser,
+    findUser,
+    findUserEmail,
+    findUserWithProfiles,
+    generateUsername,
+    updateUserSettings
+} from '@service/user.service'
 import emailTemplates from '@template/mailTemplates'
-import { isEmail, objectToSnakeCase, omitDeepKeys, structuredReturn } from '@util/common.util'
+import { objectToSnakeCase, omitDeepKeys, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
 import { getPlayerAvatarUrl } from '@util/mcavatar.util'
 
@@ -221,11 +228,46 @@ export const processReadCurrent = async (session: SessionData) => {
     }
 }
 
+export const processUserEmailChange = async (userId: string, newEmail: string, OTP?: string) => {
+    logger.debug('processor/auth', 'Processing user email change', { userId, newEmail })
+
+    try {
+        if (!OTP) {
+            const sendResult = await sendOTPEmail(newEmail, 'email_change', 10, 4)
+            if (!sendResult.status)
+                return structuredReturn(false, sendResult.code || 500, sendResult.message || 'Error sending OTP email')
+            return structuredReturn(true, 200, 'OTP sent successfully', { OTP: 'sent' })
+        }
+
+        const checkOTPResult = await verifyOTP(newEmail, 'email_change', OTP)
+        if (!checkOTPResult.status)
+            return structuredReturn(false, checkOTPResult.code || 500, checkOTPResult.message || 'Invalid OTP')
+
+        const findUserEmailResult = await findUserEmail(userId)
+        if (!findUserEmailResult.status || !findUserEmailResult.data) {
+            logger.warn('processor/auth', 'Failed to find user email for notification', { userId })
+        } else {
+            const notificationResult = await sendNotificationEmail(findUserEmailResult.data, 'email_changed')
+            if (!notificationResult.status)
+                logger.warn('processor/auth', 'Failed to send email change notification email', notificationResult)
+        }
+
+        const updateResult = await updateUserSettings(userId, { email: newEmail })
+        if (!updateResult.status)
+            return structuredReturn(false, updateResult.code || 500, updateResult.message || 'Error updating email')
+
+        return structuredReturn(true, 200, 'Email updated successfully')
+    } catch (error) {
+        logger.error('processor/auth', 'Error processing user email change', error)
+        return structuredReturn(false, 500, 'Error processing user email change')
+    }
+}
+
 export const processUserUpdate = async (
     userId: string,
-    updateData: Partial<{ email: string; password: string; displayName: string; display_name: string }>
+    updateData: Partial<{ email: string; password: string; display_name: string }>,
+    credentials?: Partial<{ OTP: string; password: string }>
 ) => {
-    const normalizedDisplayName = updateData.displayName ?? updateData.display_name
     logger.debug('processor/auth', 'Processing user update', {
         userId,
         updateData: omitDeepKeys(updateData, ['password'])
@@ -234,7 +276,7 @@ export const processUserUpdate = async (
         const fieldsToUpdate = [
             typeof updateData.password === 'string' ? 'password' : null,
             typeof updateData.email === 'string' ? 'email' : null,
-            typeof normalizedDisplayName === 'string' ? 'displayName' : null
+            typeof updateData.display_name === 'string' ? 'displayName' : null
         ].filter((field): field is 'password' | 'email' | 'displayName' => field !== null)
 
         if (fieldsToUpdate.length === 0) {
@@ -243,6 +285,18 @@ export const processUserUpdate = async (
 
         if (fieldsToUpdate.length > 1) {
             return structuredReturn(false, 400, 'Only one field can be updated at a time')
+        }
+
+        const fieldThatNeedsPassword = ['email', 'password']
+        const isUpdateNeedCurrentPasswd = fieldsToUpdate.some((field) => fieldThatNeedsPassword.includes(field))
+
+        if (isUpdateNeedCurrentPasswd) {
+            if (!credentials?.password)
+                return structuredReturn(false, 400, 'Current password is required to update email or password')
+
+            const verifyPasswdResult = await verifyPasswd('id', userId, credentials.password)
+            if (!verifyPasswdResult.status || !verifyPasswdResult.data?.compare)
+                return structuredReturn(false, 400, 'Invalid current password')
         }
 
         if (updateData.password) {
@@ -263,39 +317,20 @@ export const processUserUpdate = async (
                 )
         }
 
-        // TODO 上线前需要添加邮箱更新后发送通知邮件的功能
         if (updateData.email) {
-            const checkEmailResult = await isEmail(updateData.email)
-            if (!checkEmailResult.status) return structuredReturn(false, 400, 'Invalid email')
-
-            const existingEmailResult = await findUser('email', updateData.email)
-
-            if (existingEmailResult.status && existingEmailResult.data) {
-                if (existingEmailResult.data.id === userId)
-                    return structuredReturn(false, 400, 'New email is the same as the current email')
-
-                return structuredReturn(false, 400, 'Invalid email')
-            }
-
-            if (!existingEmailResult.status && existingEmailResult.code !== 404)
+            const processResult = await processUserEmailChange(userId, updateData.email, credentials?.OTP)
+            if (!processResult.status)
                 return structuredReturn(
                     false,
-                    existingEmailResult.code || 500,
-                    existingEmailResult.message || 'Error checking email availability'
+                    processResult.code || 500,
+                    processResult.message || 'Error updating email'
                 )
-
-            const userEmailUpdateResult = await updateUserSettings(userId, { email: updateData.email })
-            if (!userEmailUpdateResult.status)
-                return structuredReturn(
-                    false,
-                    userEmailUpdateResult.code || 500,
-                    userEmailUpdateResult.message || 'Error updating email'
-                )
+            if (processResult.data?.OTP === 'sent') return processResult
         }
 
-        if (normalizedDisplayName) {
+        if (updateData.display_name) {
             const userDisplayNameUpdateResult = await updateUserSettings(userId, {
-                displayName: normalizedDisplayName
+                displayName: updateData.display_name
             })
             if (!userDisplayNameUpdateResult.status)
                 return structuredReturn(

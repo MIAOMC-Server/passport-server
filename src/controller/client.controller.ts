@@ -118,13 +118,42 @@ export const ticketRedeemHandler = async (req: FastifyRequest<{ Body: { ticket: 
     try {
         const redeemResult = await findTicket(ticket)
 
-        if (!redeemResult.status || !redeemResult.data)
+        if (!redeemResult.status || !redeemResult.data) {
+            await AuditService.recordAudit({
+                action: 'client_ticket_redeem_failed',
+                details: { ticket, reason: redeemResult.message || 'redeem_failed' },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown'
+            })
             return reply.status(500).send(structuredResponse(false, 500, 'message.client.ticket.redeem_failed'))
+        }
 
-        if (redeemResult.data.client_name !== req.verifiedClient.name)
+        if (redeemResult.data.client_name !== req.verifiedClient.name) {
+            await AuditService.recordAudit({
+                action: 'client_ticket_redeem_mismatch',
+                details: {
+                    ticket,
+                    expectedClient: redeemResult.data.client_name,
+                    actualClient: req.verifiedClient.name
+                },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: redeemResult.data.user_id,
+                playerId: redeemResult.data.profile_id || undefined
+            })
             return reply.status(400).send(structuredResponse(false, 400, 'message.client.ticket.mismatch'))
+        }
 
         await revokeTicket(ticket)
+
+        await AuditService.recordAudit({
+            action: 'client_ticket_redeem_success',
+            details: { ticket, clientName: req.verifiedClient.name },
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] || 'unknown',
+            userId: redeemResult.data.user_id,
+            playerId: redeemResult.data.profile_id || undefined
+        })
 
         return reply
             .status(200)

@@ -3,6 +3,7 @@ import { processUserRegister } from '@processor/auth.processor'
 import { processPlayerCreateWithExisting, processPlayerCreateWithSession } from '@processor/player.processor'
 import { runInTransaction } from '@repo/index.repo'
 import { PlayerBind } from '@schema/bind.schema'
+import { AuditService } from '@service/audit.service'
 import { createPlayerWithUser } from '@service/player.service'
 import { generateSession, SessionData } from '@service/session.service'
 import { verifyBindToken } from '@service/token.service'
@@ -15,8 +16,20 @@ export const processPlayerBind = async (payload: PlayerBind, bindToken: string, 
     try {
         // 第一步：验证绑定令牌
         const verifiedTokenResult = await verifyBindToken(bindToken, player.uuid, player.name)
-        if (!verifiedTokenResult.status)
+        if (!verifiedTokenResult.status) {
+            await AuditService.recordAudit({
+                action: 'bind_player_failed',
+                details: {
+                    type,
+                    playerUUID: player.uuid,
+                    playerName: player.name,
+                    reason: verifiedTokenResult.message || 'invalid_bind_token'
+                },
+                userId: sessionData?.user_id,
+                playerId: player.uuid
+            })
             return structuredReturn(false, verifiedTokenResult.code, verifiedTokenResult.message)
+        }
 
         // 第二步：根据绑定类型处理
         if (type === 'new') {
@@ -26,6 +39,16 @@ export const processPlayerBind = async (payload: PlayerBind, bindToken: string, 
             })
 
             if (!processResult.status) {
+                await AuditService.recordAudit({
+                    action: 'player_bind_new_failed',
+                    details: {
+                        type,
+                        playerUUID: player.uuid,
+                        playerName: player.name,
+                        reason: processResult.message || 'player_bind_new_failed'
+                    },
+                    playerId: player.uuid
+                })
                 return structuredReturn(false, processResult.code, processResult.message)
             }
 
@@ -54,6 +77,17 @@ export const processPlayerBind = async (payload: PlayerBind, bindToken: string, 
                 },
                 sessionToken: data.sessionToken
             }
+            await AuditService.recordAudit({
+                action: 'player_bind_new_success',
+                details: {
+                    type,
+                    playerUUID: player.uuid,
+                    playerName: player.name,
+                    uid: data.user.id
+                },
+                userId: data.user.id,
+                playerId: player.uuid
+            })
             return structuredReturn(processResult.status, processResult.code, processResult.message, slimmedData)
         }
 
@@ -74,18 +108,82 @@ export const processPlayerBind = async (payload: PlayerBind, bindToken: string, 
                         player_name: player.name
                     }
                 }
+
+                if (processResult.status) {
+                    await AuditService.recordAudit({
+                        action: 'player_bind_existing_success',
+                        details: { type, playerUUID: player.uuid, playerName: player.name },
+                        userId: sessionData.user_id,
+                        playerId: player.uuid
+                    })
+                } else {
+                    await AuditService.recordAudit({
+                        action: 'player_bind_existing_failed',
+                        details: {
+                            type,
+                            playerUUID: player.uuid,
+                            playerName: player.name,
+                            reason: processResult.message || 'player_bind_existing_failed'
+                        },
+                        userId: sessionData.user_id,
+                        playerId: player.uuid
+                    })
+                }
+
                 return structuredReturn(processResult.status, processResult.code, processResult.message, slimmedData)
             }
 
-            return await processPlayerCreateWithExisting(
+            const existingResult = await processPlayerCreateWithExisting(
                 { identifier: args.identifier, password: args.password },
                 { playerUUID: player.uuid, playerName: player.name }
             )
+
+            if (existingResult.status) {
+                const existingUserId =
+                    existingResult.data && typeof existingResult.data === 'object' && 'userId' in existingResult.data
+                        ? (existingResult.data.userId as string)
+                        : undefined
+                await AuditService.recordAudit({
+                    action: 'player_bind_existing_success',
+                    details: { type, playerUUID: player.uuid, playerName: player.name },
+                    userId: existingUserId,
+                    playerId: player.uuid
+                })
+            } else {
+                await AuditService.recordAudit({
+                    action: 'player_bind_existing_failed',
+                    details: {
+                        type,
+                        playerUUID: player.uuid,
+                        playerName: player.name,
+                        reason: existingResult.message || 'player_bind_existing_failed'
+                    },
+                    playerId: player.uuid
+                })
+            }
+
+            return existingResult
         }
 
+        await AuditService.recordAudit({
+            action: 'bind_player_failed',
+            details: { type, reason: 'invalid_bind_type' },
+            userId: sessionData?.user_id
+        })
         return structuredReturn(false, 400, 'Invalid bind type')
     } catch (error) {
         logger.error('processor/bind', 'Error processing player bind', error)
+        await AuditService.recordAudit({
+            action: 'bind_player_failed',
+            details: {
+                type,
+                playerUUID: player.uuid,
+                playerName: player.name,
+                reason: (error as Error).message || 'error_processing_player_bind'
+            },
+            userId: sessionData?.user_id,
+            playerId: player.uuid
+        })
         return structuredReturn(false, 500, 'Error processing player bind')
     }
 }

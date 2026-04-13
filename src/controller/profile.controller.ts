@@ -1,5 +1,6 @@
 import { Player } from '@generated/prisma/browser'
 import { processPlayerChangePrimary } from '@processor/player.processor'
+import { AuditService } from '@service/audit.service'
 import { findPlayer, findPlayerByUser } from '@service/player.service'
 import { objectToSnakeCase, omitDeepKeys, structuredResponse } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -107,10 +108,30 @@ export const changePrimaryProfileHandler = async (
 
         const changePrimaryResult = await processPlayerChangePrimary(sessionData, profileId)
         if (!changePrimaryResult.status) {
+            await AuditService.recordAudit({
+                action: 'player_primary_change_failed',
+                details: { profileId, reason: changePrimaryResult.message || 'primary_change_failed' },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: sessionData.user_id,
+                playerId: profileId
+            })
             return reply
                 .status(changePrimaryResult.code)
                 .send(structuredResponse(false, 500, changePrimaryResult.message))
         }
+
+        await AuditService.recordAudit({
+            action: 'player_primary_change_success',
+            details: {
+                previousPrimary: changePrimaryResult.data?.previousPrimary,
+                newPrimary: changePrimaryResult.data?.newPrimary
+            },
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] || 'unknown',
+            userId: sessionData.user_id,
+            playerId: profileId
+        })
 
         return reply
             .status(200)

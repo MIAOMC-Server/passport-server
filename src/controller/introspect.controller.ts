@@ -1,4 +1,5 @@
 import { processIntrospectTokenReading } from '@processor/introspect.processor'
+import { AuditService } from '@service/audit.service'
 import { rotateIntrospectToken } from '@service/introspect.service'
 import { structuredResponse } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -31,8 +32,26 @@ export const introspectReadHandler = async (req: FastifyRequest, reply: FastifyR
         }
 
         const processedIntrospectToken = await processIntrospectTokenReading(token)
-        if (!processedIntrospectToken.status || !processedIntrospectToken.data)
+        if (!processedIntrospectToken.status || !processedIntrospectToken.data) {
+            await AuditService.recordAudit({
+                action: 'introspect_read_failed',
+                details: { reason: processedIntrospectToken.message || 'processing_error' },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: data.user_id,
+                playerId: data.profile?.profile_uuid
+            })
             return reply.code(500).send(structuredResponse(false, 500, 'message.introspect.processing_error'))
+        }
+
+        await AuditService.recordAudit({
+            action: 'introspect_read_success',
+            details: { needRotate: processedIntrospectToken.data.need_rotate },
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] || 'unknown',
+            userId: data.user_id,
+            playerId: data.profile?.profile_uuid
+        })
 
         return reply.status(200).send(
             structuredResponse(true, 200, 'message.introspect.valid', {
@@ -64,9 +83,26 @@ export const introspectRotateHandler = async (req: FastifyRequest, reply: Fastif
 
         const rotateResult = await rotateIntrospectToken(token)
         if (!rotateResult.status || !rotateResult.data || rotateResult.code !== 200) {
+            await AuditService.recordAudit({
+                action: 'introspect_rotate_failed',
+                details: { reason: rotateResult.message || 'rotate_failed' },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown',
+                userId: data.user_id,
+                playerId: data.profile?.profile_uuid
+            })
             reply.status(500).send(structuredResponse(false, 500, 'message.introspect.rotate.failed'))
             return
         }
+
+        await AuditService.recordAudit({
+            action: 'introspect_rotate_success',
+            details: { needRotate: true },
+            ipAddress: req.ip,
+            userAgent: req.headers['user-agent'] || 'unknown',
+            userId: data.user_id,
+            playerId: data.profile?.profile_uuid
+        })
 
         reply.status(200).send(
             structuredResponse(true, 200, 'message.introspect.rotate.success', {

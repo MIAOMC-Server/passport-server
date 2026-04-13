@@ -1,5 +1,6 @@
 import { runInTransaction } from '@repo/index.repo'
 import { updatePlayer } from '@repo/player.repo'
+import { AuditService } from '@service/audit.service'
 import { verifyPasswd } from '@service/auth.service'
 import { createPlayerWithUser, findPlayerByUser, isPlayerBelongToUser } from '@service/player.service'
 import { SessionData } from '@service/session.service'
@@ -39,12 +40,31 @@ export const processPlayerCreateWithExisting = async (
         const userId = findUserId.data.id
 
         const createPlayerResult = await createPlayerWithUser(playerUUID, playerName, userId)
-        if (!createPlayerResult.status)
+        if (!createPlayerResult.status) {
+            await AuditService.recordAudit({
+                action: 'player_bind_existing_failed',
+                details: { playerUUID, playerName, reason: createPlayerResult.message || 'create_player_failed' },
+                userId,
+                playerId: playerUUID
+            })
             return structuredReturn(false, createPlayerResult.code, createPlayerResult.message)
+        }
+
+        await AuditService.recordAudit({
+            action: 'player_bind_existing_success',
+            details: { playerUUID, playerName },
+            userId,
+            playerId: playerUUID
+        })
 
         return structuredReturn(true, 200, 'Player created and bound successfully', createPlayerResult.data)
     } catch (error) {
         logger.error('processor/player', 'Error processing player create with existing user', error)
+        await AuditService.recordAudit({
+            action: 'player_bind_existing_failed',
+            details: { playerUUID, playerName, reason: (error as Error).message || 'unknown_error' },
+            playerId: playerUUID
+        })
         return structuredReturn(false, 500, 'Error processing player create with existing user')
     }
 }
@@ -62,8 +82,22 @@ export const processPlayerCreateWithSession = async (
         const userName = sessionData.username
 
         const createPlayerResult = await createPlayerWithUser(playerUUID, playerName, userId)
-        if (!createPlayerResult.status)
+        if (!createPlayerResult.status) {
+            await AuditService.recordAudit({
+                action: 'player_bind_existing_failed',
+                details: { playerUUID, playerName, reason: createPlayerResult.message || 'create_player_failed' },
+                userId,
+                playerId: playerUUID
+            })
             return structuredReturn(false, createPlayerResult.code, createPlayerResult.message)
+        }
+
+        await AuditService.recordAudit({
+            action: 'player_bind_existing_success',
+            details: { playerUUID, playerName },
+            userId,
+            playerId: playerUUID
+        })
 
         return structuredReturn(true, 200, 'Player created and bound successfully', {
             username: userName,
@@ -79,11 +113,24 @@ export const processPlayerChangePrimary = async (session: SessionData, pendingPr
     logger.debug('processor/player', 'Processing player change primary', { pendingPrimaryUUID })
 
     try {
-        if (!session) return structuredReturn(false, 401, 'Invalid or expired session token')
+        if (!session) {
+            await AuditService.recordAudit({
+                action: 'player_primary_change_failed',
+                details: { pendingPrimaryUUID, reason: 'invalid_or_expired_session' }
+            })
+            return structuredReturn(false, 401, 'Invalid or expired session token')
+        }
 
         const { user_id, is_primary } = session
-        if (!is_primary)
+        if (!is_primary) {
+            await AuditService.recordAudit({
+                action: 'player_primary_change_failed',
+                details: { pendingPrimaryUUID, reason: 'non_primary_session' },
+                userId: user_id,
+                playerId: pendingPrimaryUUID
+            })
             return structuredReturn(false, 403, 'Only users with a primary session can perform this action')
+        }
 
         const checkPlayerBelongsResult = await isPlayerBelongToUser(pendingPrimaryUUID, user_id)
         if (!checkPlayerBelongsResult.status)
@@ -124,6 +171,13 @@ export const processPlayerChangePrimary = async (session: SessionData, pendingPr
                     newPrimary: pendingPrimaryUUID
                 }
 
+                await AuditService.recordAudit({
+                    action: 'player_primary_change_success',
+                    details: slimmedData,
+                    userId: user_id,
+                    playerId: pendingPrimaryUUID
+                })
+
                 return structuredReturn(true, 200, 'Primary player changed successfully', slimmedData)
             } catch (error) {
                 logger.error('processor/player', 'Error in transaction for player change primary', error)
@@ -132,6 +186,12 @@ export const processPlayerChangePrimary = async (session: SessionData, pendingPr
         })
     } catch (error) {
         logger.error('processor/player', 'Error processing player change primary', error)
+        await AuditService.recordAudit({
+            action: 'player_primary_change_failed',
+            details: { pendingPrimaryUUID, reason: (error as Error).message || 'unknown_error' },
+            userId: session?.user_id,
+            playerId: pendingPrimaryUUID
+        })
         return structuredReturn(false, 500, 'Error processing player change primary')
     }
 }
