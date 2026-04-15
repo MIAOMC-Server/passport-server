@@ -36,13 +36,13 @@ class SignatureService {
     }
 
     private async checkAndFlag(criticalKey: string, hash: string, expireAt: number) {
-        const currentSceconds = currentTimestamp()
+        const currentSeconds = currentTimestamp()
         try {
-            if (currentSceconds > expireAt) return structuredReturn(false, 400, 'The signature has expired')
+            if (currentSeconds > expireAt) return structuredReturn(false, 400, 'The signature has expired')
 
             const cacheKey = `sign_used:${criticalKey}:${hash}`
 
-            const insertResult = await cache.insertCache(cacheKey, true, expireAt - currentSceconds, true)
+            const insertResult = await cache.insertCache(cacheKey, true, expireAt - currentSeconds, true)
 
             if (!insertResult) return structuredReturn(false, 400, 'This signature has already been used')
 
