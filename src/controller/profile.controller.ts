@@ -14,7 +14,7 @@ export const fetchProfileHandler = async (
     try {
         const sessionData = req.session?.data
         if (!req.session || !sessionData)
-            return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
+            return reply.status(401).send(structuredResponse(false, 401, 'message.auth.profile.unauthorized'))
 
         if (!req.params.profileId)
             return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.invalid_id'))
@@ -35,7 +35,7 @@ export const fetchProfileHandler = async (
 
         // 检查当前 Profile 是否属于当前用户
         if (findPlayerResult.data?.userId !== sessionData.user_id)
-            return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.forbidden'))
+            return reply.status(403).send(structuredResponse(false, 403, 'message.auth.profile.forbidden'))
 
         const excluded = ['userId', 'updatedAt', 'deletedAt'] as const satisfies readonly (keyof Player)[]
         const safeProfiles = omitDeepKeys(findPlayerResult.data, excluded)
@@ -58,7 +58,7 @@ export const fetchProfileListHandler = async (req: FastifyRequest, reply: Fastif
     try {
         const sessionData = req.session?.data
         if (!req.session || !sessionData)
-            return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
+            return reply.status(401).send(structuredResponse(false, 401, 'message.auth.profile.unauthorized'))
 
         const userId = sessionData.user_id
         const findResult = await findPlayerByUser(userId)
@@ -102,7 +102,7 @@ export const changePrimaryProfileHandler = async (
     try {
         const sessionData = req.session?.data
         if (!req.session || !sessionData)
-            return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
+            return reply.status(401).send(structuredResponse(false, 401, 'message.auth.profile.unauthorized'))
 
         const profileId = req.body.profile_id
 

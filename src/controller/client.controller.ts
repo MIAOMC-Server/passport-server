@@ -25,7 +25,7 @@ export const introspectExchangeHandler = async (
     } = req.body
 
     if (!req.verifiedClient?.verified)
-        return reply.status(400).send(structuredResponse(false, 400, 'message.client.not_verified'))
+        return reply.status(401).send(structuredResponse(false, 401, 'message.client.not_verified'))
 
     if (!req.body || !sessionToken)
         return reply.status(400).send(structuredResponse(false, 400, 'message.client.invalid_request'))
@@ -33,7 +33,7 @@ export const introspectExchangeHandler = async (
     try {
         const readSession = await findSessionData(sessionToken)
         if (!readSession.status || !readSession.data)
-            return reply.status(400).send(structuredResponse(false, 400, 'message.client.invalid_session'))
+            return reply.status(401).send(structuredResponse(false, 401, 'message.client.invalid_session'))
 
         const processResult = await processClientExchange(
             needTicket,
@@ -111,7 +111,7 @@ export const ticketRedeemHandler = async (req: FastifyRequest<{ Body: { ticket: 
     logger.info('controller/client', 'Ticket redeem endpoint called')
     const { ticket } = req.body
     if (!req.verifiedClient?.verified)
-        return reply.status(400).send(structuredResponse(false, 400, 'message.client.not_verified'))
+        return reply.status(401).send(structuredResponse(false, 401, 'message.client.not_verified'))
 
     if (!ticket) return reply.status(400).send(structuredResponse(false, 400, 'message.client.invalid_request'))
 
@@ -141,7 +141,7 @@ export const ticketRedeemHandler = async (req: FastifyRequest<{ Body: { ticket: 
                 userId: redeemResult.data.user_id,
                 playerId: redeemResult.data.profile_id || undefined
             })
-            return reply.status(400).send(structuredResponse(false, 400, 'message.client.ticket.mismatch'))
+            return reply.status(401).send(structuredResponse(false, 401, 'message.client.ticket.mismatch'))
         }
 
         await revokeTicket(ticket)
