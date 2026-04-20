@@ -141,7 +141,7 @@ export const ticketRedeemHandler = async (req: FastifyRequest<{ Body: { ticket: 
                 userId: redeemResult.data.user_id,
                 playerId: redeemResult.data.profile_id || undefined
             })
-            return reply.status(401).send(structuredResponse(false, 401, 'message.client.ticket.mismatch'))
+            return reply.status(403).send(structuredResponse(false, 403, 'message.client.ticket.mismatch'))
         }
 
         await revokeTicket(ticket)
