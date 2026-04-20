@@ -46,7 +46,7 @@ export const sendEmail = async (to: string, subject: string, html: string, ignor
     if (!sendCheck.status && !ignoreCooldown) return structuredReturn(false, sendCheck.code, sendCheck.message)
 
     try {
-        cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, 'true', 30)
+        await cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, true, 30)
         const result = await transporter.sendMail({
             to,
             from: `"${mailSenderName}" <${transportConfig.auth.user}>`,
@@ -70,7 +70,7 @@ export const isEmailCanSend = async (email: string) => {
         if (!emailCheck.status) return structuredReturn(false, 400, 'Invalid Email')
 
         const emailCoolingDown = await cache.readCache<boolean>(`mail:cooldown:${email.toLowerCase()}`)
-        if (emailCoolingDown === true) return structuredReturn(false, 429, 'Too many requests')
+        if (emailCoolingDown) return structuredReturn(false, 429, 'Too many requests')
 
         return structuredReturn(true, 200, 'Email can be sent')
     } catch (err) {
@@ -96,6 +96,9 @@ export const sendOTPEmail = async (
 ) => {
     logger.debug('util/mailer', 'Sending OTP email', { to, action, expireMinute, OTPLength })
     try {
+        const sendCheck = await isEmailCanSend(to)
+        if (!sendCheck.status) return structuredReturn(false, sendCheck.code, sendCheck.message)
+
         const { status: otpStatus, data: OTP } = await generateHex(OTPLength)
         if (!otpStatus || !OTP) return structuredReturn(false, 500, 'Failed to generate OTP')
 

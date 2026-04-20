@@ -6,7 +6,7 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "./generated/prisma"
+  output   = "../generated/prisma"
 }
 
 datasource db {
@@ -56,6 +56,7 @@ model User {
 
   @@index([email], name: "idx_user_email")
   @@index([username], name: "idx_user_username")
+  @@map("users")
 }
 
 enum PlayerRole {
@@ -82,6 +83,7 @@ model Player {
 
   @@index([playerName], name: "idx_player_name")
   @@index([userId], name: "idx_player_user_id")
+  @@map("players")
 }
 
 enum SessionStatus {
@@ -105,12 +107,61 @@ model AuditLog {
 
   playerId String? @map("player_id")
   player   Player? @relation(fields: [playerId], references: [uuid])
+
+  @@map("audit_logs")
 }
 
-model SiteOptions {
-  key   String @id
-  value String
-}
+// model SiteOptions {
+//   key   String @id
+//   value String
+
+//   @@map("site_options")
+// }
+
+// enum AppStatus {
+//   ACTIVE
+//   INACTIVE
+//   SUSPENDED
+//   DELETED
+// }
+
+// model Apps {
+//   status AppStatus @default(ACTIVE)
+
+//   id     String @id @default(uuid())
+//   secret String @unique
+
+//   scopes String[] @default([])
+
+//   name        String
+//   description String?
+
+//   createdAt          DateTime            @default(now()) @map("created_at")
+//   updatedAt          DateTime            @updatedAt @map("updated_at")
+//   deletedAt          DateTime?           @map("deleted_at")
+//   userAuthorizedApps UserAuthorizedApp[]
+
+//   @@index([name], name: "idx_app_name")
+//   @@map("apps")
+// }
+
+// model UserAuthorizedApp {
+//   id String @id @default(uuid())
+
+//   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+//   userId String @map("user_id")
+
+//   app   Apps   @relation(fields: [appId], references: [id], onDelete: Cascade)
+//   appId String @map("app_id")
+
+//   createdAt DateTime  @default(now()) @map("created_at")
+//   updatedAt DateTime  @updatedAt @map("updated_at")
+//   deletedAt DateTime? @map("deleted_at")
+
+//   @@index([userId], name: "idx_user_authorized_app_user_id")
+//   @@index([appId], name: "idx_user_authorized_app_app_id")
+//   @@map("user_authorized_apps")
+// }
 
 // model Session {
 //   id String @id @default(uuid())

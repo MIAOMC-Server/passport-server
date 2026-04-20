@@ -6,7 +6,7 @@ import { checkPasswd } from '@service/passwd.service'
 import { findPlayerByUser } from '@service/player.service'
 import { revokeAllSession, revokeSessionToken } from '@service/session.service'
 import { findTicket } from '@service/ticket.service'
-import { updateUserLastLogin } from '@service/user.service'
+import { isUserEmailRegistered, updateUserLastLogin } from '@service/user.service'
 import { isEmail, objectToSnakeCase, structuredResponse } from '@util/common.util'
 import { setSecureCookie, SetSecureCookieConfig } from '@util/cookie.util'
 import { logger } from '@util/logger.util'
@@ -18,6 +18,14 @@ export const registrationRequestsHandler = async (
 ) => {
     logger.debug('controller/auth', 'Received user registration request')
     try {
+        const emailExistsCheck = await isUserEmailRegistered(req.body.data.email)
+
+        if (!emailExistsCheck.status || emailExistsCheck.data?.registered) {
+            return reply
+                .status(400)
+                .send(structuredResponse(false, 400, 'message.auth.registration.registration_failed'))
+        }
+
         const { username, email, password } = req.body.data
         if (!email || !password)
             return reply.status(400).send(structuredResponse(false, 400, 'message.auth.registration.missing_fields'))

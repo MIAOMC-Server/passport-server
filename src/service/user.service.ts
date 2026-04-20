@@ -245,3 +245,20 @@ export const updateUserSettings = async (userId: string, settings: Partial<UserU
         return structuredReturn(false, 500, 'Error updating user settings')
     }
 }
+
+export const isUserEmailRegistered = async (email: string) => {
+    logger.debug('service/user', 'Checking if user email is registered', { email })
+    if (!isEmail(email).status) return structuredReturn(false, 400, 'Invalid email format')
+
+    try {
+        const user = await readUser('email', email)
+
+        if (!user.status && user.code !== 404) return structuredReturn(false, 500, 'Internal error')
+        if (!user.data) return structuredReturn(true, 200, 'Email is not registered', { registered: false })
+
+        return structuredReturn(true, 200, 'Email is registered', { registered: true })
+    } catch (err) {
+        logger.error('service/user', 'Error checking if user email is registered', err)
+        return structuredReturn(false, 500, 'Error checking if user email is registered')
+    }
+}

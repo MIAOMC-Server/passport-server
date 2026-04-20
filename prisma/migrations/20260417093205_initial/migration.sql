@@ -11,7 +11,7 @@ CREATE TYPE "PlayerRole" AS ENUM ('MEMBER', 'MODERATOR', 'ADMIN', 'SUPER_ADMIN')
 CREATE TYPE "SessionStatus" AS ENUM ('ACTIVE', 'EXPIRED', 'REVOKED');
 
 -- CreateTable
-CREATE TABLE "User" (
+CREATE TABLE "users" (
     "id" TEXT NOT NULL,
     "status" "UserStatus" NOT NULL DEFAULT 'ACTIVE',
     "status_reason" TEXT,
@@ -25,11 +25,11 @@ CREATE TABLE "User" (
     "last_login_at" TIMESTAMP(3),
     "deleted_at" TIMESTAMP(3),
 
-    CONSTRAINT "User_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
-CREATE TABLE "Player" (
+CREATE TABLE "players" (
     "uuid" TEXT NOT NULL,
     "player_name" TEXT NOT NULL,
     "role" "PlayerRole" NOT NULL DEFAULT 'MEMBER',
@@ -37,51 +37,48 @@ CREATE TABLE "Player" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "deleted_at" TIMESTAMP(3),
-    "userId" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
 
-    CONSTRAINT "Player_pkey" PRIMARY KEY ("uuid")
+    CONSTRAINT "players_pkey" PRIMARY KEY ("uuid")
 );
 
 -- CreateTable
-CREATE TABLE "AuditLog" (
+CREATE TABLE "audit_logs" (
     "id" SERIAL NOT NULL,
     "action" TEXT NOT NULL,
     "details" JSONB,
     "timestamp" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "ipAddress" TEXT,
-    "userAgent" TEXT,
-    "userId" TEXT,
-    "playerId" TEXT,
+    "ip_address" TEXT,
+    "user_agent" TEXT,
+    "user_id" TEXT,
+    "player_id" TEXT,
 
-    CONSTRAINT "AuditLog_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "audit_logs_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "User_username_key" ON "User"("username");
+CREATE UNIQUE INDEX "users_username_key" ON "users"("username");
 
 -- CreateIndex
-CREATE INDEX "idx_user_email" ON "User"("email");
+CREATE INDEX "idx_user_email" ON "users"("email");
 
 -- CreateIndex
-CREATE INDEX "idx_user_username" ON "User"("username");
+CREATE INDEX "idx_user_username" ON "users"("username");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Player_uuid_key" ON "Player"("uuid");
+CREATE INDEX "idx_player_name" ON "players"("player_name");
 
 -- CreateIndex
-CREATE INDEX "idx_player_name" ON "Player"("player_name");
-
--- CreateIndex
-CREATE INDEX "idx_player_user_id" ON "Player"("userId");
+CREATE INDEX "idx_player_user_id" ON "players"("user_id");
 
 -- AddForeignKey
-ALTER TABLE "Player" ADD CONSTRAINT "Player_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "players" ADD CONSTRAINT "players_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "audit_logs" ADD CONSTRAINT "audit_logs_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_playerId_fkey" FOREIGN KEY ("playerId") REFERENCES "Player"("uuid") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "audit_logs" ADD CONSTRAINT "audit_logs_player_id_fkey" FOREIGN KEY ("player_id") REFERENCES "players"("uuid") ON DELETE SET NULL ON UPDATE CASCADE;
