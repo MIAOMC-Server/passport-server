@@ -342,8 +342,10 @@ export const userSettingsHandler = async (req: FastifyRequest<{ Body: UserSettin
     if (!req.session?.data)
         return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
     try {
+        const updatePayload = req.body.updates ?? {}
         const userId = req.session.data.user_id
-        const updateResult = await processUserUpdate(userId, req.body.updates!, req.body.credentials)
+
+        const updateResult = await processUserUpdate(userId, updatePayload, req.body.credentials)
 
         if (!updateResult.status) {
             await AuditService.recordAudit({
