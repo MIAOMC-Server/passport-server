@@ -21,9 +21,15 @@ export const registrationRequestsHandler = async (
         const emailExistsCheck = await isUserEmailRegistered(req.body.data.email)
 
         if (!emailExistsCheck.status || emailExistsCheck.data?.registered) {
-            return reply
-                .status(400)
-                .send(structuredResponse(false, 400, 'message.auth.registration.registration_failed'))
+            logger.debug('controller/auth', 'Registration suppressed for existing/unknown email')
+            await AuditService.recordAudit({
+                action: 'user_registration_failed',
+                details: { email: req.body.data.email },
+                ipAddress: req.ip,
+                userAgent: req.headers['user-agent'] || 'unknown'
+            })
+            // 为了安全考虑，不暴露邮箱已注册的事实，直接返回注册成功的消息
+            return reply.status(200).send(structuredResponse(true, 200, 'message.auth.registration.initiated'))
         }
 
         const { username, email, password } = req.body.data
@@ -295,11 +301,10 @@ export const profileSelectHandler = async (
 
 export const fetchCurrentUserHandler = async (req: FastifyRequest, reply: FastifyReply) => {
     logger.debug('controller/auth', 'Received fetch current user request')
-    if (!req.session?.data.user_id)
-        return reply.status(200).send(structuredResponse(false, 200, 'message.auth.profile.unauthorized'))
+
     try {
-        const userId = req.session?.data.user_id
-        if (!userId) return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
+        if (!req.session?.data.user_id)
+            return reply.status(400).send(structuredResponse(false, 400, 'message.auth.profile.unauthorized'))
 
         const processResult = await processReadCurrent(req.session.data)
         if (!processResult.status || !processResult.data)
@@ -310,6 +315,24 @@ export const fetchCurrentUserHandler = async (req: FastifyRequest, reply: Fastif
             .send(structuredResponse(true, 200, 'message.auth.current_user_fetched', processResult.data))
     } catch (error) {
         logger.error('controller/auth', 'Error processing fetch current user request', error)
+        return reply.status(500).send(structuredResponse(false, 500, 'error.internal_server_error'))
+    }
+}
+
+export const checkCurrentSessionHandler = async (req: FastifyRequest, reply: FastifyReply) => {
+    logger.debug('controller/auth', 'Received check current session request')
+    try {
+        if (!req.session?.data.user_id)
+            return reply.status(200).send(structuredResponse(false, 200, 'message.auth.profile.unauthorized'))
+
+        return reply.status(200).send(
+            structuredResponse(true, 200, 'message.auth.session.valid', {
+                user_id: req.session.data.user_id,
+                is_primary: req.session.data.is_primary
+            })
+        )
+    } catch (error) {
+        logger.error('controller/auth', 'Error processing check current session request', error)
         return reply.status(500).send(structuredResponse(false, 500, 'error.internal_server_error'))
     }
 }

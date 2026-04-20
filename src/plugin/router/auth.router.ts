@@ -1,4 +1,5 @@
 import {
+    checkCurrentSessionHandler,
     fetchCurrentUserHandler,
     loginRequestHandler,
     logoutRequestHandler,
@@ -24,5 +25,7 @@ export const authRouter: FastifyPluginAsync = async (fastify: FastifyInstance, _
     router.get('/logout', logoutRequestHandler)
 
     router.get('/me', fetchCurrentUserHandler)
+    router.get('/check', checkCurrentSessionHandler)
+
     router.patch('/settings', { schema: { body: userSettingsSchema } }, userSettingsHandler)
 }

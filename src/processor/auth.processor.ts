@@ -272,6 +272,9 @@ export const processUserUpdate = async (
         userId,
         updateData: omitDeepKeys(updateData, ['password'])
     })
+
+    if (Object.keys(updateData).length === 0) return structuredReturn(false, 400, 'No data provided for update')
+
     try {
         const fieldsToUpdate = [
             typeof updateData.password === 'string' ? 'password' : null,

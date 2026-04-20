@@ -80,7 +80,7 @@ describe('auth.processor processUserUpdate', () => {
     it('returns error when no valid field is provided', async () => {
         const result = await processUserUpdate('user-1', {})
 
-        expect(result).toEqual(structuredReturn(false, 400, 'No valid fields to update'))
+        expect(result).toEqual(structuredReturn(false, 400, 'No data provided for update'))
     })
 
     it('returns error when more than one field is provided', async () => {

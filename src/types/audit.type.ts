@@ -5,6 +5,7 @@ export type AuditActionType =
     // Auth - Register
     | 'user_registration_initiated'
     | 'user_registration_successful'
+    | 'user_registration_failed'
     // Auth - Login
     | 'user_login_failed'
     | 'user_login_successful'
