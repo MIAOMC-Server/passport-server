@@ -34,11 +34,6 @@ export const insertApp = async (params: InsertAppParams) => {
             }
         })
 
-        if (!app) {
-            logger.error('repo/apps', 'Error inserting app', { ...params })
-            return structuredReturn(false, 500, 'App insertion failed')
-        }
-
         return structuredReturn(true, 200, 'App inserted successfully', app)
     } catch (error) {
         logger.error('repo/apps', 'Error inserting app', error)
@@ -92,6 +87,14 @@ export const updateApp = async (id: string, params: UpdateAppParams) => {
     if (Object.keys(params).length === 0) return structuredReturn(false, 400, 'No parameters provided')
 
     try {
+        const existingApp = await db.apps.findUnique({
+            where: {
+                id
+            }
+        })
+
+        if (!existingApp || existingApp.deletedAt) return structuredReturn(false, 404, 'App not found')
+
         const app = await db.apps.update({
             where: {
                 id
@@ -100,7 +103,6 @@ export const updateApp = async (id: string, params: UpdateAppParams) => {
                 ...params
             }
         })
-        if (!app) return structuredReturn(false, 404, 'App not found')
 
         return structuredReturn(true, 200, 'App updated successfully', app)
     } catch (error) {
@@ -109,21 +111,29 @@ export const updateApp = async (id: string, params: UpdateAppParams) => {
     }
 }
 
-export const deleteApp = async (identifier: 'id' | 'name', value: string) => {
+export const deleteApp = async (identifier: 'id', value: string) => {
     logger.debug('repo/apps', 'Deleting app', { identifier, value })
 
-    const whereField = { [identifier]: value }
     try {
-        const app = await db.apps.updateMany({
+        const existingApp = await db.apps.findUnique({
             where: {
-                ...whereField,
+                id: value
+            }
+        })
+
+        if (!existingApp || existingApp.deletedAt) return structuredReturn(false, 404, 'App not found')
+
+        const deleteResult = await db.apps.update({
+            where: {
+                id: value,
                 deletedAt: null
             },
             data: {
                 deletedAt: new Date()
             }
         })
-        if (app.count < 1) return structuredReturn(false, 404, 'App not found or already deleted')
+
+        if (!deleteResult) return structuredReturn(false, 500, 'Error deleting app')
 
         return structuredReturn(true, 200, 'App deleted successfully')
     } catch (error) {
