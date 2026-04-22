@@ -40,7 +40,7 @@ describe('token.service', () => {
 
     describe('generateBindToken', () => {
         it('returns token when cache insert succeeds', async () => {
-            mockGenerateHex.mockResolvedValueOnce({ status: true, data: 'abc123' })
+            mockGenerateHex.mockReturnValueOnce({ status: true, data: 'abc123' })
             mockedCache.insertCache.mockResolvedValueOnce(true)
 
             const result = await tokenService.generateBindToken('uuid-1', 'player-1')
@@ -55,7 +55,7 @@ describe('token.service', () => {
         })
 
         it('returns error when hex generation fails', async () => {
-            mockGenerateHex.mockResolvedValueOnce({ status: false })
+            mockGenerateHex.mockReturnValueOnce({ status: false })
 
             const result = await tokenService.generateBindToken('uuid-1', 'player-1')
 
@@ -63,7 +63,7 @@ describe('token.service', () => {
         })
 
         it('returns error when cache insert fails', async () => {
-            mockGenerateHex.mockResolvedValueOnce({ status: true, data: 'deadbeef' })
+            mockGenerateHex.mockReturnValueOnce({ status: true, data: 'deadbeef' })
             mockedCache.insertCache.mockResolvedValueOnce(false)
 
             const result = await tokenService.generateBindToken('uuid-1', 'player-1')
@@ -72,7 +72,9 @@ describe('token.service', () => {
         })
 
         it('returns error when unexpected exception occurs', async () => {
-            mockGenerateHex.mockRejectedValueOnce(new Error('boom'))
+            mockGenerateHex.mockImplementationOnce(() => {
+                throw new Error('boom')
+            })
 
             const result = await tokenService.generateBindToken('uuid-1', 'player-1')
 

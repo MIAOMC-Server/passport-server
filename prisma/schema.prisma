@@ -54,7 +54,7 @@ model User {
 
   auditLogs          AuditLog[]
   userAuthorizedApps UserAuthorizedApp[]
-  apps               Apps[]
+  ownedApps          Apps[]
 
   @@index([email], name: "idx_user_email")
   @@index([username], name: "idx_user_username")

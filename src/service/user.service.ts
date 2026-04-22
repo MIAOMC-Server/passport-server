@@ -198,7 +198,7 @@ export const findUserEmail = async (uId: string) => {
 
 export const generateUsername = async () => {
     for (let attempt = 0; attempt < 32; attempt++) {
-        const hexGenerateResult = await generateHex(8)
+        const hexGenerateResult = generateHex(8)
         if (!hexGenerateResult.status || !hexGenerateResult.data)
             return structuredReturn(false, 500, 'Failed to generate username')
 

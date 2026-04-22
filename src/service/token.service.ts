@@ -5,7 +5,7 @@ import { logger } from '@util/logger.util'
 export const generateBindToken = async (playerUUID: string, playerName: string) => {
     logger.debug('service/token', 'Generating bind token', { playerUUID, playerName })
     try {
-        const rawToken = await generateHex(32)
+        const rawToken = generateHex(32)
         if (!rawToken.status || !rawToken.data) return structuredReturn(false, 500, 'Error generating bind token')
 
         const bindToken = `bind:${rawToken.data}`

@@ -68,7 +68,7 @@ export const createApp = async (
 ) => {
     logger.debug('service/apps', 'creating app', { appName, createdByUserId })
     try {
-        const secretKeyResult = await generateHex(32)
+        const secretKeyResult = generateHex(32)
         if (!secretKeyResult.status || !secretKeyResult.data) {
             logger.error('repo/apps', 'Error generating secret key', { error: secretKeyResult })
             return structuredReturn(false, 500, 'Error generating secret key')

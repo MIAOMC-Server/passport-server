@@ -7,7 +7,7 @@ export const generateTicket = async (data: TicketData) => {
     logger.debug('service/ticket', 'Generating ticket')
     try {
         for (let attempt = 0; attempt < 32; attempt++) {
-            const { status, data: ticket } = await generateHex(32)
+            const { status, data: ticket } = generateHex(32)
             if (!status || !ticket) return structuredReturn(false, 500, 'Error generating ticket')
 
             const structuredTicketKey = `ticket:${ticket}`

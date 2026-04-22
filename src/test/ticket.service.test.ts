@@ -53,7 +53,7 @@ describe('ticket.service', () => {
 
     describe('generateTicket', () => {
         it('returns ticket when first attempt succeeds', async () => {
-            mockGenerateHex.mockResolvedValueOnce({ status: true, data: 'abc123' })
+            mockGenerateHex.mockReturnValueOnce({ status: true, data: 'abc123' })
             mockedCache.insertCache.mockResolvedValueOnce(true)
 
             const result = await ticketService.generateTicket(baseTicketData)
@@ -63,7 +63,7 @@ describe('ticket.service', () => {
         })
 
         it('returns error when hex generation fails', async () => {
-            mockGenerateHex.mockResolvedValueOnce({ status: false })
+            mockGenerateHex.mockReturnValueOnce({ status: false })
 
             const result = await ticketService.generateTicket(baseTicketData)
 
@@ -71,8 +71,8 @@ describe('ticket.service', () => {
         })
 
         it('retries on collision and succeeds on second attempt', async () => {
-            mockGenerateHex.mockResolvedValueOnce({ status: true, data: 'dup' })
-            mockGenerateHex.mockResolvedValueOnce({ status: true, data: 'unique' })
+            mockGenerateHex.mockReturnValueOnce({ status: true, data: 'dup' })
+            mockGenerateHex.mockReturnValueOnce({ status: true, data: 'unique' })
             mockedCache.insertCache.mockResolvedValueOnce(false)
             mockedCache.insertCache.mockResolvedValueOnce(true)
 
@@ -84,7 +84,7 @@ describe('ticket.service', () => {
         })
 
         it('fails after exhausting collision retries', async () => {
-            mockGenerateHex.mockResolvedValue({ status: true, data: 'dup' })
+            mockGenerateHex.mockReturnValue({ status: true, data: 'dup' })
             mockedCache.insertCache.mockResolvedValue(false)
 
             const result = await ticketService.generateTicket(baseTicketData)
@@ -95,7 +95,9 @@ describe('ticket.service', () => {
         })
 
         it('returns error when unexpected exception occurs', async () => {
-            mockGenerateHex.mockRejectedValueOnce(new Error('boom'))
+            mockGenerateHex.mockImplementationOnce(() => {
+                throw new Error('boom')
+            })
 
             const result = await ticketService.generateTicket(baseTicketData)
 

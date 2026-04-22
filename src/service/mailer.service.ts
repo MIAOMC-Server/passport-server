@@ -99,7 +99,7 @@ export const sendOTPEmail = async (
         const sendCheck = await isEmailCanSend(to)
         if (!sendCheck.status) return structuredReturn(false, sendCheck.code, sendCheck.message)
 
-        const { status: otpStatus, data: OTP } = await generateHex(OTPLength)
+        const { status: otpStatus, data: OTP } = generateHex(OTPLength)
         if (!otpStatus || !OTP) return structuredReturn(false, 500, 'Failed to generate OTP')
 
         const cacheResult = await cache.insertCache(`mail:otp:${action}:${to.toLowerCase()}`, OTP, expireMinute * 60)

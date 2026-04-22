@@ -56,7 +56,7 @@ export const generateIntrospectToken = async (
         }
 
         for (let attempt = 0; attempt < 32; attempt++) {
-            const { status, data: token } = await generateHex(64)
+            const { status, data: token } = generateHex(64)
             if (!status) return structuredReturn(false, 500, 'Error generating introspect token')
 
             const structuredKey = `introspect:${token}`
