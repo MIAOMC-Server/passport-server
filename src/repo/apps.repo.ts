@@ -21,7 +21,6 @@ export interface UpdateAppParams {
 }
 export const insertApp = async (params: InsertAppParams) => {
     logger.debug('repo/apps', 'Inserting app', { ...params })
-    if (!params.createdByUserId) params.createdByUserId = 'system'
 
     try {
         const app = await db.apps.create({
@@ -29,7 +28,7 @@ export const insertApp = async (params: InsertAppParams) => {
                 name: params.appName,
                 description: params.appDescription,
                 appIconURL: params.appIconURL,
-                createdByUserId: params.createdByUserId,
+                createdByUserId: params.createdByUserId || 'system',
                 appURL: params.appURL,
                 secret: params.secret
             }

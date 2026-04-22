@@ -1,5 +1,5 @@
 import { AppActions } from '@passport-types/app.type'
-import { insertApp, readApp, readAppList, updateApp } from '@repo/apps.repo'
+import { insertApp, InsertAppParams, readApp, readAppList, updateApp } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
 import { generateHex, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -89,19 +89,14 @@ export const createApp = async (
             return structuredReturn(false, 500, 'Error generating secret key')
         }
 
-        if (!secretKeyResult.data) {
-            logger.error('repo/apps', 'Generated secret key is empty', { error: secretKeyResult })
-            return structuredReturn(false, 500, 'Error generating secret key')
-        }
-
         const dataToInsert = {
             appName: appName,
             appDescription: appDescription,
             appURL: appURL,
             secret: secretKeyResult.data,
             appIconURL: appIconURL || '',
-            createdByUserId: createdByUserId || 'system'
-        }
+            createdByUserId: createdByUserId
+        } satisfies InsertAppParams
 
         const insertResult = await insertApp(dataToInsert)
         if (!insertResult.status) return structuredReturn(false, insertResult.code, insertResult.message)
