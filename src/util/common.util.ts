@@ -275,3 +275,8 @@ export function omitDeepKeys<T, K extends readonly PropertyKey[]>(
 
     return output as any
 }
+
+export const convertToNumber = (value: any): number | null => {
+    const num = Number(value)
+    return isNaN(num) ? null : num
+}

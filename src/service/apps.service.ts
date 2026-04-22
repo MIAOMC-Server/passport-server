@@ -34,7 +34,7 @@ interface AppSignatureData {
 export const verifyAppSignature = async (data: AppSignatureData, signature: string) => {
     logger.debug('service/apps', 'verifying app signature', { appId: data.appId })
 
-    if (data.expiredAt < Date.now() / 1000) return structuredReturn(false, 400, 'Signature expired')
+    if (data.expiredAt < Math.floor(Date.now() / 1000)) return structuredReturn(false, 400, 'Signature expired')
 
     try {
         const appSecretResult = await findAppSecret(data.appId)
@@ -142,15 +142,7 @@ export const updateAppBasicInfo = async (appId: string, updateData: Partial<Upda
         const appResult = await readApp('id', appId)
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
 
-        const app = appResult.data
-        const updatedAppData = {
-            name: updateData.appName ?? app.name,
-            description: updateData.appDescription ?? app.description,
-            appURL: updateData.appURL ?? app.appURL,
-            appIconURL: updateData.appIconURL ?? app.appIconURL
-        }
-
-        const updateResult = await updateApp(appId, updatedAppData)
+        const updateResult = await updateApp(appId, updateData)
 
         if (!updateResult.status) {
             logger.error('service/apps', 'failed to update app basic info', { appId })

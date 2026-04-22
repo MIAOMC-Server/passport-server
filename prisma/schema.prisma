@@ -135,7 +135,7 @@ model Apps {
 
   scopes String[] @default([])
 
-  name        String
+  name        String  @unique
   description String?
 
   appIconURL String? @map("icon_url")
