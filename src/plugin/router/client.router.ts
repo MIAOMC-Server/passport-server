@@ -1,3 +1,5 @@
+// 正逐步废弃 client router，后续将转移到 app router。
+
 import { introspectExchangeHandler, ticketRedeemHandler } from '@controller/client.controller'
 import { clientHook } from '@plugin/hook/client.hook'
 import { introspectExchangeSchema } from '@schema/client.schema'

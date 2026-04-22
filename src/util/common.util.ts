@@ -116,6 +116,7 @@ export const structuredReturn = <T = null>(status: boolean, code: number, messag
  * @param length 想要生成的字节长度（注意：最终返回的十六进制字符串长度为 length * 2）。默认为 32
  * @returns { status: boolean, data?: string } 成功时返回包含 hex 字符串的对象
  */
+// 此处得 async 是没有必要的 TODO: 将此函数改为同步函数，直接返回字符串或抛出错误即可，调用方根据需要进行 try-catch 处理
 export const generateHex = async (length: number = 32) => {
     try {
         const token = await crypto.randomBytes(length).toString('hex')

@@ -1,4 +1,5 @@
 import { insertAuditLog, readAuditLogByPlayer, readAuditLogByUser, readAuditLogList } from '@repo/audit.repo'
+import { structuredReturn } from '@util/common.util'
 
 import { AuditActionType } from '../types/audit.type'
 
@@ -17,14 +18,17 @@ class AuditServiceClass {
     }
 
     async findAuditByUser(userId: string, offset: number = 0, limit: number = 10) {
+        if (limit > 500) return structuredReturn(false, 400, 'Limit cannot exceed 500')
         return await readAuditLogByUser(userId, offset, limit)
     }
 
     async findAuditByPlayer(playerId: string, offset: number = 0, limit: number = 10) {
+        if (limit > 500) return structuredReturn(false, 400, 'Limit cannot exceed 500')
         return await readAuditLogByPlayer(playerId, offset, limit)
     }
 
     async listAudits(offset: number = 0, limit: number = 10) {
+        if (limit > 500) return structuredReturn(false, 400, 'Limit cannot exceed 500')
         return await readAuditLogList(offset, limit)
     }
 }

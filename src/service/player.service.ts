@@ -77,6 +77,7 @@ export const editPlayerRole = async (playerUUID: string, newRole: Player['role']
 export const findPlayerList = async (offset: number = 0, limit: number = 10) => {
     logger.debug('service/player', 'Finding player list', { offset, limit })
     try {
+        if (limit > 100) return structuredReturn(false, 400, 'Limit cannot exceed 100')
         const playerListResult = await readPlayerList(offset, limit)
         if (!playerListResult.status)
             return structuredReturn(false, playerListResult.code || 500, playerListResult.message || 'Internal error')

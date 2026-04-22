@@ -22,7 +22,8 @@
             "@processor/*": ["./src/processor/*"],
             "@plugin/*": ["./src/plugin/*"],
             "@schema/*": ["./src/schema/*"],
-            "@generated/*": ["./generated/*"]
+            "@generated/*": ["./generated/*"],
+            "@passport-types/*": ["./src/types/*"]
         },
         "lib": ["esnext"],
         "declaration": true,

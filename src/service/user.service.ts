@@ -170,6 +170,7 @@ export const findUserList = async (offset: number = 0, limit: number = 10) => {
     logger.debug('service/user', 'Finding user list', { offset, limit })
 
     try {
+        if (limit > 100) return structuredReturn(false, 400, 'Limit cannot exceed 100')
         const userList = await readUserList(offset, limit)
         return userList
     } catch (err) {

@@ -7,7 +7,10 @@ declare module 'fastify' {
     interface FastifyRequest {
         session?: { token: string; data: SessionData }
         introspect?: { token: string; data: IntrospectTokenData }
-        verifiedClient?: { name: string; verified: boolean }
         bind?: { token: string }
+        app?: { id: string; action: string; sessionToken?: string }
+
+        // Client 将逐步废弃并转到 app 字段，后续将移除 verifiedClient 字段
+        verifiedClient?: { name: string; verified: boolean }
     }
 }

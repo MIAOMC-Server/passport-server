@@ -12,6 +12,7 @@
         "autoincrement",
         "cellspacing",
         "cooldown",
+        "Decrypto",
         "Decryptor",
         "infoclient",
         "mailmask",

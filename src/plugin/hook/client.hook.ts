@@ -1,3 +1,5 @@
+// 正逐步废弃 client hook，后续将转移到 app hook。
+
 import { signatureService } from '@service/signature.service'
 import { currentTimestamp, parseTo, structuredResponse } from '@util/common.util'
 import { logger } from '@util/logger.util'

@@ -52,7 +52,9 @@ model User {
   lastLoginAt DateTime? @map("last_login_at")
   deletedAt   DateTime? @map("deleted_at")
 
-  auditLogs AuditLog[]
+  auditLogs          AuditLog[]
+  userAuthorizedApps UserAuthorizedApp[]
+  apps               Apps[]
 
   @@index([email], name: "idx_user_email")
   @@index([username], name: "idx_user_username")
@@ -118,50 +120,57 @@ model AuditLog {
 //   @@map("site_options")
 // }
 
-// enum AppStatus {
-//   ACTIVE
-//   INACTIVE
-//   SUSPENDED
-//   DELETED
-// }
+enum AppStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  DELETED
+}
 
-// model Apps {
-//   status AppStatus @default(ACTIVE)
+model Apps {
+  status AppStatus @default(ACTIVE)
 
-//   id     String @id @default(uuid())
-//   secret String @unique
+  id     String @id @default(uuid())
+  secret String @unique
 
-//   scopes String[] @default([])
+  scopes String[] @default([])
 
-//   name        String
-//   description String?
+  name        String
+  description String?
 
-//   createdAt          DateTime            @default(now()) @map("created_at")
-//   updatedAt          DateTime            @updatedAt @map("updated_at")
-//   deletedAt          DateTime?           @map("deleted_at")
-//   userAuthorizedApps UserAuthorizedApp[]
+  appIconURL String? @map("icon_url")
+  appURL     String? @map("app_url")
 
-//   @@index([name], name: "idx_app_name")
-//   @@map("apps")
-// }
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
 
-// model UserAuthorizedApp {
-//   id String @id @default(uuid())
+  createdByUserId String? @map("owner_id")
+  createdBy       User?   @relation(fields: [createdByUserId], references: [id])
 
-//   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-//   userId String @map("user_id")
+  userAuthorizedApps UserAuthorizedApp[]
 
-//   app   Apps   @relation(fields: [appId], references: [id], onDelete: Cascade)
-//   appId String @map("app_id")
+  @@index([name], name: "idx_app_name")
+  @@map("apps")
+}
 
-//   createdAt DateTime  @default(now()) @map("created_at")
-//   updatedAt DateTime  @updatedAt @map("updated_at")
-//   deletedAt DateTime? @map("deleted_at")
+model UserAuthorizedApp {
+  id String @id @default(uuid())
 
-//   @@index([userId], name: "idx_user_authorized_app_user_id")
-//   @@index([appId], name: "idx_user_authorized_app_app_id")
-//   @@map("user_authorized_apps")
-// }
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @map("user_id")
+
+  app   Apps   @relation(fields: [appId], references: [id], onDelete: Cascade)
+  appId String @map("app_id")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@index([userId], name: "idx_user_authorized_app_user_id")
+  @@index([appId], name: "idx_user_authorized_app_app_id")
+  @@map("user_authorized_apps")
+}
 
 // model Session {
 //   id String @id @default(uuid())
