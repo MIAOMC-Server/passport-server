@@ -3,7 +3,7 @@ import { insertApp, readApp, readAppList, updateApp } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
 import { generateHex, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
-import { createHmac } from 'crypto'
+import { createHmac, timingSafeEqual } from 'crypto'
 
 export const findAppSecret = async (appId: string) => {
     logger.debug('service/apps', 'getting app secret', { appId })
@@ -45,7 +45,12 @@ export const verifyAppSignature = async (data: AppSignatureData, signature: stri
         const stringPendingSignature = `${data.appId}:${data.appAction}:${data.appNonce}:${data.expiredAt}`
         const calcSignature = createHmac('sha256', appSecret).update(stringPendingSignature).digest('hex')
 
-        if (calcSignature !== signature) return structuredReturn(false, 400, 'Invalid signature')
+        // 使用 timingSafeEqual 进行安全比较，防止时序攻击
+        const calcBuf = Buffer.from(calcSignature, 'hex')
+        const recvBuf = Buffer.from(signature, 'hex')
+        if (calcBuf.length !== recvBuf.length) return structuredReturn(false, 400, 'Invalid signature')
+        const safetyCheck = timingSafeEqual(calcBuf, recvBuf)
+        if (!safetyCheck) return structuredReturn(false, 400, 'Invalid signature')
 
         return structuredReturn(true, 200, 'Signature verified successfully')
     } catch (error) {
@@ -147,7 +152,7 @@ export const updateAppBasicInfo = async (appId: string, updateData: Partial<Upda
 
         const updateResult = await updateApp(appId, updatedAppData)
 
-        if (!updateResult) {
+        if (!updateResult.status) {
             logger.error('service/apps', 'failed to update app basic info', { appId })
             return structuredReturn(false, 500, 'Failed to update app basic info')
         }
@@ -166,7 +171,7 @@ export const transferAppOwnership = async (appId: string, newOwnerUserId: string
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
 
         const updateResult = await updateApp(appId, { createdByUserId: newOwnerUserId })
-        if (!updateResult) {
+        if (!updateResult.status) {
             logger.error('service/apps', 'failed to transfer app ownership', { appId, newOwnerUserId })
             return structuredReturn(false, 500, 'Failed to transfer app ownership')
         }

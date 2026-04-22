@@ -1,5 +1,5 @@
 import { db } from '@repo/index.repo'
-import { structuredReturn } from '@util/common.util'
+import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
 
 export interface InsertAppParams {
@@ -76,9 +76,11 @@ export const readAppList = async (offset: number = 0, limit: number = 10) => {
             skip: offset,
             take: limit
         })
-        if (apps.length < 1) return structuredReturn(true, 200, 'Empty app list', null)
+        if (apps.length < 1) return structuredReturn(true, 200, 'Empty app list', [])
 
-        return structuredReturn(true, 200, 'Successfully read app list', apps)
+        const safeApps = omitDeepKeys(apps, ['secret'])
+
+        return structuredReturn(true, 200, 'Successfully read app list', safeApps)
     } catch (error) {
         logger.error('repo/apps', 'Error reading app list', error)
         return structuredReturn(false, 500, 'Error reading app list')

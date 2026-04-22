@@ -32,7 +32,8 @@ export const appHook = async (req: FastifyRequest<{ Headers: RequestHeader }>, r
     if (APP_ACTIONS.includes(appAction) === false)
         return reply.code(400).send(structuredResponse(false, 400, 'Invalid app action'))
 
-    if (expiredAt < Date.now() / 1000) return reply.code(400).send(structuredResponse(false, 400, 'Signature expired'))
+    if (expiredAt < Math.floor(Date.now() / 1000))
+        return reply.code(400).send(structuredResponse(false, 400, 'Signature expired'))
 
     const verifyResult = await verifyAppSignature({ appId, appNonce, appAction, expiredAt }, signature)
     if (!verifyResult.status) return reply.code(401).send(structuredResponse(false, 401, 'Invalid Signature'))
