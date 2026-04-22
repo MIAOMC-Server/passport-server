@@ -3,8 +3,8 @@ import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
 
 export interface InsertAppParams {
-    name: string
-    description: string
+    appName: string
+    appDescription: string
     appIconURL: string
     secret: string
     createdByUserId?: string
@@ -12,8 +12,8 @@ export interface InsertAppParams {
 }
 
 export interface UpdateAppParams {
-    name?: string
-    description?: string | null
+    appName?: string
+    appDescription?: string | null
     appIconURL?: string | null
     secret?: string
     createdByUserId?: string
@@ -26,8 +26,8 @@ export const insertApp = async (params: InsertAppParams) => {
     try {
         const app = await db.apps.create({
             data: {
-                name: params.name,
-                description: params.description,
+                name: params.appName,
+                description: params.appDescription,
                 appIconURL: params.appIconURL,
                 createdByUserId: params.createdByUserId,
                 appURL: params.appURL,

@@ -37,6 +37,9 @@ export const verifyAppSignature = async (data: AppSignatureData, signature: stri
     if (data.expiredAt < Math.floor(Date.now() / 1000)) return structuredReturn(false, 400, 'Signature expired')
 
     try {
+        const nonceCheckResult = await cache.readCache<boolean>(`app:${data.appId}:nonce:${data.appNonce}`)
+        if (nonceCheckResult) return structuredReturn(false, 400, 'Nonce already used')
+
         const appSecretResult = await findAppSecret(data.appId)
         if (!appSecretResult.status || !appSecretResult.data)
             return structuredReturn(false, appSecretResult.code, appSecretResult.message)
@@ -51,6 +54,18 @@ export const verifyAppSignature = async (data: AppSignatureData, signature: stri
         if (calcBuf.length !== recvBuf.length) return structuredReturn(false, 400, 'Invalid signature')
         const safetyCheck = timingSafeEqual(calcBuf, recvBuf)
         if (!safetyCheck) return structuredReturn(false, 400, 'Invalid signature')
+
+        const cacheNonceResult = await cache.insertCache(
+            `app:${data.appId}:nonce:${data.appNonce}`,
+            'used',
+            data.expiredAt - Math.floor(Date.now() / 1000) + 60
+        )
+
+        if (!cacheNonceResult)
+            logger.error('service/apps', 'failed to cache nonce after signature verification', {
+                appId: data.appId,
+                appNonce: data.appNonce
+            })
 
         return structuredReturn(true, 200, 'Signature verified successfully')
     } catch (error) {
@@ -80,9 +95,9 @@ export const createApp = async (
         }
 
         const dataToInsert = {
-            name: appName,
-            description: appDescription,
-            appURL,
+            appName: appName,
+            appDescription: appDescription,
+            appURL: appURL,
             secret: secretKeyResult.data,
             appIconURL: appIconURL || '',
             createdByUserId: createdByUserId || 'system'

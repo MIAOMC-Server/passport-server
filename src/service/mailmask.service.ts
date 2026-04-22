@@ -17,8 +17,8 @@ class MailMaskService {
     }
 
     async findRealEmail(maskedEmail: string) {
-        const patten = /^([a-f0-9-]+)\.(player|user)@passport\.miaomc\.cn$/
-        const match = maskedEmail.match(patten)
+        const pattern = /^([a-f0-9-]+)\.(player|user)@passport\.miaomc\.cn$/
+        const match = maskedEmail.match(pattern)
         if (!match) {
             return structuredReturn(false, 400, 'Invalid masked email format')
         }
