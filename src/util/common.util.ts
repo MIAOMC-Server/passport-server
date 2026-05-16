@@ -304,7 +304,7 @@ export function omitDeepKeys<T, K extends readonly PropertyKey[]>(
     value: T,
     keysToOmit: K,
     seen = new WeakSet<object>() // 新增参数，外部调用不需要传
-): T extends Record<string, any> ? (K extends readonly (keyof T)[] ? Omit<T, K[number]> : T) : T {
+): T extends Record<string, any> ? Omit<T, Extract<K[number], keyof T>> : T {
     // 基础类型 / null 直接返回
     if (value === null || typeof value !== 'object') return value as any
     // 特殊内置对象不处理
