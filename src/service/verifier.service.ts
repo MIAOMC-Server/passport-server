@@ -1,6 +1,7 @@
-// ============================================================
-// Verifier Actions 枚举
-// ============================================================
+import { isJSON, structuredReturn } from '@util/common.util'
+import { VerifierPrivateKey } from '@util/getConfig.util'
+import { logger } from '@util/logger.util'
+import crypto, { createDecipheriv } from 'crypto'
 
 export enum VerifierActions {
     Login = 'login',
@@ -8,11 +9,6 @@ export enum VerifierActions {
     BindPlayer = 'bind_player',
     Conflict = 'conflict'
 }
-
-import { isJSON, structuredReturn } from '@util/common.util'
-import { VerifierPrivateKey } from '@util/getConfig.util'
-import { logger } from '@util/logger.util'
-import crypto, { createDecipheriv } from 'crypto'
 
 interface AESDecryptorOption {
     algorithm: string
