@@ -8,8 +8,10 @@ import {
     batchDeleteUserAuthorizedApps,
     deleteUser,
     insertUser,
+    isUserRegisterable,
     readUser,
     readUserProfileList,
+    readUserWithPasswd,
     updateUser
 } from '@repo/user.repo'
 import { UserRegistrationData } from '@schema/auth.schema'
@@ -242,7 +244,8 @@ export const editUser = async (userId: string, patch: UpdateUserData) => {
             details: {
                 userId,
                 changes
-            }
+            },
+            userId
         })
 
         const safeUsrData = omitDeepKeys(updateResult.data, ['password'])
@@ -278,9 +281,11 @@ export const findUserPasswd = async (identifier: 'email' | 'username' | 'id', va
     logger.debug('service/user', 'Finding user password', { identifier, value })
 
     try {
-        const findResult = await readUser(identifier, value)
+        const findResult = await readUserWithPasswd(identifier, value)
+
         if (!findResult.status)
             return structuredReturn(false, findResult.code || 500, findResult.message || 'Failed to find user')
+
         if (!findResult.data) return structuredReturn(false, 404, 'User not found')
 
         return structuredReturn(true, 200, 'User password retrieved successfully', findResult.data.password)
@@ -360,21 +365,24 @@ export const recordUserLastLogin = async (userId: string) => {
     }
 }
 
-export const isEmailUnique = async (email: string) => {
-    logger.debug('service/user', 'Checking if email is unique', { email })
-
+export const isDataUnique = async (email: string, username?: string) => {
+    logger.debug('service/user', 'Checking if user is registerable', { email, username })
     try {
-        const findResult = await readUser('email', email)
-        if (!findResult.status) {
+        const isRegisterable = await isUserRegisterable(email, username)
+        if (!isRegisterable.status)
             return structuredReturn(
                 false,
-                findResult.code || 500,
-                findResult.message || 'Failed to check email uniqueness'
+                isRegisterable.code || 500,
+                isRegisterable.message || 'Failed to check if user is registerable',
+                { isUnique: false }
             )
+
+        if (isRegisterable.data?.isRegisterable === false) {
+            return structuredReturn(true, 409, 'User is not registerable', { isUnique: false })
         }
 
-        return structuredReturn(true, 200, 'Email uniqueness checked successfully', { isUnique: !findResult.data })
+        return structuredReturn(true, 200, 'User registrability checked successfully', { isUnique: true })
     } catch (err) {
-        return serviceErrorHandler(err, 'service/user', 'Error checking email uniqueness')
+        return serviceErrorHandler(err, 'service/user', 'Error checking if user is registerable')
     }
 }

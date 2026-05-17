@@ -89,6 +89,44 @@ export const readAppList = async (offset: number = 0, limit: number = 10) => {
     }
 }
 
+export const readAppListByUser = async (userId: string, offset: number = 0, limit: number = 10) => {
+    logger.debug('repo/apps', 'Reading app list by user ID', { userId, offset, limit })
+    try {
+        const apps = await db.app.findMany({
+            where: {
+                createdByUserId: userId,
+                deletedAt: null
+            },
+            skip: offset,
+            take: limit
+        })
+        if (apps.length < 1) return structuredReturn(true, 200, 'Empty app list', [])
+
+        const safeApps = omitDeepKeys(apps, ['secret'])
+
+        return structuredReturn(true, 200, 'Successfully read app list', safeApps)
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/apps', 'Error reading app list by user ID')
+    }
+}
+
+export const countAppListByUser = async (userId: string) => {
+    logger.debug('repo/apps', 'Counting apps by user ID', { userId })
+
+    try {
+        const count = await db.app.count({
+            where: {
+                createdByUserId: userId,
+                deletedAt: null
+            }
+        })
+
+        return structuredReturn(true, 200, 'Successfully counted apps by user ID', { count })
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/apps', 'Error counting apps by user ID')
+    }
+}
+
 export interface UpdateAppParams {
     appName?: string
     appDescription?: string | null

@@ -2,6 +2,7 @@ import { appRouter } from '@plugin/router/app.router'
 import { authRouter } from '@plugin/router/auth.router'
 import { bindRouter } from '@plugin/router/bind.router'
 import { profileRouter } from '@plugin/router/profile.router'
+import { userRouter } from '@plugin/router/user.router'
 import { verifierRouter } from '@plugin/router/verifier.router'
 import { structuredResponse } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -13,6 +14,7 @@ export const mainRouter = (app: FastifyInstance, _options: FastifyPluginOptions)
         (v1) => {
             v1.register(verifierRouter, { prefix: '/verifier' })
             v1.register(authRouter, { prefix: '/auth' })
+            v1.register(userRouter, { prefix: '/user' })
             v1.register(appRouter, { prefix: '/app' })
             v1.register(bindRouter, { prefix: '/bind' })
             v1.register(profileRouter, { prefix: '/profile' })

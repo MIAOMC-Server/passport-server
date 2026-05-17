@@ -10,7 +10,6 @@ export const verifyPasswd = async (identifier: 'email' | 'username' | 'id', valu
 
     try {
         await randomDelay()
-
         const usrPasswd = await findUserPasswd(identifier, value)
 
         if (!usrPasswd.status) return structuredReturn(false, 500, usrPasswd.message || 'Error to verify user password')

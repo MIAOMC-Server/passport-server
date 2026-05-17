@@ -1,10 +1,12 @@
 import {
+    countAppListByUser,
     deleteApp,
     insertApp,
     InsertAppParams,
     isProfileAuthorized,
     readApp,
     readAppList,
+    readAppListByUser,
     updateApp
 } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
@@ -72,15 +74,17 @@ export const verifyAppSignature = async (data: AppSignatureData, signature: stri
     }
 }
 
-export const createApp = async (
-    appName: string,
-    appDescription: string,
-    appURL: string,
-    appIconURL?: string,
-    createdByUserId?: string
-) => {
-    logger.debug('service/apps', 'creating app', { appName, createdByUserId })
-    const lockKey = `app:${appName}:lock:creating`
+export interface CreateAppParams {
+    name: string
+    description: string
+    url: string
+    iconURL?: string
+}
+
+export const createApp = async (Params: CreateAppParams, createdByUserId?: string) => {
+    logger.debug('service/apps', 'creating app', { appName: Params.name, createdByUserId })
+    const lockKey = `app:${Params.name}:lock:creating`
+
     try {
         const lockResult = await cache.lock(lockKey, 30)
         if (!lockResult)
@@ -90,6 +94,19 @@ export const createApp = async (
                 'Another app with the same name is being created. Please try again later.'
             )
 
+        if (createdByUserId) {
+            const findAppsCount = await countAppListByUser(createdByUserId!)
+            if (!findAppsCount.status || !findAppsCount.data)
+                return structuredReturn(false, findAppsCount.code, findAppsCount.message)
+
+            if (findAppsCount.data?.count >= 5)
+                return structuredReturn(
+                    false,
+                    400,
+                    'You have reached the maximum number of apps you can create, delete some apps before creating new ones'
+                )
+        }
+
         const secretKeyResult = generateHex(64)
         if (!secretKeyResult.status || !secretKeyResult.data) {
             logger.error('repo/apps', 'Error generating secret key', { error: secretKeyResult })
@@ -97,11 +114,11 @@ export const createApp = async (
         }
 
         const dataToInsert = {
-            appName: appName,
-            appDescription: appDescription,
-            appURL: appURL,
+            appName: Params.name,
+            appDescription: Params.description,
+            appURL: Params.url,
             secret: secretKeyResult.data,
-            appIconURL: appIconURL || '',
+            appIconURL: Params.iconURL || '',
             createdByUserId: createdByUserId
         } satisfies InsertAppParams
 
@@ -265,5 +282,21 @@ export const removeApp = async (appId: string) => {
         return serviceErrorHandler(error, 'service/apps', 'Error deleting app')
     } finally {
         await cache.unlock(lockKey)
+    }
+}
+
+export const findAppListByUser = async (userId: string, offset: number = 0, limit: number = 10) => {
+    logger.debug('service/apps', 'listing apps created by user', { userId, offset, limit })
+
+    // 正常只允许创建5个应用，所以默认20条已经足够了，暂时不提供分页参数
+    if (limit > 100) return structuredReturn(false, 400, 'Limit cannot exceed 100')
+
+    try {
+        const result = await readAppListByUser(userId, offset, limit)
+        if (!result.status) return structuredReturn(false, result.code, result.message)
+
+        return structuredReturn(true, 200, 'App list retrieved successfully', result.data)
+    } catch (error) {
+        return serviceErrorHandler(error, 'service/apps', 'Error listing apps by user ID')
     }
 }

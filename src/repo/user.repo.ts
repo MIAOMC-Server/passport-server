@@ -99,6 +99,27 @@ export const readUser = async (identifier: 'username' | 'id' | 'email', value: s
     }
 }
 
+export const readUserWithPasswd = async (identifier: 'username' | 'id' | 'email', value: string) => {
+    logger.debug('repo/user', 'Reading user with password', { identifier, value })
+    try {
+        const whereField: UserWhereUniqueInput =
+            identifier === 'username' ? { username: value } : identifier === 'email' ? { email: value } : { id: value }
+
+        const user = await db.user.findUnique({
+            where: {
+                ...whereField,
+                deletedAt: null
+            }
+        })
+
+        if (!user) return structuredReturn(true, 404, 'User not found', null)
+
+        return structuredReturn(true, 200, 'User read successfully', user)
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/user', 'Error when reading user')
+    }
+}
+
 export const readUserList = async (offset: number, limit: number, showDel: boolean) => {
     logger.debug('repo/user', 'Reading user list', { offset, limit, showDel })
 
@@ -142,7 +163,7 @@ export const readUserProfileList = async (identifier: 'username' | 'id', value: 
     }
 }
 
-export const isUserRegisterable = async (email: string, username: string) => {
+export const isUserRegisterable = async (email: string, username?: string) => {
     logger.debug('repo/user', 'Checking if user is registerable', { email, username })
     try {
         const checkResult = await db.user.count({

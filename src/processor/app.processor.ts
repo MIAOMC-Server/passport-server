@@ -1,9 +1,12 @@
+import { countAppListByUser } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
 import { TicketData } from '@schema/ticket.schema'
-import { findApp, isProfileAuthorizedThisApp } from '@service/apps.service'
+import { createApp, CreateAppParams, findApp, isProfileAuthorizedThisApp } from '@service/apps.service'
 import { findIntrospect } from '@service/introspect.service'
 import { PassportGuard } from '@service/passportguard.service'
+import { SessionData } from '@service/session.service'
 import { findTicket, generateTicket, revokeTicket } from '@service/ticket.service'
+import { findUser } from '@service/user.service'
 import { currentTimestamp, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
@@ -142,5 +145,40 @@ export const processAppIntrospectRedeem = async (itToken: string, appId: string)
         return structuredReturn(true, 200, 'Introspect token is valid', { introspectData })
     } catch (error) {
         return serviceErrorHandler(error, 'processor/app', 'Error redeeming app introspect token')
+    }
+}
+
+export const processAppCreate = async (sessionData: SessionData, appData: CreateAppParams) => {
+    logger.debug('processor/app', 'Processing app creation', { userId: sessionData.userId, appData })
+
+    if (!sessionData.isPrimary) return structuredReturn(false, 403, 'Only primary accounts can create apps')
+
+    try {
+        const findUserResult = await findUser('id', sessionData.userId)
+        if (!findUserResult.status || !findUserResult.data)
+            return structuredReturn(false, findUserResult.code, findUserResult.message)
+        const userData = findUserResult.data
+
+        if (userData.globalRole === 'MEMBER')
+            return structuredReturn(false, 403, 'Your account does not have permission to create apps')
+
+        const countExistingAppsResult = await countAppListByUser(sessionData.userId)
+        if (!countExistingAppsResult.status || !countExistingAppsResult.data)
+            return structuredReturn(false, countExistingAppsResult.code, countExistingAppsResult.message)
+
+        if (countExistingAppsResult.data.count >= 5)
+            return structuredReturn(
+                false,
+                403,
+                'You have reached the maximum number of apps you can create. Please delete existing apps before creating new ones.'
+            )
+
+        const createAppResult = await createApp(appData, sessionData.userId)
+        if (!createAppResult.status || !createAppResult.data)
+            return structuredReturn(false, createAppResult.code, createAppResult.message)
+
+        return structuredReturn(true, 200, 'App created successfully', { app: createAppResult.data })
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/app', 'Error processing app creation')
     }
 }

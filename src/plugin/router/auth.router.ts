@@ -1,10 +1,8 @@
 import {
     checkIfLoginHandler,
-    fetchCurrentProfileHandler,
     loginHandler,
     logoutHandler,
     registrationHandler,
-    updateUserHandler,
     userFindPasswdHandler
 } from '@controller/auth.controller'
 import { sessionHook } from '@plugin/hook/session.hook'
@@ -12,8 +10,7 @@ import {
     findPasswordRequestSchema,
     userLoginRequestSchema,
     userLogoutRequestSchema,
-    userRegistrationRequestSchema,
-    userSettingsRequestSchema
+    userRegistrationRequestSchema
 } from '@schema/auth.schema'
 import { FastifyInstance, FastifyPluginAsync, FastifyPluginOptions } from 'fastify'
 import { ZodTypeProvider } from 'fastify-type-provider-zod'
@@ -31,9 +28,7 @@ export const authRouter: FastifyPluginAsync = async (fastify: FastifyInstance, _
     router.post('/logout', { schema: { body: userLogoutRequestSchema } }, logoutHandler)
     router.get('/logout', logoutHandler)
 
-    router.get('/me', fetchCurrentProfileHandler)
     router.get('/check', checkIfLoginHandler)
 
-    router.patch('/settings', { schema: { body: userSettingsRequestSchema } }, updateUserHandler)
-    router.patch('/find-password', { schema: { body: findPasswordRequestSchema } }, userFindPasswdHandler)
+    router.post('/find-password', { schema: { body: findPasswordRequestSchema } }, userFindPasswdHandler)
 }

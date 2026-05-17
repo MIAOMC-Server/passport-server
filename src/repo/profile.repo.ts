@@ -112,6 +112,21 @@ export const readProfileList = async (offset: number, limit: number) => {
     }
 }
 
+export const countProfileByUser = async (userId: string) => {
+    logger.debug('repo/profile', 'Counting profiles by userId', { userId })
+    try {
+        const count = await db.profile.count({
+            where: {
+                userId: userId,
+                deletedAt: null
+            }
+        })
+        return structuredReturn(true, 200, 'Profile count by user read successfully', count)
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/profile', 'Error counting profiles by userId')
+    }
+}
+
 export const readProfileByUser = async (userId: string) => {
     logger.debug('repo/profile', 'Reading profiles by userId', { userId })
     try {
