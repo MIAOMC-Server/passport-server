@@ -6,13 +6,13 @@ import { logger } from '@util/logger.util'
 import { randomUUID } from 'crypto'
 import { FastifyReply, FastifyRequest } from 'fastify'
 
-export const globalHook = async (req: FastifyRequest, reply: FastifyReply) => {
+export const globalHook = (req: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void) => {
     const userAgentHeader = req.headers['user-agent']
     const userAgent = Array.isArray(userAgentHeader) ? userAgentHeader[0] : userAgentHeader
     const requestId = randomUUID()
     reply.header('X-MIAOMC-Passport-Request', requestId)
 
-    return ContextService.runInGlobalContext(
+    ContextService.runInGlobalContext(
         {
             ipAddress: req.ip,
             userAgent: userAgent ?? '',
@@ -37,7 +37,7 @@ export const globalHook = async (req: FastifyRequest, reply: FastifyReply) => {
                         requestId
                     })
 
-                    return reply
+                    reply
                         .status(429)
                         .send(
                             structuredResponse(
@@ -50,6 +50,8 @@ export const globalHook = async (req: FastifyRequest, reply: FastifyReply) => {
                 }
             } catch (err) {
                 logger.error('hook/global', 'Error in global hook', err)
+            } finally {
+                done()
             }
         }
     )
