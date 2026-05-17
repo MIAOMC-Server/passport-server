@@ -1,5 +1,4 @@
 import {
-    countAppListByUser,
     deleteApp,
     insertApp,
     InsertAppParams,
@@ -93,19 +92,6 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
                 429,
                 'Another app with the same name is being created. Please try again later.'
             )
-
-        if (createdByUserId) {
-            const findAppsCount = await countAppListByUser(createdByUserId!)
-            if (!findAppsCount.status || !findAppsCount.data)
-                return structuredReturn(false, findAppsCount.code, findAppsCount.message)
-
-            if (findAppsCount.data?.count >= 5)
-                return structuredReturn(
-                    false,
-                    400,
-                    'You have reached the maximum number of apps you can create, delete some apps before creating new ones'
-                )
-        }
 
         const secretKeyResult = generateHex(64)
         if (!secretKeyResult.status || !secretKeyResult.data) {

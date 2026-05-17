@@ -9,6 +9,10 @@ interface IntrospectHeader {
     'x-miaomc-introspect': string
 }
 
+/**
+ * Introspect Hook - 用于处理与 Introspect Token 相关的逻辑
+ * @abstract Hook 必须依赖 appHook 已经验证并挂载了 req.app 否则 Hook 无法正常工作
+ */
 export const introspectHook = async (req: FastifyRequest<{ Headers: IntrospectHeader }>, reply: FastifyReply) => {
     logger.debug('hook/introspect', 'Introspect hook triggered', { url: req.url, method: req.method })
 

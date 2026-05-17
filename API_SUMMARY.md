@@ -50,18 +50,23 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 1. 认证模块 (`/auth`)
 
-| 方法    | 路径                         | 说明                                            | 认证       |
-| ------- | ---------------------------- | ----------------------------------------------- | ---------- |
-| `POST`  | `/api/v1/auth/register`      | 用户注册（支持 OTP 邮箱验证）                   | ❌         |
-| `POST`  | `/api/v1/auth/login`         | 用户登录（邮箱或用户名 + 密码）                 | ❌         |
-| `POST`  | `/api/v1/auth/logout`        | 用户登出（支持 `{ all: true }` 登出所有设备）   | ✅ Session |
-| `GET`   | `/api/v1/auth/logout`        | 用户登出（GET 方式）                            | ✅ Session |
-| `GET`   | `/api/v1/auth/me`            | 获取当前登录用户的 Profile 信息                 | ✅ Session |
-| `GET`   | `/api/v1/auth/check`         | 检查当前是否已登录                              | ✅ Session |
-| `PATCH` | `/api/v1/auth/settings`      | 更新用户设置（邮箱/密码/显示名，支持 OTP 验证） | ✅ Session |
-| `PATCH` | `/api/v1/auth/find-password` | 找回密码（通过邮箱发送 OTP 重置）               | ❌         |
+| 方法   | 路径                         | 说明                                          | 认证       |
+| ------ | ---------------------------- | --------------------------------------------- | ---------- |
+| `POST` | `/api/v1/auth/register`      | 用户注册（支持 OTP 邮箱验证）                 | ❌         |
+| `POST` | `/api/v1/auth/login`         | 用户登录（邮箱或用户名 + 密码）               | ❌         |
+| `POST` | `/api/v1/auth/logout`        | 用户登出（支持 `{ all: true }` 登出所有设备） | ✅ Session |
+| `GET`  | `/api/v1/auth/logout`        | 用户登出（GET 方式）                          | ✅ Session |
+| `POST` | `/api/v1/auth/find-password` | 找回密码（通过邮箱发送 OTP 重置）             | ❌         |
 
-### 2. Profile 模块 (`/profile`)
+### 2. 用户模块 (`/user`)
+
+| 方法    | 路径                    | 说明                                            | 认证       |
+| ------- | ----------------------- | ----------------------------------------------- | ---------- |
+| `GET`   | `/api/v1/user/me`       | 获取当前登录用户的 Profile 信息                 | ✅ Session |
+| `GET`   | `/api/v1/user/check`    | 检查当前是否已登录                              | ✅ Session |
+| `PATCH` | `/api/v1/user/settings` | 更新用户设置（邮箱/密码/显示名，支持 OTP 验证） | ✅ Session |
+
+### 3. Profile 模块 (`/profile`)
 
 | 方法    | 路径                             | 说明                                        | 认证       |
 | ------- | -------------------------------- | ------------------------------------------- | ---------- |
@@ -69,7 +74,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `GET`   | `/api/v1/profile/id/:profile_id` | 根据 ID 获取 Profile 详情（含 Player 信息） | ✅ Session |
 | `PATCH` | `/api/v1/profile/set-primary`    | 设置主 Profile                              | ✅ Session |
 
-### 3. 应用 Ticket 模块 (`/app`)
+### 4. 应用 Ticket 模块 (`/app`)
 
 | 方法   | 路径                            | 说明                               | 认证                |
 | ------ | ------------------------------- | ---------------------------------- | ------------------- |
@@ -78,13 +83,13 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `GET`  | `/api/v1/app/introspect/redeem` | 验证 Introspect Token 有效性       | ✅ App + Introspect |
 | `GET`  | `/api/v1/app/introspect/rotate` | 轮换 Introspect Token              | ✅ App + Introspect |
 
-### 4. 玩家绑定模块 (`/bind`)
+### 5. 玩家绑定模块 (`/bind`)
 
 | 方法   | 路径                        | 说明                                                | 认证                    |
 | ------ | --------------------------- | --------------------------------------------------- | ----------------------- |
 | `POST` | `/api/v1/bind/process-bind` | 执行玩家绑定（新账号或已有账号关联 Minecraft 玩家） | ✅ Session + Bind Token |
 
-### 5. Verifier 模块 (`/verifier`)
+### 6. Verifier 模块 (`/verifier`)
 
 | 方法  | 路径               | 说明                                                    | 认证       |
 | ----- | ------------------ | ------------------------------------------------------- | ---------- |
@@ -117,7 +122,19 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **Body**: `{ identifier, value, newPasswd, OTP? }`
 - **流程**: 发送 OTP → 验证后重置密码
 
-### Auth — 更新设置 `/api/v1/auth/settings`
+### User — 获取当前用户 `/api/v1/user/me`
+
+- **认证**: Session
+- **返回**: 根据 Session 类型返回不同数据
+    - Primary Session：返回全部 Profile 列表
+    - 非 Primary Session：仅返回主 Profile
+
+### User — 检查登录状态 `/api/v1/user/check`
+
+- **认证**: Session（可选）
+- **返回**: `{ isLogin: true/false }`
+
+### User — 更新设置 `/api/v1/user/settings`
 
 - **Body**: `{ updates: { email?, password?, display_name? }, credentials }`
 - 每次只能更新一个字段，敏感字段变更需 OTP 验证

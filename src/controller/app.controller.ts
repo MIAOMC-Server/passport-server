@@ -122,7 +122,7 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: CreateAppRequ
 
     const appData = {
         name: req.body.name.trim(),
-        description: req.body.description.trim(),
+        description: req.body.description.trim() ?? '',
         url: req.body.url.trim(),
         iconURL: req.body.iconURL?.trim()
     } satisfies CreateAppParams
