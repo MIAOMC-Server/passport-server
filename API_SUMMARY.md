@@ -56,6 +56,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `POST` | `/api/v1/auth/login`         | 用户登录（邮箱或用户名 + 密码）               | ❌         |
 | `POST` | `/api/v1/auth/logout`        | 用户登出（支持 `{ all: true }` 登出所有设备） | ✅ Session |
 | `GET`  | `/api/v1/auth/logout`        | 用户登出（GET 方式）                          | ✅ Session |
+| `GET`  | `/api/v1/auth/check`         | 检查当前是否已登录                            | ✅ Session |
 | `POST` | `/api/v1/auth/find-password` | 找回密码（通过邮箱发送 OTP 重置）             | ❌         |
 
 ### 2. 用户模块 (`/user`)
@@ -63,7 +64,6 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | 方法    | 路径                    | 说明                                            | 认证       |
 | ------- | ----------------------- | ----------------------------------------------- | ---------- |
 | `GET`   | `/api/v1/user/me`       | 获取当前登录用户的 Profile 信息                 | ✅ Session |
-| `GET`   | `/api/v1/user/check`    | 检查当前是否已登录                              | ✅ Session |
 | `PATCH` | `/api/v1/user/settings` | 更新用户设置（邮箱/密码/显示名，支持 OTP 验证） | ✅ Session |
 
 ### 3. Profile 模块 (`/profile`)
@@ -122,17 +122,17 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **Body**: `{ identifier, value, newPasswd, OTP? }`
 - **流程**: 发送 OTP → 验证后重置密码
 
+### Auth — 检查登录状态 `/api/v1/auth/check`
+
+- **认证**: Session（可选）
+- **返回**: `{ isLogin: true/false }`
+
 ### User — 获取当前用户 `/api/v1/user/me`
 
 - **认证**: Session
 - **返回**: 根据 Session 类型返回不同数据
     - Primary Session：返回全部 Profile 列表
     - 非 Primary Session：仅返回主 Profile
-
-### User — 检查登录状态 `/api/v1/user/check`
-
-- **认证**: Session（可选）
-- **返回**: `{ isLogin: true/false }`
 
 ### User — 更新设置 `/api/v1/user/settings`
 
