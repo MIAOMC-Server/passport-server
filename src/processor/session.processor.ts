@@ -124,7 +124,10 @@ export const processSessionGeneration = async (identifier: 'email' | 'username' 
 export const processSessionElevation = async (session: { token: string; data: SessionData }, password: string) => {
     logger.debug('processor/session', 'Processing session elevation', { sessionToken: session.token.slice(-4) })
     const { token: sessionToken, data: sessionData } = session
-    if (sessionData.isPrimary) return structuredReturn(false, 400, 'Session is already primary, no elevation needed')
+    if (sessionData.isPrimary) {
+        PassportGuard.count('session.elevation.attempt')
+        return structuredReturn(true, 200, 'Session is already primary, no elevation needed')
+    }
 
     try {
         const evaluateResult = await PassportGuard.evaluateAction('session.elevation.attempt')
