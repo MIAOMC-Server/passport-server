@@ -349,8 +349,11 @@ export const editSession = async (sessionToken: string, patch: Partial<EditSessi
 
         if (newExpire <= 10) return structuredReturn(false, 400, 'Invalid expiredAt value in patch')
 
-        const updatedSessionData = { ...sessionData.data, ...patch }
         const updateKey = SessionCacheKey.sessionToken(sessionToken)
+
+        const { needRotate: _needRotate, ...cleanSessionData } = sessionData.data
+        const updatedSessionData = { ...cleanSessionData, ...patch }
+
         const updateResult = await cache.updateCache(updateKey, updatedSessionData, newExpire)
 
         if (!updateResult) return structuredReturn(false, 500, 'Failed to edit session')
