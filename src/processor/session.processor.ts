@@ -124,7 +124,7 @@ export const processSessionGeneration = async (identifier: 'email' | 'username' 
 export const processSessionElevation = async (session: { token: string; data: SessionData }, password: string) => {
     logger.debug('processor/session', 'Processing session elevation', { sessionToken: session.token.slice(-4) })
     const { token: sessionToken, data: sessionData } = session
-    if (sessionData.isPrimary) return structuredReturn(true, 200, 'Session is already primary, no elevation needed')
+    if (sessionData.isPrimary) return structuredReturn(false, 400, 'Session is already primary, no elevation needed')
 
     try {
         const evaluateResult = await PassportGuard.evaluateAction('session.elevation.attempt')
@@ -135,6 +135,17 @@ export const processSessionElevation = async (session: { token: string; data: Se
         if (!verifyPasswdResult.status || !verifyPasswdResult.data) {
             // 密码验证失败，计数 session.elevation.failed
             PassportGuard.count('session.elevation.failed')
+
+            AuditService.recordAudit({
+                action: 'user.session.elevation.failed',
+                details: {
+                    userId: sessionData.userId,
+                    errorReason: verifyPasswdResult.message || 'password_verification_failed'
+                },
+                userId: sessionData.userId,
+                profileId: sessionData.currentProfile?.profileId
+            })
+
             return structuredReturn(
                 false,
                 verifyPasswdResult.code || 400,
@@ -144,6 +155,16 @@ export const processSessionElevation = async (session: { token: string; data: Se
         const elevateResult = await editSession(sessionToken, { isPrimary: true })
         if (!elevateResult.status || !elevateResult.data) {
             // 编辑失败，不应该计数 session.elevation.failed，因为这可能是一个暂时的系统问题
+            AuditService.recordAudit({
+                action: 'system.process.error',
+                details: {
+                    type: 'unexpectedResult',
+                    scope: 'processor/session.processSessionElevation',
+                    errorMessage: elevateResult.message || 'session_elevation_failed'
+                },
+                userId: sessionData.userId,
+                profileId: sessionData.currentProfile?.profileId
+            })
             return structuredReturn(
                 false,
                 elevateResult.code || 500,
