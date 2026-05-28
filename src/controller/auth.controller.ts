@@ -252,7 +252,8 @@ export const authSessionElevationHandler = async (
 
     try {
         const elevateResult = await processSessionElevation({ token: session.token, data: session.data }, password)
-        if (!elevateResult.status || !elevateResult.data)
+
+        if (!elevateResult.status)
             return reply
                 .status(elevateResult.code || 500)
                 .send(
@@ -262,6 +263,7 @@ export const authSessionElevationHandler = async (
                         elevateResult.message || 'Failed to elevate session'
                     )
                 )
+
         return reply.status(200).send(structuredResponse(true, 200, 'Session elevated successfully'))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/auth', 'Error processing session elevation request', reply)

@@ -193,10 +193,9 @@ export const editIntrospect = async (introspectToken: string, patch: Partial<Edi
         if (findResult.expiredAt < currentTimestamp() - 30)
             return structuredReturn(false, 401, 'Introspect token has expired')
 
-        const newExpire =
-            patch.expiredAt && patch.expiredAt > currentTimestamp()
-                ? patch.expiredAt - currentTimestamp()
-                : findResult.expiredAt - currentTimestamp()
+        const newExpire = patch.expiredAt
+            ? patch.expiredAt - currentTimestamp()
+            : findResult.expiredAt - currentTimestamp()
 
         if (newExpire <= 10) return structuredReturn(false, 400, 'Invalid expiration time')
 
