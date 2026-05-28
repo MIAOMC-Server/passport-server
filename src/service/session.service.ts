@@ -324,3 +324,41 @@ export const rotateSession = async (sessionToken: string) => {
         await cache.unlock(lockKey)
     }
 }
+
+type EditSessionPatch = Pick<SessionData, 'isPrimary' | 'currentProfile' | 'expiredAt'>
+export const editSession = async (sessionToken: string, patch: Partial<EditSessionPatch>) => {
+    logger.debug('service/session', 'Editing session', { sessionToken, patch })
+    const lockKey = `session:${sessionToken}:lock:editing`
+    try {
+        const lockOperation = await cache.lock(lockKey, 30)
+        if (!lockOperation) return structuredReturn(false, 429, 'Session edit is already in progress. Please wait.')
+
+        const sessionData = await findSession(sessionToken)
+        if (!sessionData.status || !sessionData.data)
+            return structuredReturn(
+                false,
+                sessionData.code || 500,
+                sessionData.message || 'Failed to find session for editing'
+            )
+        if (sessionData.data.expiredAt < currentTimestamp())
+            return structuredReturn(false, 400, 'Session has expired and cannot be edited')
+
+        const newExpire = patch.expiredAt
+            ? patch.expiredAt - currentTimestamp()
+            : sessionData.data.expiredAt - currentTimestamp()
+
+        if (newExpire <= 10) return structuredReturn(false, 400, 'Invalid expiredAt value in patch')
+
+        const updatedSessionData = { ...sessionData.data, ...patch }
+        const updateKey = SessionCacheKey.sessionToken(sessionToken)
+        const updateResult = await cache.updateCache(updateKey, updatedSessionData, newExpire)
+
+        if (!updateResult) return structuredReturn(false, 500, 'Failed to edit session')
+
+        return structuredReturn(true, 200, 'Session edited successfully', updatedSessionData)
+    } catch (err) {
+        return serviceErrorHandler(err, 'service/session', 'Error editing session')
+    } finally {
+        await cache.unlock(lockKey)
+    }
+}

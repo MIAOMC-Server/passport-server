@@ -1,7 +1,8 @@
 import { AuditService } from '@service/audit.service'
+import { verifyPasswd } from '@service/auth.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { findProfileWithPlayer } from '@service/profile.service'
-import { createSession } from '@service/session.service'
+import { createSession, editSession, SessionData } from '@service/session.service'
 import { findUser } from '@service/user.service'
 import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
@@ -117,5 +118,47 @@ export const processSessionGeneration = async (identifier: 'email' | 'username' 
             userId: identifier === 'profileId' ? undefined : value
         })
         return serviceErrorHandler(error, 'processor/session', 'Error processing session generation')
+    }
+}
+
+export const processSessionElevation = async (session: { token: string; data: SessionData }, password: string) => {
+    logger.debug('processor/session', 'Processing session elevation', { sessionToken: session.token.slice(-4) })
+    const { token: sessionToken, data: sessionData } = session
+    if (sessionData.isPrimary) return structuredReturn(true, 200, 'Session is already primary, no elevation needed')
+
+    try {
+        const evaluateResult = await PassportGuard.evaluateAction('session.elevation.attempt')
+        if (!evaluateResult.allowed)
+            return structuredReturn(false, 429, 'Too many session elevation attempts. Please try again later.')
+
+        const verifyPasswdResult = await verifyPasswd('id', sessionData.userId, password)
+        if (!verifyPasswdResult.status || !verifyPasswdResult.data) {
+            // 密码验证失败，计数 session.elevation.failed
+            PassportGuard.count('session.elevation.failed')
+            return structuredReturn(
+                false,
+                verifyPasswdResult.code || 400,
+                verifyPasswdResult.message || 'Password verification failed'
+            )
+        }
+        const elevateResult = await editSession(sessionToken, { isPrimary: true })
+        if (!elevateResult.status || !elevateResult.data) {
+            // 编辑失败，不应该计数 session.elevation.failed，因为这可能是一个暂时的系统问题
+            return structuredReturn(
+                false,
+                elevateResult.code || 500,
+                elevateResult.message || 'Failed to elevate session to primary'
+            )
+        }
+
+        AuditService.recordAudit({
+            action: 'user.session.elevation.success',
+            details: { userId: sessionData.userId },
+            userId: sessionData.userId,
+            profileId: sessionData.currentProfile?.profileId
+        })
+        return structuredReturn(true, 200, 'Session elevated to primary successfully', elevateResult.data)
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/session', 'Error processing session elevation')
     }
 }

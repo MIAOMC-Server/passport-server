@@ -34,6 +34,9 @@ type InferPoliciesPaths<T, Prefix extends string = ''> = {
           : never
 }[keyof T]
 
+/**
+ * @deprecated 该函数从头到尾都未被使用过，且 RateLimit 对象的结构非常简单，全量迁移到 PassportGuardService
+ */
 export class RateLimiterService {
     /**
      * 评估请求是否触达限制
@@ -92,4 +95,7 @@ export class RateLimiterService {
     }
 }
 
+/**
+ * @deprecated 该函数从头到尾都未被使用过，且 RateLimit 对象的结构非常简单，全量迁移到 PassportGuardService
+ */
 export const PassportLimiter = new RateLimiterService()

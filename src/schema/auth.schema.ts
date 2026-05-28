@@ -33,3 +33,9 @@ export const authFindPasswordRequestSchema = z.object({
 })
 
 export type AuthFindPasswordRequest = z.infer<typeof authFindPasswordRequestSchema>
+
+export const authElevateSessionRequestSchema = z.object({
+    password: z.string()
+})
+
+export type AuthElevateSessionRequest = z.infer<typeof authElevateSessionRequestSchema>

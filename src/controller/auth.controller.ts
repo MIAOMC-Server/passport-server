@@ -1,5 +1,7 @@
 import { processUserFindPasswd, processUserLogin, processUserRegister } from '@processor/auth.processor'
+import { processSessionElevation } from '@processor/session.processor'
 import {
+    AuthElevateSessionRequest,
     AuthFindPasswordRequest,
     AuthLoginRequest,
     AuthLogoutRequest,
@@ -233,5 +235,35 @@ export const userFindPasswdHandler = async (
             .send(structuredResponse(true, 200, 'User password updated successfully', processResult.data))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/auth', 'Error processing user find password request', reply)
+    }
+}
+
+export const authSessionElevationHandler = async (
+    req: FastifyRequest<{ Body: AuthElevateSessionRequest }>,
+    reply: FastifyReply
+) => {
+    logger.debug('controller/auth', 'Session elevation handler triggered', { url: req.url, method: req.method })
+
+    const { session } = req
+    if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Unauthorized Request'))
+
+    const { password } = req.body
+    if (!password) return reply.status(400).send(structuredResponse(false, 400, 'Password is required'))
+
+    try {
+        const elevateResult = await processSessionElevation({ token: session.token, data: session.data }, password)
+        if (!elevateResult.status || !elevateResult.data)
+            return reply
+                .status(elevateResult.code || 500)
+                .send(
+                    structuredResponse(
+                        false,
+                        elevateResult.code || 500,
+                        elevateResult.message || 'Failed to elevate session'
+                    )
+                )
+        return reply.status(200).send(structuredResponse(true, 200, 'Session elevated successfully'))
+    } catch (error) {
+        return controllerErrorHandler(error, 'controller/auth', 'Error processing session elevation request', reply)
     }
 }

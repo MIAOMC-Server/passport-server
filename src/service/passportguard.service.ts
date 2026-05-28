@@ -29,6 +29,20 @@ const actionPolicies = {
             12: riskyLevel.HIGH,
             24: riskyLevel.CRITICAL
         },
+        elevation: {
+            attempt: {
+                6: riskyLevel.LOW,
+                12: riskyLevel.MEDIUM,
+                24: riskyLevel.HIGH,
+                32: riskyLevel.CRITICAL
+            },
+            failed: {
+                6: riskyLevel.LOW,
+                12: riskyLevel.MEDIUM,
+                24: riskyLevel.HIGH,
+                32: riskyLevel.CRITICAL
+            }
+        },
         verify: {
             failed: {
                 signed: {

@@ -177,10 +177,15 @@ export const revokeIntrospect = async (introspectToken: string) => {
     }
 }
 
-export const editIntrospect = async (introspectToken: string, patch: Partial<IntrospectTokenData>) => {
+type EditIntrospectPatch = Pick<IntrospectTokenData, 'internalData' | 'expiredAt' | 'profileName' | 'profileRole'>
+export const editIntrospect = async (introspectToken: string, patch: Partial<EditIntrospectPatch>) => {
     logger.debug('service/introspect', 'Editing introspect token', { introspectToken, patch })
 
+    const lockKey = `introspect:${introspectToken}:lock:editing`
     try {
+        const lockOperation = await cache.lock(lockKey, 30)
+        if (!lockOperation) return structuredReturn(false, 429, 'Introspect edit is already in progress. Please wait.')
+
         const introspectCacheKey = IntrospectCacheKey.introspectToken(introspectToken)
         const findResult = await cache.readCache<IntrospectTokenData>(introspectCacheKey)
         if (!findResult) return structuredReturn(false, 404, 'Introspect token not found')
@@ -188,18 +193,23 @@ export const editIntrospect = async (introspectToken: string, patch: Partial<Int
         if (findResult.expiredAt < currentTimestamp() - 30)
             return structuredReturn(false, 401, 'Introspect token has expired')
 
+        const newExpire =
+            patch.expiredAt && patch.expiredAt > currentTimestamp()
+                ? patch.expiredAt - currentTimestamp()
+                : findResult.expiredAt - currentTimestamp()
+
+        if (newExpire <= 10) return structuredReturn(false, 400, 'Invalid expiration time')
+
         const updatedData = { ...findResult, ...patch }
-        const updateResult = await cache.updateCache(
-            introspectCacheKey,
-            updatedData,
-            updatedData.expiredAt - currentTimestamp()
-        )
+        const updateResult = await cache.updateCache(introspectCacheKey, updatedData, newExpire)
 
         if (!updateResult) return structuredReturn(false, 500, 'Failed to edit introspect token')
 
         return structuredReturn(true, 200, 'Introspect token edited successfully', updatedData)
     } catch (error) {
         return serviceErrorHandler(error, 'service/introspect', 'Error editing introspect token')
+    } finally {
+        await cache.unlock(lockKey)
     }
 }
 

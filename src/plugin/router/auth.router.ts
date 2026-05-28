@@ -1,4 +1,5 @@
 import {
+    authSessionElevationHandler,
     checkIfLoginHandler,
     loginHandler,
     logoutHandler,
@@ -7,6 +8,7 @@ import {
 } from '@controller/auth.controller'
 import { sessionHook } from '@plugin/hook/session.hook'
 import {
+    authElevateSessionRequestSchema,
     authFindPasswordRequestSchema,
     AuthLoginRequestSchema,
     AuthLogoutRequestSchema,
@@ -31,4 +33,5 @@ export const authRouter: FastifyPluginAsync = async (fastify: FastifyInstance, _
     router.get('/check', checkIfLoginHandler)
 
     router.post('/find-password', { schema: { body: authFindPasswordRequestSchema } }, userFindPasswdHandler)
+    router.post('/session/elevate', { schema: { body: authElevateSessionRequestSchema } }, authSessionElevationHandler)
 }

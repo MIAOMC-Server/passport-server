@@ -1,4 +1,5 @@
 import { processSessionGeneration } from '@processor/session.processor'
+import { AuditService } from '@service/audit.service'
 import { infoClient } from '@service/infoclient.service'
 import { isPlayerAbleToBind } from '@service/player.service'
 import { findProfileByPlayerUUID } from '@service/profile.service'
@@ -141,6 +142,13 @@ export const processVerifierVerifyData = async (rawBase64: string, hash: string)
                     sessionGenerateResult.code || 500,
                     sessionGenerateResult.message || 'Error generating session for player'
                 )
+
+            AuditService.recordAudit({
+                action: 'user.verifier.login.success',
+                details: { playerUUID: plainObj.player_uuid, profileId: findProfileResult.data.profile.id },
+                userId: findProfileResult.data.profile.userId,
+                profileId: findProfileResult.data.profile.id
+            })
 
             return structuredReturn(true, 200, 'Verifier data processed successfully', {
                 next: nextAction,

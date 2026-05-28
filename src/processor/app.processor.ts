@@ -153,7 +153,7 @@ export const processAppIntrospectRedeem = async (itToken: string, appId: string)
         // 尝试和服务器同步玩家身份信息
         const playerUUID = introspectData.internalData.profileAssociatedPlayer.uuid
         const syncPlayerResult = await syncPlayerGroupFromServer(playerUUID)
-        if (!syncPlayerResult.status) {
+        if (!syncPlayerResult.status || !syncPlayerResult.data) {
             logger.error('processor/app', 'Failed to sync player data during introspect redemption', {
                 appId,
                 itToken,
@@ -179,7 +179,7 @@ export const processAppIntrospectRedeem = async (itToken: string, appId: string)
                 internalData: {
                     ...introspectData.internalData,
                     profileAssociatedPlayer: {
-                        ...introspectData.internalData.profileAssociatedPlayer,
+                        ...introspectData.internalData?.profileAssociatedPlayer,
                         role: syncPlayerResult.data
                     }
                 }
