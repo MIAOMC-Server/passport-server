@@ -29,18 +29,18 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 数据模型
 
-| 模型                   | 说明                                        |
-| ---------------------- | ------------------------------------------- |
-| `User`                 | 用户账号（邮箱/用户名/密码/状态/角色）      |
-| `Profile`              | 用户 Profile，关联 User 与 Player           |
-| `Player`               | Minecraft 玩家（UUID/玩家名）               |
-| `App`                  | 第三方/内部应用（OAuth 客户端）             |
-| `AuditLog`             | 用户操作审计日志                            |
-| `SecurityAuditLog`     | 安全事件审计日志                            |
-| `UserAuthorizedApp`    | 用户已授权的应用                            |
-| `ProfileAuthorizedApp` | Profile 已授权的应用                        |
-| `Pairwise`             | Profile 与 App 的 Pairwise 关系（隐私保护） |
-| `SiteOptions`          | 站点配置键值对                              |
+| 模型                   | 说明                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| `User`                 | 用户账号（邮箱/用户名/密码/状态/角色）                                       |
+| `Profile`              | 用户 Profile，关联 User 与 Player                                            |
+| `Player`               | Minecraft 玩家（UUID/玩家名）                                                |
+| `App`                  | 第三方/内部应用（OAuth 客户端）                                              |
+| `AuditLog`             | 用户操作审计日志                                                             |
+| `SecurityAuditLog`     | 安全事件审计日志                                                             |
+| `UserAuthorizedApp`    | 用户已授权的应用                                                             |
+| `ProfileAuthorizedApp` | Profile 已授权的应用                                                         |
+| `Pairwise`             | Profile 与 App 的一对一匿名标识映射（用于在不同应用中使用不同的 Profile ID） |
+| `SiteOptions`          | 站点配置键值对                                                               |
 
 ---
 
@@ -79,16 +79,16 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 4. 应用管理与 Ticket 模块 (`/app`)
 
-| 方法   | 路径                                 | 说明                                       | 认证                |
-| ------ | ------------------------------------ | ------------------------------------------ | ------------------- |
-| `POST` | `/api/v1/app/create`                 | 创建新应用                                 | ✅ Session          |
-| `GET`  | `/api/v1/app/list`                   | 获取当前用户的应用列表                     | ✅ Session          |
-| `GET`  | `/api/v1/app/read-ticket`            | 通过 Ticket 获取关联的 App 信息            | ✅ Session          |
-| `POST` | `/api/v1/app/ticket/generate`        | 生成 App Ticket（需 App 身份认证）         | ✅ App              |
-| `POST` | `/api/v1/app/ticket/redeem`          | 兑换 App Ticket（需 App 身份认证）         | ✅ App              |
-| `GET`  | `/api/v1/app/introspect/redeem`      | 验证 Introspect Token 有效性               | ✅ App + Introspect |
-| `GET`  | `/api/v1/app/introspect/rotate`      | 轮换 Introspect Token                      | ✅ App + Introspect |
-| `GET`  | `/api/v1/app/pairwise/resolve-email` | 解析 Pairwise 标识获取真实邮箱（隐私保护） | ✅ App              |
+| 方法   | 路径                                 | 说明                               | 认证                |
+| ------ | ------------------------------------ | ---------------------------------- | ------------------- |
+| `POST` | `/api/v1/app/create`                 | 创建新应用                         | ✅ Session          |
+| `GET`  | `/api/v1/app/list`                   | 获取当前用户的应用列表             | ✅ Session          |
+| `GET`  | `/api/v1/app/read-ticket`            | 通过 Ticket 获取关联的 App 信息    | ✅ Session          |
+| `POST` | `/api/v1/app/ticket/generate`        | 生成 App Ticket（需 App 身份认证） | ✅ App              |
+| `POST` | `/api/v1/app/ticket/redeem`          | 兑换 App Ticket（需 App 身份认证） | ✅ App              |
+| `GET`  | `/api/v1/app/introspect/redeem`      | 验证 Introspect Token 有效性       | ✅ App + Introspect |
+| `GET`  | `/api/v1/app/introspect/rotate`      | 轮换 Introspect Token              | ✅ App + Introspect |
+| `GET`  | `/api/v1/app/pairwise/resolve-email` | 通过 Pairwise ID 解析真实邮箱      | ✅ App              |
 
 ### 5. 玩家绑定模块 (`/bind`)
 
@@ -213,10 +213,10 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### App — Pairwise 邮箱解析 `/api/v1/app/pairwise/resolve-email`
 
-- **Query**: `{ mask }`（Pairwise 匿名邮箱标识，支持完整邮箱格式，自动提取 `@` 前部分）
+- **Query**: `{ pairwise_id }`（Pairwise 标识 ID，即 Introspect Token 中返回的 `profileId`）
 - **认证**: App Hook（HMAC-SHA256 签名验证）
 - **返回**: `{ email }`（解析后的真实邮箱地址）
-- **注意**: 只能解析本 App 生成的 Pairwise 标识
+- **注意**: 只能解析本 App 关联的 Pairwise 标识
 
 ### Verifier — 验证 `/api/v1/verifier`
 
@@ -358,5 +358,5 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **速率限制**: `ratelimit.service.ts`
 - **安全审计**: `AuditLog` + `SecurityAuditLog` 记录操作与异常请求（如跨应用 Introspect 访问）
 - **PassportGuard**: 安全计数器与评估系统，追踪可疑行为，支持 IP 封禁与 Challenge 质询
-- **Pairwise**: 用户在不同应用中使用不同的匿名标识（含邮箱掩码），保护隐私
+- **Pairwise**: 用户在不同应用中使用不同的匿名标识（Profile ID 一对一映射），保护隐私
 - **签名防重放**: App Hook nonce + signature 组合去重（Redis lock）
