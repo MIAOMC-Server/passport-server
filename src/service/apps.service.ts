@@ -12,6 +12,7 @@ import {
     updateApp
 } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
+import { batchDeletePairwiseByApp } from '@repo/pairwise.repo'
 import { AuditService } from '@service/audit.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
@@ -256,6 +257,10 @@ export const removeApp = async (appId: string) => {
             logger.error('service/apps', 'failed to delete app', { appId })
             return structuredReturn(false, 500, 'Failed to delete app')
         }
+
+        const pairwiseDeleteResult = await batchDeletePairwiseByApp(appId)
+        if (!pairwiseDeleteResult.status)
+            logger.error('service/apps', 'failed to delete pairwise records for app', { appId })
 
         AuditService.recordAudit({
             action: 'user.app.delete.success',

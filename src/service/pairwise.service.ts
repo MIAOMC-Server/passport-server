@@ -1,22 +1,19 @@
 import { Pairwise } from '@generated/prisma/browser'
 import { readApp } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
-import { deletePairwise, insertPairwise, readMailMaskedPairwise, readPairwiseByProfile } from '@repo/pairwise.repo'
-import { readProfileWithUser } from '@repo/profile.repo'
+import {
+    insertPairwise,
+    readPairwiseById,
+    readPairwiseByProfileAndApp,
+    readProfileByPairwiseId
+} from '@repo/pairwise.repo'
+import { readUser } from '@repo/user.repo'
 import { generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 
-interface mailMaskPairwiseCacheData {
-    profileId: string
-    appId: string
-    realEmail?: string
-    allowedDomains?: string[]
-}
-
 const cacheKeys = {
-    pairwiseIdentifier: (profileId: string, appId: string) => `pairwise:${profileId}:${appId}`,
-    mailMaskPairwise: (mailMask: string) => `pairwise:mailMask:${mailMask}`
+    pairwiseIdentifier: (profileId: string, appId: string) => `pairwise:${profileId}:${appId}`
 }
 
 export const createPairwiseIdentifier = async (profileId: string, appId: string) => {
@@ -33,7 +30,7 @@ export const createPairwiseIdentifier = async (profileId: string, appId: string)
                 'Too many pairwise identifier creation attempts, please try again later'
             )
 
-        const checkIfExistResult = await readPairwiseByProfile(profileId, appId)
+        const checkIfExistResult = await readPairwiseByProfileAndApp(profileId, appId)
         if (checkIfExistResult.status && checkIfExistResult.code !== 404)
             return structuredReturn(false, checkIfExistResult.code, checkIfExistResult.message)
         const readAppResult = await readApp('id', appId)
@@ -104,7 +101,7 @@ export const findPairwiseIdentifier = async (profileId: string, appId: string) =
         if (cacheResult) return structuredReturn(true, 200, 'Pairwise identifier found in cache', cacheResult)
 
         // 如果没有 就从数据库寻找
-        const findResult = await readPairwiseByProfile(profileId, appId)
+        const findResult = await readPairwiseByProfileAndApp(profileId, appId)
         if (!findResult.status) return structuredReturn(false, findResult.code, findResult.message)
         // 如果 App 开启了 Pairwise 但是没有找到，说明可能 之前没有开启 Pairwise 所以尝试生成一个新的 Pairwise Identifier
         cache.insertCache(cacheKey, findResult.data as Pairwise, 30 * 60)
@@ -112,68 +109,6 @@ export const findPairwiseIdentifier = async (profileId: string, appId: string) =
         return structuredReturn(true, 200, 'Pairwise identifier found successfully', findResult.data)
     } catch (error) {
         return serviceErrorHandler(error, 'service/pairwise', 'Error finding pairwise identifier')
-    }
-}
-
-export const deletePairwiseIdentifier = async (pairwiseId: string) => {
-    logger.debug('service/pairwise', 'Deleting pairwise identifier', { pairwiseId })
-
-    try {
-        const deleteResult = await deletePairwise(pairwiseId)
-        if (!deleteResult.status) return structuredReturn(false, deleteResult.code, deleteResult.message)
-
-        // 删除相关 cache
-        const pairwiseData = deleteResult.data as Pairwise
-        await cache.removeCache(cacheKeys.pairwiseIdentifier(pairwiseData.profileId, pairwiseData.appId))
-
-        // 同时清理 mailMask 相关缓存
-        if (pairwiseData.mailMask) {
-            await cache.removeCache(cacheKeys.mailMaskPairwise(pairwiseData.mailMask))
-        }
-
-        return structuredReturn(true, 200, 'Pairwise identifier deleted successfully', deleteResult.data)
-    } catch (error) {
-        return serviceErrorHandler(error, 'service/pairwise', 'Error deleting pairwise identifier')
-    }
-}
-
-export const findRealEmailByMailMask = async (mailMask: string) => {
-    logger.debug('service/pairwise', 'Finding real email by mail mask', { mailMask })
-
-    try {
-        // 先查缓存
-        const cacheKey = cacheKeys.mailMaskPairwise(mailMask)
-        const cacheResult = await cache.readCache<mailMaskPairwiseCacheData>(cacheKey)
-        if (cacheResult) return structuredReturn(true, 200, 'Real email found in cache', cacheResult)
-
-        // 查找 pairwise 记录
-        const findPairwiseResult = await readMailMaskedPairwise(mailMask)
-        if (!findPairwiseResult.status || !findPairwiseResult.data)
-            return structuredReturn(false, findPairwiseResult.code, findPairwiseResult.message)
-
-        // 获取真实邮箱
-        const profileData = await readProfileWithUser(findPairwiseResult.data.profileId)
-        if (!profileData.status || !profileData.data || !profileData.data.user?.email)
-            return structuredReturn(false, profileData.code, profileData.message)
-
-        // 获取 app 的 allowed domains
-        const findAppResult = await readApp('id', findPairwiseResult.data.appId)
-        if (!findAppResult.status || !findAppResult.data)
-            return structuredReturn(false, findAppResult.code, findAppResult.message)
-
-        const result: mailMaskPairwiseCacheData = {
-            profileId: findPairwiseResult.data.profileId,
-            appId: findPairwiseResult.data.appId,
-            realEmail: profileData.data.user.email,
-            allowedDomains: findAppResult.data.options.smtp_domains
-        }
-
-        // 写入缓存
-        cache.insertCache(cacheKey, result, 30 * 60)
-
-        return structuredReturn(true, 200, 'Real email found successfully', result)
-    } catch (error) {
-        return serviceErrorHandler(error, 'service/pairwise', 'Error finding real email by mail mask')
     }
 }
 
@@ -214,5 +149,59 @@ export const ensurePairwiseIdentifier = async (profileId: string, appId: string)
         return createResult
     } catch (error) {
         return serviceErrorHandler(error, 'service/pairwise', 'Error ensuring pairwise identifier')
+    }
+}
+
+export const findProfileByPairwiseIdentifier = async (pairwiseId: string) => {
+    logger.debug('service/pairwise', 'Finding profile by pairwise identifier', { pairwiseId })
+
+    try {
+        const findResult = await readProfileByPairwiseId(pairwiseId)
+        if (!findResult.status || !findResult.data) return structuredReturn(false, findResult.code, findResult.message)
+
+        return structuredReturn(true, 200, 'Profile found for pairwise identifier', findResult.data)
+    } catch (error) {
+        return serviceErrorHandler(error, 'service/pairwise', 'Error finding profile by pairwise identifier')
+    }
+}
+
+export const findRealEmailByPairwiseId = async (pairwiseId: string) => {
+    logger.debug('service/pairwise', 'Finding real email by pairwise identifier', { pairwiseId })
+
+    try {
+        const pairwiseResult = await readPairwiseById(pairwiseId)
+        if (!pairwiseResult.status || !pairwiseResult.data)
+            return structuredReturn(false, pairwiseResult.code, pairwiseResult.message)
+
+        const findProfileResult = await findProfileByPairwiseIdentifier(pairwiseId)
+        if (!findProfileResult.status || !findProfileResult.data)
+            return structuredReturn(false, findProfileResult.code, findProfileResult.message)
+
+        const userFindResult = await readUser('id', findProfileResult.data.userId)
+        if (!userFindResult.status || !userFindResult.data)
+            return structuredReturn(false, userFindResult.code, userFindResult.message)
+
+        return structuredReturn(true, 200, 'Real email found for pairwise identifier', {
+            appId: pairwiseResult.data.appId,
+            realEmail: userFindResult.data.email
+        })
+    } catch (error) {
+        return serviceErrorHandler(error, 'service/pairwise', 'Error finding real email by pairwise identifier')
+    }
+}
+
+export const isPairwiseBelongToApp = async (pairwiseId: string, appId: string) => {
+    logger.debug('service/pairwise', 'Checking if pairwise belongs to app', { pairwiseId, appId })
+
+    try {
+        const pairwiseResult = await readPairwiseById(pairwiseId)
+        if (!pairwiseResult.status || !pairwiseResult.data)
+            return structuredReturn(false, pairwiseResult.code, pairwiseResult.message)
+
+        return structuredReturn(true, 200, 'Pairwise ownership check completed', {
+            belongsTo: pairwiseResult.data.appId === appId
+        })
+    } catch (error) {
+        return serviceErrorHandler(error, 'service/pairwise', 'Error checking pairwise ownership')
     }
 }

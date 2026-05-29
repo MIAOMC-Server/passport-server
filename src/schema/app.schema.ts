@@ -39,7 +39,7 @@ export const appReadTicketQuerySchema = z.object({
 export type AppReadTicketQuery = z.infer<typeof appReadTicketQuerySchema>
 
 export const appPairwiseResolveMaskRequestSchema = z.object({
-    mask: z.string()
+    pairwise_id: z.string()
 })
 
 export type AppPairwiseResolveMaskRequest = z.infer<typeof appPairwiseResolveMaskRequestSchema>

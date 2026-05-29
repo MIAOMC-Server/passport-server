@@ -20,14 +20,15 @@ export const insertPairwise = async (profileId: string, appId: string, mailMask?
     }
 }
 
-export const readPairwiseByProfile = async (profileId: string, appId: string) => {
-    logger.debug('repo/pairwise', 'Reading pairwise by profile', { profileId, appId })
+export const readPairwiseByProfileAndApp = async (profileId: string, appId: string) => {
+    logger.debug('repo/pairwise', 'Reading pairwise by profile and app', { profileId, appId })
     try {
-        const pairwise = await db.pairwise.findFirst({
+        const pairwise = await db.pairwise.findUnique({
             where: {
-                profileId,
-                appId,
-                deletedAt: null
+                uniq_profile_app: {
+                    profileId,
+                    appId
+                }
             }
         })
 
@@ -39,61 +40,60 @@ export const readPairwiseByProfile = async (profileId: string, appId: string) =>
     }
 }
 
-export const deletePairwise = async (pairwiseId: string) => {
-    logger.debug('repo/pairwise', 'Deleting pairwise', { pairwiseId })
+export const batchDeletePairwiseByApp = async (appId: string) => {
+    logger.debug('repo/pairwise', 'Batch deleting pairwise by app', { appId })
+
     try {
-        const deleteResult = await db.pairwise.update({
+        const deleteResult = await db.pairwise.deleteMany({
             where: {
-                id: pairwiseId,
-                deletedAt: null
-            },
-            data: {
-                deletedAt: new Date()
+                appId: appId
             }
         })
 
-        return structuredReturn(true, 200, 'Pairwise deleted successfully', deleteResult)
+        return structuredReturn(true, 200, 'Pairwise deleted successfully', { deletedCount: deleteResult.count })
     } catch (error) {
-        return repoErrorHandler(error, 'repo/pairwise', 'Error deleting pairwise')
+        return repoErrorHandler(error, 'repo/pairwise', 'Error batch deleting pairwise by app')
     }
 }
 
-export const readMailMaskedPairwise = async (mailMask: string) => {
-    logger.debug('repo/pairwise', 'Reading pairwise by mail mask', { mailMask })
+export const readPairwiseById = async (pairwiseId: string) => {
+    logger.debug('repo/pairwise', 'Reading pairwise by ID', { pairwiseId })
     try {
-        // 兼容传入完整邮箱（hex@domain）或纯 hex 的情况
-        const normalizedMask = mailMask.includes('@') ? mailMask.split('@')[0] : mailMask
-
         const pairwise = await db.pairwise.findUnique({
             where: {
-                mailMask: normalizedMask,
-                deletedAt: null
+                id: pairwiseId
             }
         })
 
-        if (!pairwise) return structuredReturn(true, 404, 'Pairwise not found for the given mail mask')
+        if (!pairwise) return structuredReturn(true, 404, 'Pairwise not found for the given ID')
 
         return structuredReturn(true, 200, 'Pairwise found', pairwise)
     } catch (error) {
-        return repoErrorHandler(error, 'repo/pairwise', 'Error reading pairwise by mail mask')
+        return repoErrorHandler(error, 'repo/pairwise', 'Error reading pairwise by ID')
     }
 }
 
-export const batchDeletePairwiseByProfile = async (profileIds: string[]) => {
-    logger.debug('repo/pairwise', 'Batch deleting pairwise by profileIds', { profileIds })
+export const readProfileByPairwiseId = async (pairwiseId: string) => {
+    logger.debug('repo/pairwise', 'Reading profile by pairwise ID', { pairwiseId })
+
     try {
-        const deleteResult = await db.pairwise.updateMany({
+        const pairwise = await db.pairwise.findUnique({
             where: {
-                profileId: { in: profileIds },
-                deletedAt: null
+                id: pairwiseId
             },
-            data: {
-                deletedAt: new Date()
+            include: {
+                profile: {
+                    include: {
+                        player: true
+                    }
+                }
             }
         })
 
-        return structuredReturn(true, 200, 'Pairwise batch deleted successfully', deleteResult)
+        if (!pairwise) return structuredReturn(true, 404, 'Pairwise not found for the given ID')
+
+        return structuredReturn(true, 200, 'Profile found for pairwise ID', pairwise.profile)
     } catch (error) {
-        return repoErrorHandler(error, 'repo/pairwise', 'Error batch deleting pairwise by profileIds')
+        return repoErrorHandler(error, 'repo/pairwise', 'Error reading profile by pairwise ID')
     }
 }

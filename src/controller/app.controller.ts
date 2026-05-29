@@ -12,7 +12,7 @@ import {
     AppRedeemTicketRequest
 } from '@schema/app.schema'
 import { CreateAppParams, findApp, findAppListByUser } from '@service/apps.service'
-import { findRealEmailByMailMask } from '@service/pairwise.service'
+import { findRealEmailByPairwiseId } from '@service/pairwise.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { findTicket } from '@service/ticket.service'
 import { structuredResponse } from '@util/common.util'
@@ -222,14 +222,10 @@ export const appPairwiseResolveMaskHandler = async (
 ) => {
     logger.debug('controller/app', 'Resolving pairwise identifier mask')
     if (!req.app || !req.app.id) return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
-    if (!req.query.mask) return reply.status(400).send(structuredResponse(false, 400, 'Mask is required'))
-
-    let cleanMask: string
-
-    cleanMask = req.query.mask.includes('@') ? req.query.mask.split('@')[0].trim() : req.query.mask.trim()
+    if (!req.query.pairwise_id) return reply.status(400).send(structuredResponse(false, 400, 'Pairwise ID is required'))
 
     try {
-        const resolveResult = await findRealEmailByMailMask(cleanMask)
+        const resolveResult = await findRealEmailByPairwiseId(req.query.pairwise_id)
 
         if (!resolveResult.status || !resolveResult.data)
             return reply
@@ -238,12 +234,12 @@ export const appPairwiseResolveMaskHandler = async (
 
         const resolveData = resolveResult.data
 
-        // Ensure the mask belongs to the requesting app
+        // Ensure the pairwise belongs to the requesting app
         if (resolveData.appId !== req.app!.id) {
-            logger.warn('controller/app', 'App attempted to resolve a mask that belongs to another app', {
+            logger.warn('controller/app', 'App attempted to resolve a pairwise that belongs to another app', {
                 requesterApp: req.app!.id,
-                maskAppId: resolveData.appId,
-                mask: cleanMask
+                pairwiseAppId: resolveData.appId,
+                pairwiseId: req.query.pairwise_id
             })
             return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
         }

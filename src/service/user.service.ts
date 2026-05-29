@@ -2,7 +2,6 @@ import { Prisma, User } from '@generated/prisma/browser'
 import { AuditValue } from '@passport-types/audit.type'
 import { cache } from '@repo/cache.repo'
 import { runInTransaction } from '@repo/index.repo'
-import { batchDeletePairwiseByProfile } from '@repo/pairwise.repo'
 import { batchDeleteProfileAuthorizedAppsByUser, batchDeleteProfilesByUser } from '@repo/profile.repo'
 import {
     batchDeleteUserAuthorizedApps,
@@ -10,7 +9,6 @@ import {
     insertUser,
     isUserRegisterable,
     readUser,
-    readUserProfileList,
     readUserWithPasswd,
     updateUser
 } from '@repo/user.repo'
@@ -105,41 +103,22 @@ export const removeUser = async (userId: string, reason: string) => {
         if (!isUserExistResult.status)
             return structuredReturn(false, isUserExistResult.code || 500, isUserExistResult.message || 'User not found')
 
-        const readUserProfileResult = await readUserProfileList('id', userId)
-        if (!readUserProfileResult.status)
-            return structuredReturn(
-                false,
-                readUserProfileResult.code || 500,
-                readUserProfileResult.message || 'Failed to read user profiles'
-            )
-
-        const profileIds: string[] = []
-
-        if ((readUserProfileResult.data || []).length > 0) {
-            readUserProfileResult.data?.map((profile) => profileIds.push(profile.id))
-        }
-
         await runInTransaction(async () => {
-            // 第一步：标记删除 Profile 关联 App 的 Pairwise 记录
-            const pairwiseDeleteResult = await batchDeletePairwiseByProfile(profileIds)
-            if (!pairwiseDeleteResult.status)
-                throw new Error(pairwiseDeleteResult.message || 'Failed to delete pairwise records for user profiles')
-
-            // 第二步：硬删除 Profile 授权的 App 关联记录（ProfileAuthorizedApp）
+            // 第一步：硬删除 Profile 授权的 App 关联记录（ProfileAuthorizedApp）
             const profileAuthAppDelResult = await batchDeleteProfileAuthorizedAppsByUser(userId, 'delAll')
             if (!profileAuthAppDelResult.status)
                 throw new Error(profileAuthAppDelResult.message || 'Failed to delete authorized apps for user profiles')
 
-            // 第三步：标记删除 Profile 记录
+            // 第二步：标记删除 Profile 记录
             const profileDelResult = await batchDeleteProfilesByUser(userId, 'delAll')
             if (!profileDelResult.status) throw new Error(profileDelResult.message || 'Failed to delete user profiles')
 
-            // 第四步：标记删除 User 授权的 App 关联记录（UserAuthorizedApp）
+            // 第三步：标记删除 User 授权的 App 关联记录（UserAuthorizedApp）
             const userAuthAppDelResult = await batchDeleteUserAuthorizedApps(userId, 'delAll')
             if (!userAuthAppDelResult.status)
                 throw new Error(userAuthAppDelResult.message || 'Failed to delete authorized apps for user')
 
-            // 第五步：标记删除 User 记录
+            // 第四步：标记删除 User 记录
             const userDelResult = await deleteUser(userId)
             if (!userDelResult.status) throw new Error(userDelResult.message || 'Failed to delete user')
         })

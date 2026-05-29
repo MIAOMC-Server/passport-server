@@ -23,7 +23,6 @@ export interface IntrospectTokenData {
     pairwised: boolean
     profileName: string
     profileRole: string
-    maskedEmail?: string
 
     createdAt: number
     expiredAt: number
@@ -71,7 +70,6 @@ export const createIntrospect = async (appId: string, profileId: string) => {
         if (!pairwiseResult.status)
             return structuredReturn(false, pairwiseResult.code || 500, pairwiseResult.message || 'Pairwise error')
         const pairwisedId = pairwiseResult.data?.id
-        const maskedEmail = pairwiseResult.data?.mailMask || undefined
 
         const structuredData: IntrospectTokenData = {
             appId,
@@ -80,7 +78,6 @@ export const createIntrospect = async (appId: string, profileId: string) => {
             pairwised: !!pairwisedId,
             profileName: profile.player.playerName,
             profileRole: profile.player.role,
-            maskedEmail,
 
             createdAt: current,
             expiredAt: current + INTROSPECT_EXPIRE_SECONDS,

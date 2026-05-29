@@ -1,7 +1,6 @@
 import { Profile } from '@generated/prisma/browser'
 import { cache } from '@repo/cache.repo'
 import { runInTransaction } from '@repo/index.repo'
-import { readPairwiseByProfile } from '@repo/pairwise.repo'
 import { readProfileByPlayerUUID } from '@repo/player.repo'
 import {
     deleteProfile,
@@ -19,10 +18,7 @@ import { AuditService } from '@service/audit.service'
 import { syncPlayerGroupFromServer } from '@service/player.service'
 import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
-import { appConfig } from '@util/getConfig.util'
 import { logger } from '@util/logger.util'
-
-const emailMaskDomain = appConfig('MAILMASK_DOMAIN', 'string', 'passport.miaomc.cn')
 
 export const createProfile = async (userId: string, playerUUID: string, isPrimary: boolean) => {
     logger.debug('service/profile', 'Creating profile', { userId, playerUUID, isPrimary })
@@ -219,27 +215,6 @@ export const findProfileEmail = async (profileId: string) => {
         return structuredReturn(true, 200, 'Profile email found successfully', readResult.data.user.email)
     } catch (err) {
         return serviceErrorHandler(err, 'service/profile', 'Error finding profile email')
-    }
-}
-
-export const findProfileMaskedEmail = async (profileId: string, appId: string) => {
-    logger.debug('service/profile', 'Getting profile masked email', { profileId })
-
-    try {
-        const readResult = await readPairwiseByProfile(profileId, appId)
-        if (!readResult.status || !readResult.data)
-            return structuredReturn(
-                false,
-                readResult.code || 500,
-                readResult.message || 'Failed to read pairwise by profile'
-            )
-
-        const mailMask = readResult.data.mailMask
-        return structuredReturn(true, 200, 'Profile masked email found successfully', {
-            maskedEmail: `${mailMask}@${emailMaskDomain}`
-        })
-    } catch (err) {
-        return serviceErrorHandler(err, 'service/profile', 'Error getting profile masked email')
     }
 }
 
