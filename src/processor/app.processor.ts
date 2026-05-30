@@ -9,7 +9,6 @@ import {
     isProfileAuthorizedThisApp,
     transferAppOwnership
 } from '@service/apps.service'
-import { AppScopes, resolveScopeData } from '@service/appscope.service'
 import { AuditService } from '@service/audit.service'
 import { editIntrospect, findIntrospect } from '@service/introspect.service'
 import { PassportGuard } from '@service/passportguard.service'
@@ -22,6 +21,7 @@ import { currentTimestamp, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { appConfig } from '@util/getConfig.util'
 import { logger } from '@util/logger.util'
+import { AppScopes, resolveScopeData } from '@util/scope.util'
 
 const BASE_URL: string = appConfig('DOMAIN', 'string', 'https://passport.miaomc.cn') as string
 const PASSPORT_AUTHORIZE_URL = `${BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL}/authorize?ticket={ticket}`
@@ -221,6 +221,7 @@ export const processAppIntrospectRedeem = async (itToken: string, appId: string)
                 userStatus: userResult.status,
                 profileStatus: profileResult.status
             })
+            return structuredReturn(false, 500, 'Failed to resolve required data for introspect token')
         }
 
         const { internalData: _, ...introspectPayload } = introspectData

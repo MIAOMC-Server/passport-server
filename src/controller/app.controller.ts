@@ -280,7 +280,7 @@ export const appEditHandler = async (
 
     try {
         const isAppBelongToUserResult = await isAppBelongToUser(appId, sessionData.userId)
-        if (isAppBelongToUserResult.status || !isAppBelongToUserResult.data?.isBelongToUser)
+        if (!isAppBelongToUserResult.status || !isAppBelongToUserResult.data?.isBelongToUser)
             return reply
                 .status(isAppBelongToUserResult.code || 403)
                 .send(structuredResponse(false, isAppBelongToUserResult.code || 403, isAppBelongToUserResult.message))

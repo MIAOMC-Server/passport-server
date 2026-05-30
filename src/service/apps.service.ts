@@ -15,11 +15,11 @@ import {
 } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
 import { batchDeletePairwiseByApp } from '@repo/pairwise.repo'
-import { AppScopes } from '@service/appscope.service'
 import { AuditService } from '@service/audit.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
+import { AppScopes, verifyAppScopes } from '@util/scope.util'
 import { createHmac, timingSafeEqual } from 'crypto'
 
 export const findAppSecret = async (appId: string) => {
@@ -85,6 +85,9 @@ export interface CreateAppParams {
     description: string
     url: string
     iconURL?: string
+
+    scopes?: AppScopes[]
+    pairwise?: boolean
 }
 
 export const createApp = async (Params: CreateAppParams, createdByUserId?: string) => {
@@ -100,6 +103,11 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
                 'Another app with the same name is being created. Please try again later.'
             )
 
+        if (Params.scopes && Params.scopes.length > 0) {
+            const validScopesResult = await verifyAppScopes(Params.scopes)
+            if (!validScopesResult) return structuredReturn(false, 400, 'Invalid app scopes provided')
+        }
+
         const secretKeyResult = generateHex(64)
         if (!secretKeyResult.status || !secretKeyResult.data) {
             logger.error('repo/apps', 'Error generating secret key', { error: secretKeyResult })
@@ -114,8 +122,8 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
                 iconURL: Params.iconURL
             },
             secret: secretKeyResult.data,
-            pairwise: true,
-            scopes: ['passport:profile:basic'] as AppScopes[],
+            pairwise: Params.pairwise ?? true,
+            scopes: Params.scopes ?? (['passport:profile:basic'] as AppScopes[]),
             createdByUserId: createdByUserId
         } satisfies InsertAppParams
 

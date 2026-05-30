@@ -27,7 +27,10 @@ export const appCreateRequestSchema = z.object({
     name: z.string().min(1).max(100),
     description: z.string().min(1).max(500),
     url: z.url(),
-    iconURL: z.url().optional()
+    iconURL: z.url().optional(),
+
+    scopes: z.array(z.string()),
+    pairwise: z.boolean().default(true)
 })
 
 export type AppCreateRequest = z.infer<typeof appCreateRequestSchema>

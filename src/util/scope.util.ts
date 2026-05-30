@@ -91,3 +91,30 @@ export const resolveScopeData = (scopes: AppScopes[], data: FullScopeData) => {
 
     return result
 }
+
+const VALID_SCOPES: readonly AppScopes[] = [
+    'passport:full',
+    'passport:user:full',
+    'passport:user:basic',
+    'passport:profile:full',
+    'passport:profile:basic'
+]
+
+export const verifyAppScopes = (scopes: AppScopes[]): boolean => {
+    // 1. 检查是否存在非法 scope
+    if (scopes.some((s) => !VALID_SCOPES.includes(s))) return false
+
+    const has = (s: AppScopes) => scopes.includes(s)
+
+    // 2. 逐级互斥校验
+    // passport:full 排除所有子级 scope
+    if (has('passport:full') && scopes.length > 1) return false
+
+    // passport:user:full 排除 passport:user:basic
+    if (has('passport:user:full') && has('passport:user:basic')) return false
+
+    // passport:profile:full 排除 passport:profile:basic
+    if (has('passport:profile:full') && has('passport:profile:basic')) return false
+
+    return true
+}

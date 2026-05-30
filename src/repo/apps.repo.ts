@@ -1,8 +1,8 @@
 import { db } from '@repo/index.repo'
-import { AppScopes } from '@service/appscope.service'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
+import { AppScopes } from '@util/scope.util'
 
 export interface InsertAppParams {
     info: {
