@@ -57,8 +57,6 @@ export const updateProfile = async (profileId: string, patch: ProfileUpdatePatch
         updatedAt: new Date()
     } satisfies ProfileUpdateInput
 
-    if (Object.keys(dataToUpdate).length === 0) return structuredReturn(false, 400, 'No valid fields to update')
-
     try {
         const profile = await db.profile.update({
             where: { id: profileId },

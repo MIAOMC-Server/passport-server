@@ -207,6 +207,12 @@ export const processAppIntrospectRedeem = async (itToken: string, appId: string)
                 user: userResult.data,
                 profile: { ...profileFields, player }
             })
+        } else {
+            logger.warn('processor/app', 'Failed to resolve scope data for introspect', {
+                appId,
+                userStatus: userResult.status,
+                profileStatus: profileResult.status
+            })
         }
 
         const { internalData: _, ...introspectPayload } = introspectData

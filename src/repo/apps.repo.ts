@@ -131,6 +131,7 @@ export const updateApp = async (id: string, patch: UpdateAppParams) => {
             appUrl: patch.info.appURL
         }),
         ...(patch.secret !== undefined && { secret: patch.secret }),
+        ...(patch.scopes !== undefined && { scopes: patch.scopes }),
         ...(patch.createdByUserId !== undefined && { createdByUserId: patch.createdByUserId })
     }
 
