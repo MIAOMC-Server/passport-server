@@ -3,14 +3,13 @@ import { structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 
-export const insertPairwise = async (profileId: string, appId: string, mailMask?: string) => {
-    logger.debug('repo/pairwise', 'Inserting pairwise', { profileId, appId, mailMask })
+export const insertPairwise = async (profileId: string, appId: string) => {
+    logger.debug('repo/pairwise', 'Inserting pairwise', { profileId, appId })
     try {
         const insertResult = await db.pairwise.create({
             data: {
                 profile: { connect: { id: profileId } },
-                app: { connect: { id: appId } },
-                mailMask: mailMask ?? null
+                app: { connect: { id: appId } }
             }
         })
 

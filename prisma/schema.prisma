@@ -135,15 +135,14 @@ model App {
   id     String @id @default(uuid())
   secret String @unique
 
-  scopes String[] @default([])
-
-  name        String  @unique
+  name        String
   description String?
+  appIcon     String? @map("app_icon")
+  appUrl      String? @map("app_url")
 
-  appIcon String? @map("app_icon")
-  appUrl  String? @map("app_url")
-
-  options Json @default("{\"is_internal\":false,\"pairwise\": {\"enabled\": true, \"mail_mask\": true}, \"required_scopes\": [], \"smtp_domains\":[]}")
+  pairwise   Boolean  @default(true)
+  scopes     String[] @default(["passport:profile:basic"])
+  isInternal Boolean  @default(false) @map("is_internal")
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")

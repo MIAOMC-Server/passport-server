@@ -9,12 +9,14 @@
         "**/bun.lockb"
     ],
     "words": [
+        "appscope",
         "autoincrement",
         "bindability",
         "cellspacing",
         "cooldown",
         "Decrypto",
         "Decryptor",
+        "fkey",
         "HMAC",
         "infoclient",
         "mailmask",
@@ -26,6 +28,7 @@
         "pairwised",
         "pairwises",
         "passportguard",
+        "pkey",
         "Segoe",
         "siteoptions",
         "testuser",

@@ -1,31 +1,20 @@
-import { InputJsonValue } from '@generated/prisma/internal/prismaNamespace'
-import { AppModel } from '@generated/prisma/models/App'
-import { AppScope } from '@passport-types/app.type'
 import { db } from '@repo/index.repo'
+import { AppScopes } from '@service/appscope.service'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 
-export interface AppOptions {
-    is_internal?: boolean
-    required_scopes?: AppScope[]
-    smtp_domains?: string[]
-    pairwise?: {
-        enabled: boolean
-        mail_mask: boolean
-    }
-}
-
-type AppWithTypedOptions = Omit<AppModel, 'options'> & { options: AppOptions }
-
 export interface InsertAppParams {
-    appName: string
-    appDescription: string
-    appIconURL: string
+    info: {
+        name: string
+        description: string
+        iconURL?: string | null
+        appURL: string
+    }
     secret: string
-    createdByUserId?: string
-    appURL?: string
-    appOptions?: AppOptions
+    pairwise: boolean
+    scopes: AppScopes[]
+    createdByUserId?: string | null
 }
 
 export const insertApp = async (params: InsertAppParams) => {
@@ -34,36 +23,36 @@ export const insertApp = async (params: InsertAppParams) => {
     try {
         const app = await db.app.create({
             data: {
-                name: params.appName,
-                description: params.appDescription,
-                appIcon: params.appIconURL,
-                createdByUserId: params.createdByUserId || 'system',
-                appUrl: params.appURL,
+                name: params.info.name,
+                description: params.info.description,
+                appIcon: params.info.iconURL ?? null,
+                appUrl: params.info.appURL,
                 secret: params.secret,
-                options: (params.appOptions ?? {}) as InputJsonValue
+                pairwise: params.pairwise,
+                scopes: params.scopes,
+                createdByUserId: params.createdByUserId
             }
         })
 
-        return structuredReturn(true, 200, 'App inserted successfully', app as AppWithTypedOptions)
+        return structuredReturn(true, 200, 'App inserted successfully', app)
     } catch (error) {
         return repoErrorHandler(error, 'repo/apps', 'Error inserting app')
     }
 }
 
-export const readApp = async (identifier: 'id' | 'name', value: string) => {
-    logger.debug('repo/apps', 'Reading app', { identifier, value })
+export const readApp = async (appId: string) => {
+    logger.debug('repo/apps', 'Reading app', { appId })
 
-    const whereField = { [identifier]: value, deletedAt: null }
     try {
-        const app = await db.app.findFirst({
+        const app = await db.app.findUnique({
             where: {
-                ...whereField,
+                id: appId,
                 deletedAt: null
             }
         })
         if (!app) return structuredReturn(false, 404, 'App not found')
 
-        return structuredReturn(true, 200, 'App found successfully', app as AppWithTypedOptions)
+        return structuredReturn(true, 200, 'App found successfully', app)
     } catch (error) {
         return repoErrorHandler(error, 'repo/apps', 'Error reading app')
     }
@@ -83,7 +72,7 @@ export const readAppList = async (offset: number = 0, limit: number = 10) => {
 
         const safeApps = omitDeepKeys(apps, ['secret'])
 
-        return structuredReturn(true, 200, 'Successfully read app list', safeApps as AppWithTypedOptions[])
+        return structuredReturn(true, 200, 'Successfully read app list', safeApps)
     } catch (error) {
         return repoErrorHandler(error, 'repo/apps', 'Error reading app list')
     }
@@ -127,34 +116,28 @@ export const countAppListByUser = async (userId: string) => {
     }
 }
 
-export interface UpdateAppParams {
-    appName?: string
-    appDescription?: string | null
-    appIconURL?: string | null
-    secret?: string
-    createdByUserId?: string
-    appURL?: string | null
-    appOptions?: AppOptions
-}
+export type UpdateAppParams = Partial<Pick<InsertAppParams, 'info' | 'secret' | 'scopes' | 'createdByUserId'>>
 
 export const updateApp = async (id: string, patch: UpdateAppParams) => {
     logger.debug('repo/apps', 'Updating app', { id, ...patch })
 
     if (Object.keys(patch).length === 0) return structuredReturn(false, 400, 'No parameters provided')
 
-    const fieldMap: Record<string, string> = {
-        appName: 'name',
-        appDescription: 'description',
-        appIconURL: 'appIcon',
-        appURL: 'appUrl',
-        appOptions: 'options'
+    const dataToUpdate: Record<string, unknown> = {
+        ...(patch.info && {
+            name: patch.info.name,
+            description: patch.info.description,
+            appIcon: patch.info.iconURL,
+            appUrl: patch.info.appURL
+        }),
+        ...(patch.secret !== undefined && { secret: patch.secret }),
+        ...(patch.createdByUserId !== undefined && { createdByUserId: patch.createdByUserId })
     }
 
-    const dataToUpdate = Object.fromEntries(
-        Object.entries(patch)
-            .filter(([, value]) => value !== null && value !== undefined)
-            .map(([key, value]) => [fieldMap[key] ?? key, value])
-    )
+    // 清理 undefined 值
+    for (const key of Object.keys(dataToUpdate)) {
+        if (dataToUpdate[key] === undefined) delete dataToUpdate[key]
+    }
 
     try {
         const app = await db.app.update({
@@ -164,7 +147,7 @@ export const updateApp = async (id: string, patch: UpdateAppParams) => {
             data: dataToUpdate
         })
 
-        return structuredReturn(true, 200, 'App updated successfully', app as AppWithTypedOptions)
+        return structuredReturn(true, 200, 'App updated successfully', app)
     } catch (error) {
         return repoErrorHandler(error, 'repo/apps', 'Error updating app')
     }

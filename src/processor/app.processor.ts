@@ -22,7 +22,7 @@ export const processAppTicketInitialization = async (appId: string, redirectUrl:
 
     try {
         // 获取 App 信息
-        const findAppResult = await findApp('id', appId)
+        const findAppResult = await findApp(appId)
         if (!findAppResult.status || !findAppResult.data) {
             logger.warn('processor/app', 'App not found during ticket initialization', { appId })
             return structuredReturn(false, findAppResult.code, findAppResult.message)
@@ -185,7 +185,7 @@ export const processAppIntrospectRedeem = async (itToken: string, appId: string)
                 }
             })
 
-        const findAppResult = await findApp('id', appId)
+        const findAppResult = await findApp(appId)
         if (!findAppResult.status || !findAppResult.data)
             return structuredReturn(false, findAppResult.code, findAppResult.message)
 

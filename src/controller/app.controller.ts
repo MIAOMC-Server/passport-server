@@ -169,7 +169,7 @@ export const readAppTicketHandler = async (
                 .send(structuredResponse(false, ticketResult.code || 404, ticketResult.message || 'Ticket not found'))
 
         const appId = ticketResult.data.appId
-        const appResult = await findApp('id', appId)
+        const appResult = await findApp(appId)
         if (!appResult.status || !appResult.data)
             return reply
                 .status(appResult.code || 404)

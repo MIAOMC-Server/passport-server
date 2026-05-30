@@ -31,7 +31,7 @@ export const processProfileAuthorizeApp = async (ticket: string, profileId: stri
             return structuredReturn(true, 200, 'Profile is already authorized for this app')
 
         // 检查 App 是否存在
-        const appCheckResult = await findApp('id', appId)
+        const appCheckResult = await findApp(appId)
         if (!appCheckResult.status) return structuredReturn(false, appCheckResult.code, appCheckResult.message)
 
         if (!appCheckResult.data) return structuredReturn(false, 404, 'App not found')

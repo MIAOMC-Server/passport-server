@@ -25,7 +25,7 @@ export type AppIntrospectExchangeRequest = z.infer<typeof appIntrospectExchangeR
 
 export const appCreateRequestSchema = z.object({
     name: z.string().min(1).max(100),
-    description: z.string().max(500).optional(),
+    description: z.string().min(1).max(500),
     url: z.url(),
     iconURL: z.url().optional()
 })

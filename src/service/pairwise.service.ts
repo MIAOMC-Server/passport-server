@@ -8,7 +8,7 @@ import {
     readProfileByPairwiseId
 } from '@repo/pairwise.repo'
 import { readUser } from '@repo/user.repo'
-import { generateHex, structuredReturn } from '@util/common.util'
+import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 
@@ -33,57 +33,16 @@ export const createPairwiseIdentifier = async (profileId: string, appId: string)
         const checkIfExistResult = await readPairwiseByProfileAndApp(profileId, appId)
         if (checkIfExistResult.status && checkIfExistResult.code !== 404)
             return structuredReturn(false, checkIfExistResult.code, checkIfExistResult.message)
-        const readAppResult = await readApp('id', appId)
+        const readAppResult = await readApp(appId)
         if (!readAppResult.status || !readAppResult.data)
             return structuredReturn(false, readAppResult.code || 400, readAppResult.message || 'App not found')
+        if (!readAppResult.data.pairwise) return structuredReturn(false, 400, 'Pairwise is not enabled for this app')
+        const pairwiseResult = await insertPairwise(profileId, appId)
+        if (!pairwiseResult.status) return structuredReturn(false, pairwiseResult.code, pairwiseResult.message)
 
-        const needMask = readAppResult.data.options.pairwise?.mail_mask ?? true
+        cache.insertCache(cacheKeys.pairwiseIdentifier(profileId, appId), pairwiseResult.data as Pairwise, 30 * 60)
 
-        if (!needMask) {
-            const pairwiseResult = await insertPairwise(profileId, appId)
-            if (!pairwiseResult.status) return structuredReturn(false, pairwiseResult.code, pairwiseResult.message)
-
-            // 写入缓存
-            cache.insertCache(cacheKeys.pairwiseIdentifier(profileId, appId), pairwiseResult.data as Pairwise, 30 * 60)
-
-            return structuredReturn(true, 200, 'Pairwise identifier created successfully', pairwiseResult.data)
-        }
-
-        if (needMask) {
-            // 生成一个唯一的 mailMask，重试多次以避免潜在的冲突（虽然概率很低，但为了数据完整性需要处理这种情况）
-            for (let attempt = 0; attempt < 32; attempt++) {
-                const generateResult = generateHex(12)
-                if (!generateResult.status || !generateResult.data)
-                    return structuredReturn(false, 500, 'Error generating mail mask for pairwise identifier')
-
-                const createResult = await insertPairwise(profileId, appId, generateResult.data)
-
-                if (createResult.status) {
-                    // 写入缓存
-                    cache.insertCache(
-                        cacheKeys.pairwiseIdentifier(profileId, appId),
-                        createResult.data as Pairwise,
-                        30 * 60
-                    )
-
-                    return structuredReturn(true, 200, 'Pairwise identifier created successfully', createResult.data)
-                }
-
-                // 如果不是唯一约束冲突导致的失败，直接返回错误；如果是唯一约束冲突但最终成功创建，则返回成功；如果是唯一约束冲突但未成功创建，则继续重试
-                if (createResult.code !== 409) return structuredReturn(false, createResult.code, createResult.message)
-            }
-            logger.error(
-                'service/pairwise',
-                'Failed to create pairwise identifier with unique mail mask after multiple attempts',
-                { appId, profileId }
-            )
-        }
-
-        return structuredReturn(
-            false,
-            500,
-            'Failed to create pairwise identifier with unique mail mask, please try again'
-        )
+        return structuredReturn(true, 200, 'Pairwise identifier created successfully', pairwiseResult.data)
     } catch (error) {
         return serviceErrorHandler(error, 'service/pairwise', 'Error creating pairwise identifier')
     } finally {
@@ -126,11 +85,11 @@ export const ensurePairwiseIdentifier = async (profileId: string, appId: string)
         const cacheResult = await cache.readCache<Pairwise>(cacheKey)
         if (cacheResult) return structuredReturn(true, 200, 'Pairwise identifier found in cache', cacheResult)
 
-        const readAppResult = await readApp('id', appId)
+        const readAppResult = await readApp(appId)
         if (!readAppResult.status || !readAppResult.data)
             return structuredReturn(false, readAppResult.code || 400, readAppResult.message || 'App not found')
 
-        if (!readAppResult.data.options.pairwise?.enabled)
+        if (!readAppResult.data.pairwise)
             return structuredReturn(true, 200, 'Pairwise not enabled for this app', undefined)
 
         // Pairwise 已开启，尝试查找或创建

@@ -9,10 +9,12 @@ import {
     readApp,
     readAppList,
     readAppListByUser,
-    updateApp
+    updateApp,
+    UpdateAppParams
 } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
 import { batchDeletePairwiseByApp } from '@repo/pairwise.repo'
+import { AppScopes } from '@service/appscope.service'
 import { AuditService } from '@service/audit.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
@@ -25,7 +27,7 @@ export const findAppSecret = async (appId: string) => {
         const cached = await cache.readCache<string>(`app:${appId}:secret`)
         if (cached) return structuredReturn(true, 200, 'App secret retrieved successfully', cached)
 
-        const dbResult = await readApp('id', appId)
+        const dbResult = await readApp(appId)
         if (!dbResult.status || !dbResult.data) return structuredReturn(false, dbResult.code, dbResult.message)
 
         const cacheResult = await cache.insertCache(`app:${appId}:secret`, dbResult.data.secret, 30 * 60)
@@ -104,11 +106,15 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
         }
 
         const dataToInsert = {
-            appName: Params.name,
-            appDescription: Params.description,
-            appURL: Params.url,
+            info: {
+                name: Params.name,
+                description: Params.description,
+                appURL: Params.url,
+                iconURL: Params.iconURL
+            },
             secret: secretKeyResult.data,
-            appIconURL: Params.iconURL || '',
+            pairwise: true,
+            scopes: ['passport:profile:basic'] as AppScopes[],
             createdByUserId: createdByUserId
         } satisfies InsertAppParams
 
@@ -126,10 +132,10 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
     }
 }
 
-export const findApp = async (identifier: 'id' | 'name', value: string) => {
-    logger.debug('service/apps', 'reading app', { identifier, value })
+export const findApp = async (appId: string) => {
+    logger.debug('service/apps', 'reading app', { appId })
     try {
-        const result = await readApp(identifier, value)
+        const result = await readApp(appId)
         if (!result.status) return structuredReturn(false, result.code, result.message)
 
         return structuredReturn(true, 200, 'App retrieved successfully', result.data)
@@ -152,20 +158,13 @@ export const findAppList = async (offset: number = 0, limit: number = 10) => {
     }
 }
 
-interface UpdateAppBasicInfoParams {
-    appName?: string
-    appDescription?: string
-    appURL?: string
-    appIconURL?: string
-}
-
-export const updateAppBasicInfo = async (appId: string, updateData: Partial<UpdateAppBasicInfoParams>) => {
+export const updateAppBasicInfo = async (appId: string, updateData: UpdateAppParams['info']) => {
     logger.debug('service/apps', 'updating app basic info', { appId })
     try {
-        const appResult = await readApp('id', appId)
+        const appResult = await readApp(appId)
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
 
-        const updateResult = await updateApp(appId, updateData)
+        const updateResult = await updateApp(appId, { info: updateData })
 
         if (!updateResult.status) {
             logger.error('service/apps', 'failed to update app basic info', { appId })
@@ -181,7 +180,7 @@ export const updateAppBasicInfo = async (appId: string, updateData: Partial<Upda
 export const transferAppOwnership = async (appId: string, newOwnerUserId: string) => {
     logger.debug('service/apps', 'transferring app ownership', { appId, newOwnerUserId })
     try {
-        const appResult = await readApp('id', appId)
+        const appResult = await readApp(appId)
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
 
         const updateResult = await updateApp(appId, { createdByUserId: newOwnerUserId })
@@ -201,7 +200,7 @@ export const transferAppOwnership = async (appId: string, newOwnerUserId: string
 export const rotateAppSecret = async (appId: string) => {
     logger.debug('service/apps', 'rotating app secret', { appId })
     try {
-        const appResult = await readApp('id', appId)
+        const appResult = await readApp(appId)
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
 
         const secretKeyResult = generateHex(64)
@@ -248,7 +247,7 @@ export const removeApp = async (appId: string) => {
         if (!lockResult)
             return structuredReturn(false, 429, 'This app is being deleted by another process. Please try again later.')
 
-        const isAppExistResult = await readApp('id', appId)
+        const isAppExistResult = await readApp(appId)
         if (!isAppExistResult.status || !isAppExistResult.data)
             return structuredReturn(false, isAppExistResult.code, isAppExistResult.message)
 
@@ -298,7 +297,7 @@ export const findAppListByUser = async (userId: string, offset: number = 0, limi
 export const authorizeApp = async (type: 'user' | 'profile', identifier: string, appId: string) => {
     logger.debug('service/apps', 'authorizing app', { type, identifier, appId })
     try {
-        const appResult = await readApp('id', appId)
+        const appResult = await readApp(appId)
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
 
         let authResult

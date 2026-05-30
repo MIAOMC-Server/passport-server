@@ -16,7 +16,7 @@ export const processIntrospectGeneration = async (profileId: string, appId: stri
                 checkProfileIsExist.code || 404,
                 checkProfileIsExist.message || 'Profile not found'
             )
-        const checkAppIsExist = await findApp('id', appId)
+        const checkAppIsExist = await findApp(appId)
         if (!checkAppIsExist.status || !checkAppIsExist.data)
             return structuredReturn(false, checkAppIsExist.code || 404, checkAppIsExist.message || 'App not found')
 
