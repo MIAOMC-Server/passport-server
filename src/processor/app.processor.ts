@@ -2,10 +2,12 @@ import { countAppListByUser } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
 import { TicketData } from '@schema/ticket.schema'
 import { createApp, CreateAppParams, findApp, isProfileAuthorizedThisApp } from '@service/apps.service'
+import { AppScopes, resolveScopeData } from '@service/appscope.service'
 import { AuditService } from '@service/audit.service'
 import { editIntrospect, findIntrospect } from '@service/introspect.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { syncPlayerGroupFromServer } from '@service/player.service'
+import { findProfileWithPlayer } from '@service/profile.service'
 import { SessionData } from '@service/session.service'
 import { findTicket, generateTicket, revokeTicket } from '@service/ticket.service'
 import { findUser } from '@service/user.service'
@@ -189,9 +191,30 @@ export const processAppIntrospectRedeem = async (itToken: string, appId: string)
         if (!findAppResult.status || !findAppResult.data)
             return structuredReturn(false, findAppResult.code, findAppResult.message)
 
-        let dataWithoutInternal = { ...introspectData, internalData: undefined }
+        const appData = findAppResult.data
+        const { internalData } = introspectData
 
-        return structuredReturn(true, 200, 'Introspect token is valid', { introspectData: dataWithoutInternal })
+        // 根据 App scopes 运行时构建 requiredData
+        const [userResult, profileResult] = await Promise.all([
+            findUser('id', internalData.userId),
+            findProfileWithPlayer(internalData.originalProfileId)
+        ])
+
+        let requiredData: Record<string, boolean | string | number | null> = {}
+        if (userResult.status && userResult.data && profileResult.status && profileResult.data?.player) {
+            const { player, ...profileFields } = profileResult.data
+            requiredData = resolveScopeData(appData.scopes as AppScopes[], {
+                user: userResult.data,
+                profile: { ...profileFields, player }
+            })
+        }
+
+        const { internalData: _, ...introspectPayload } = introspectData
+
+        return structuredReturn(true, 200, 'Introspect token is valid', {
+            introspectData: introspectPayload,
+            requiredData
+        })
     } catch (error) {
         return serviceErrorHandler(error, 'processor/app', 'Error redeeming app introspect token')
     }

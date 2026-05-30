@@ -1,3 +1,4 @@
+import { App } from '@generated/prisma/browser'
 import {
     deleteApp,
     insertApp,
@@ -138,7 +139,10 @@ export const findApp = async (appId: string) => {
         const result = await readApp(appId)
         if (!result.status) return structuredReturn(false, result.code, result.message)
 
-        return structuredReturn(true, 200, 'App retrieved successfully', result.data)
+        const { secret: _secret, ...appData } = result.data as App
+        const safeAppData = appData
+
+        return structuredReturn(true, 200, 'App retrieved successfully', safeAppData)
     } catch (error) {
         return serviceErrorHandler(error, 'service/apps', 'Error reading app')
     }

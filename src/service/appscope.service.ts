@@ -22,8 +22,9 @@ type NestedKeyOf<T, Prefix extends string = ''> = T extends string
 export type AppScopes = NestedKeyOf<AppScope>
 
 type UserScopeData = Pick<User, 'id' | 'email' | 'username' | 'createdAt' | 'updatedAt' | 'globalRole' | 'status'>
-type ProfileScopeData = Pick<Profile, 'id' | 'isPrimary' | 'status' | 'createdAt' | 'playerId'> &
-    Pick<Player, 'id' | 'playerName' | 'role' | 'uuid' | 'createdAt'>
+type ProfileScopeData = Pick<Profile, 'id' | 'isPrimary' | 'status' | 'createdAt' | 'playerId'> & {
+    player: Pick<Player, 'id' | 'playerName' | 'role' | 'uuid' | 'createdAt'>
+}
 
 interface FullScopeData {
     user: Partial<UserScopeData>
@@ -31,33 +32,30 @@ interface FullScopeData {
 }
 
 // 基础字段定义
-const USER_BASIC_FIELDS: (keyof UserScopeData)[] = ['id', 'username', 'globalRole']
-const USER_FULL_FIELDS: (keyof UserScopeData)[] = [
-    'id',
-    'email',
-    'username',
-    'createdAt',
-    'updatedAt',
-    'globalRole',
-    'status'
-]
+const USER_BASIC_FIELDS: string[] = ['id', 'username', 'globalRole']
+const USER_FULL_FIELDS: string[] = ['id', 'email', 'username', 'createdAt', 'updatedAt', 'globalRole', 'status']
 
-const PROFILE_BASIC_FIELDS: (keyof ProfileScopeData)[] = ['id', 'playerName', 'uuid']
-const PROFILE_FULL_FIELDS: (keyof ProfileScopeData)[] = [
+const PROFILE_BASIC_FIELDS: string[] = ['id', 'player.playerName', 'player.uuid']
+const PROFILE_FULL_FIELDS: string[] = [
     'id',
     'isPrimary',
     'status',
     'createdAt',
     'playerId',
-    'playerName',
-    'role',
-    'uuid'
+    'player.playerName',
+    'player.role',
+    'player.uuid'
 ]
 
-const pickFields = <T extends object>(obj: Partial<T>, keys: (keyof T)[]) =>
+const pickFields = <T extends object>(obj: Partial<T>, keys: string[]) =>
     keys.reduce<Record<string, boolean | string | number | null>>((acc, key) => {
-        const value = obj[key]
-        if (value !== undefined) acc[key as string] = value as boolean | string | number | null
+        const segments = key.split('.')
+        let current: unknown = obj
+        for (const segment of segments) {
+            if (current == null || typeof current !== 'object') return acc
+            current = (current as Record<string, unknown>)[segment]
+        }
+        if (current !== undefined) acc[key] = current as boolean | string | number | null
         return acc
     }, {})
 

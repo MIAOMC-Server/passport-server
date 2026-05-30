@@ -108,10 +108,12 @@ export const appIntrospectRedeemHandler = async (req: FastifyRequest, reply: Fas
                 .send(structuredResponse(false, processResult.code || 500, processResult.message))
         }
 
-        const { introspectData } = processResult.data
+        const { introspectData, requiredData } = processResult.data
 
-        // 检查通过 返回 Introspect TokenData
-        return reply.status(200).send(structuredResponse(true, 200, 'Introspect token is valid', { introspectData }))
+        // 检查通过 返回 Introspect TokenData 和基于 scope 的 requiredData
+        return reply
+            .status(200)
+            .send(structuredResponse(true, 200, 'Introspect token is valid', { introspectData, requiredData }))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/app', 'Error introspecting app ticket', reply)
     }
