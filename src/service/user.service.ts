@@ -1,4 +1,4 @@
-import { Prisma, User } from '@generated/prisma/browser'
+import { Prisma } from '@generated/prisma/browser'
 import { AuditValue } from '@passport-types/audit.type'
 import { cache } from '@repo/cache.repo'
 import { runInTransaction } from '@repo/index.repo'
@@ -10,7 +10,8 @@ import {
     isUserRegisterable,
     readUser,
     readUserWithPasswd,
-    updateUser
+    updateUser,
+    UpdateUserPatch
 } from '@repo/user.repo'
 import { AuthRegistrationData } from '@schema/auth.schema'
 import { AuditService } from '@service/audit.service'
@@ -150,9 +151,7 @@ export const removeUser = async (userId: string, reason: string) => {
     }
 }
 
-type UpdateUserData = Partial<Pick<User, 'email' | 'username' | 'password' | 'displayName'>>
-
-export const editUser = async (userId: string, patch: UpdateUserData) => {
+export const editUser = async (userId: string, patch: UpdateUserPatch) => {
     logger.debug('service/user', 'Editing user', {
         userId,
         updateData: { ...patch, password: patch.password ? '******' : undefined }
@@ -184,11 +183,12 @@ export const editUser = async (userId: string, patch: UpdateUserData) => {
             hashedPasswd = passwdHashResult.data as string
         }
 
-        const finalUpdateData: Partial<{ email: string; username: string; password: string; displayName: string }> = {
+        const finalUpdateData: UpdateUserPatch = {
             ...(patch.email && { email: patch.email }),
             ...(patch.username && { username: patch.username }),
             ...(hashedPasswd && { password: hashedPasswd }),
-            ...(patch.displayName && { displayName: patch.displayName })
+            ...(patch.displayName && { displayName: patch.displayName }),
+            updatedAt: new Date()
         }
 
         const updateResult = await updateUser(userId, finalUpdateData)

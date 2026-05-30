@@ -1,4 +1,4 @@
-import { ProfileStatus } from '@generated/prisma/enums'
+import { Profile } from '@generated/prisma/browser'
 import { ProfileUpdateInput } from '@generated/prisma/models'
 import { db } from '@repo/index.repo'
 import { structuredReturn } from '@util/common.util'
@@ -43,22 +43,18 @@ export const deleteProfile = async (profileId: string) => {
     }
 }
 
-export interface ProfileUpdatePatch {
-    userId?: string
-    playerId?: string
-    isPrimary?: boolean
-    status?: ProfileStatus
-}
+export type ProfileUpdatePatch = Partial<Pick<Profile, 'status' | 'statusReason' | 'isPrimary' | 'updatedAt'>>
 
 export const updateProfile = async (profileId: string, patch: ProfileUpdatePatch) => {
     logger.debug('repo/profile', 'Updating profile', { profileId, patch })
 
-    const { userId, playerId, isPrimary } = patch
+    const { status, statusReason, isPrimary } = patch
 
     const dataToUpdate = {
         ...(isPrimary !== undefined && { isPrimary }),
-        ...(userId != null && { user: { connect: { id: userId } } }),
-        ...(playerId != null && { player: { connect: { uuid: playerId } } })
+        ...(status !== undefined && { status }),
+        ...(statusReason !== undefined && { statusReason }),
+        updatedAt: new Date()
     } satisfies ProfileUpdateInput
 
     if (Object.keys(dataToUpdate).length === 0) return structuredReturn(false, 400, 'No valid fields to update')

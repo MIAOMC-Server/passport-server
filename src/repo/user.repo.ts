@@ -1,4 +1,5 @@
-import { ProfileWhereInput, UserUpdateInput, UserWhereUniqueInput } from '@generated/prisma/models'
+import { User } from '@generated/prisma/browser'
+import { ProfileWhereInput, UserWhereUniqueInput } from '@generated/prisma/models'
 import { db } from '@repo/index.repo'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
@@ -48,9 +49,11 @@ export const deleteUser = async (userId: string) => {
     }
 }
 
-type UpdateUserPatch = Pick<
-    UserUpdateInput,
-    'email' | 'username' | 'displayName' | 'password' | 'globalRole' | 'lastLoginAt' | 'status'
+export type UpdateUserPatch = Partial<
+    Pick<
+        User,
+        'email' | 'username' | 'displayName' | 'password' | 'globalRole' | 'lastLoginAt' | 'status' | 'updatedAt'
+    >
 >
 
 export const updateUser = async (userId: string, patch: UpdateUserPatch) => {
