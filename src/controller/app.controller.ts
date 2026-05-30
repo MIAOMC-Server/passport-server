@@ -2,16 +2,26 @@ import {
     processAppCreate,
     processAppIntrospectRedeem,
     processAppTicketInitialization,
-    processAppTicketRedemption
+    processAppTicketRedemption,
+    processAppTransfer
 } from '@processor/app.processor'
 import {
     AppCreateRequest,
+    AppEditRequest,
     AppInitializeTicketRequest,
     AppPairwiseResolveMaskRequest,
     AppReadTicketQuery,
-    AppRedeemTicketRequest
+    AppRedeemTicketRequest,
+    AppTransferRequest
 } from '@schema/app.schema'
-import { CreateAppParams, findApp, findAppListByUser } from '@service/apps.service'
+import {
+    CreateAppParams,
+    editApp,
+    findApp,
+    findAppListByUser,
+    isAppBelongToUser,
+    rotateAppSecret
+} from '@service/apps.service'
 import { findRealEmailByPairwiseId } from '@service/pairwise.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { findTicket } from '@service/ticket.service'
@@ -251,5 +261,114 @@ export const appPairwiseResolveMaskHandler = async (
             .send(structuredResponse(true, 200, 'Real email resolved successfully', { email: resolveData.realEmail }))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/app', 'Error resolving pairwise identifier mask', reply)
+    }
+}
+
+export const appEditHandler = async (
+    req: FastifyRequest<{ Body: AppEditRequest; Params: { appId: string } }>,
+    reply: FastifyReply
+) => {
+    logger.debug('controller/app', 'Editing app', { url: req.url, method: req.method })
+
+    const { session } = req
+    const sessionData = session?.data
+    if (!sessionData || !sessionData.userId)
+        return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized!'))
+
+    const { appId } = req.params
+    if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
+
+    try {
+        const isAppBelongToUserResult = await isAppBelongToUser(appId, sessionData.userId)
+        if (isAppBelongToUserResult.status || !isAppBelongToUserResult.data?.isBelongToUser)
+            return reply
+                .status(isAppBelongToUserResult.code || 403)
+                .send(structuredResponse(false, isAppBelongToUserResult.code || 403, isAppBelongToUserResult.message))
+
+        const editResult = await editApp(appId, req.body.app_patch)
+        if (!editResult.status || !editResult.data)
+            return reply
+                .status(editResult.code || 500)
+                .send(structuredResponse(false, editResult.code || 500, editResult.message || 'Failed to edit app'))
+
+        return reply.status(200).send(structuredResponse(true, 200, 'App edited successfully', editResult.data))
+    } catch (error) {
+        return controllerErrorHandler(error, 'controller/app', 'Error editing app', reply)
+    }
+}
+
+export const appTransferHandler = async (
+    req: FastifyRequest<{ Body: AppTransferRequest; Params: { appId: string } }>,
+    reply: FastifyReply
+) => {
+    logger.debug('controller/app', 'Transferring app ownership', { url: req.url, method: req.method })
+
+    const { session } = req
+    const sessionData = session?.data
+    if (!sessionData || !sessionData.userId)
+        return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized!'))
+
+    const { appId } = req.params
+    if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
+
+    const { target } = req.body
+    if (!target) return reply.status(400).send(structuredResponse(false, 400, 'Target email is required'))
+
+    try {
+        const transferResult = await processAppTransfer(sessionData, appId, target)
+        if (!transferResult.status || !transferResult.data)
+            return reply
+                .status(transferResult.code || 500)
+                .send(
+                    structuredResponse(
+                        false,
+                        transferResult.code || 500,
+                        transferResult.message || 'Failed to transfer app ownership'
+                    )
+                )
+
+        return reply.status(200).send(structuredResponse(true, 200, 'App ownership transferred successfully'))
+    } catch (error) {
+        return controllerErrorHandler(error, 'controller/app', 'Error transferring app ownership', reply)
+    }
+}
+
+export const appRotateSecretHandler = async (
+    req: FastifyRequest<{ Params: { appId: string } }>,
+    reply: FastifyReply
+) => {
+    logger.debug('controller/app', 'Rotating app secret', { url: req.url, method: req.method })
+    const { session } = req
+    const sessionData = session?.data
+    if (!sessionData || !sessionData.userId)
+        return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized!'))
+
+    const { appId } = req.params
+    if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
+
+    try {
+        const isAppBelongToUserResult = await isAppBelongToUser(appId, sessionData.userId)
+        if (!isAppBelongToUserResult.status || !isAppBelongToUserResult.data?.isBelongToUser)
+            return reply
+                .status(isAppBelongToUserResult.code || 403)
+                .send(structuredResponse(false, isAppBelongToUserResult.code || 403, isAppBelongToUserResult.message))
+
+        const rotateResult = await rotateAppSecret(appId)
+        if (!rotateResult.status || !rotateResult.data)
+            return reply
+                .status(rotateResult.code || 500)
+                .send(
+                    structuredResponse(
+                        false,
+                        rotateResult.code || 500,
+                        rotateResult.message || 'Failed to rotate app secret'
+                    )
+                )
+
+        return reply
+            .status(200)
+            .send(structuredResponse(true, 200, 'App secret rotated successfully', rotateResult.data))
+    } catch (error) {
+        return controllerErrorHandler(error, 'controller/app', 'Error rotating app secret', reply)
     }
 }

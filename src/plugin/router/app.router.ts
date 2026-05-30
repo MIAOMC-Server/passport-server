@@ -1,6 +1,9 @@
 import {
+    appEditHandler,
     appIntrospectRedeemHandler,
     appPairwiseResolveMaskHandler,
+    appRotateSecretHandler,
+    appTransferHandler,
     createAppHandler,
     InitializeAppTicketHandler,
     listAppHandler,
@@ -13,10 +16,12 @@ import { introspectHook } from '@plugin/hook/introspect.hook'
 import { sessionHook } from '@plugin/hook/session.hook'
 import {
     appCreateRequestSchema,
+    appEditRequestSchema,
     appInitializeTicketRequestSchema,
     appPairwiseResolveMaskRequestSchema,
     appReadTicketQuerySchema,
-    appRedeemTicketRequestSchema
+    appRedeemTicketRequestSchema,
+    appTransferRequestSchema
 } from '@schema/app.schema'
 import { FastifyInstance, FastifyPluginOptions } from 'fastify'
 import { ZodTypeProvider } from 'fastify-type-provider-zod'
@@ -31,6 +36,9 @@ export const appRouter = async (fastify: FastifyInstance, _options: FastifyPlugi
         router.get('/read-ticket', { schema: { querystring: appReadTicketQuerySchema } }, readAppTicketHandler)
         router.post('/create', { schema: { body: appCreateRequestSchema } }, createAppHandler)
         router.get('/list', listAppHandler)
+        router.patch('/:appId/edit', { schema: { body: appEditRequestSchema } }, appEditHandler)
+        router.post('/:appId/transfer', { schema: { body: appTransferRequestSchema } }, appTransferHandler)
+        router.post('/:appId/rotate-secret', appRotateSecretHandler)
     })
 
     // app ticket HMAC 路由（服务端对服务端，不走 challenge）

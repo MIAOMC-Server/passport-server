@@ -116,7 +116,9 @@ export const countAppListByUser = async (userId: string) => {
     }
 }
 
-export type UpdateAppParams = Partial<Pick<InsertAppParams, 'info' | 'secret' | 'scopes' | 'createdByUserId'>>
+export type UpdateAppParams = Partial<
+    Pick<InsertAppParams, 'secret' | 'scopes' | 'createdByUserId'> & { info?: Partial<InsertAppParams['info']> }
+>
 
 export const updateApp = async (id: string, patch: UpdateAppParams) => {
     logger.debug('repo/apps', 'Updating app', { id, ...patch })

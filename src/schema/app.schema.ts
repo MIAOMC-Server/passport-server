@@ -43,3 +43,23 @@ export const appPairwiseResolveMaskRequestSchema = z.object({
 })
 
 export type AppPairwiseResolveMaskRequest = z.infer<typeof appPairwiseResolveMaskRequestSchema>
+
+export const appEditRequestSchema = z.object({
+    app_patch: z.object({
+        name: z.string().min(1).max(100).optional(),
+        description: z.string().min(1).max(500).optional(),
+        iconURL: z.string().optional(),
+        appURL: z.string().optional()
+    })
+})
+
+export type AppEditRequest = z.infer<typeof appEditRequestSchema>
+
+export const appTransferRequestSchema = z.object({
+    target: z.object({
+        type: z.enum(['email', 'userId']),
+        value: z.string()
+    })
+})
+
+export type AppTransferRequest = z.infer<typeof appTransferRequestSchema>
