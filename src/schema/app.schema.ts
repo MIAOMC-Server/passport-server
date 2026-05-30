@@ -51,8 +51,8 @@ export const appEditRequestSchema = z.object({
     app_patch: z.object({
         name: z.string().min(1).max(100).optional(),
         description: z.string().min(1).max(500).optional(),
-        iconURL: z.string().optional(),
-        appURL: z.string().optional()
+        iconURL: z.url().optional(),
+        appURL: z.url().optional()
     })
 })
 
