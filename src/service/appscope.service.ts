@@ -1,16 +1,12 @@
 import { Player, Profile } from '@generated/prisma/browser'
 import { User } from '@generated/prisma/client'
 
+// ── Scope 类型 ──
+
 interface AppScope {
     passport: {
-        user: {
-            full: string
-            basic: string
-        }
-        profile: {
-            full: string
-            basic: string
-        }
+        user: { full: string; basic: string }
+        profile: { full: string; basic: string }
         full: string
     }
 }
@@ -21,66 +17,77 @@ type NestedKeyOf<T, Prefix extends string = ''> = T extends string
 
 export type AppScopes = NestedKeyOf<AppScope>
 
-type UserScopeData = Pick<User, 'id' | 'email' | 'username' | 'createdAt' | 'updatedAt' | 'globalRole' | 'status'>
-type ProfileScopeData = Pick<Profile, 'id' | 'isPrimary' | 'status' | 'createdAt' | 'playerId'> & {
-    player: Pick<Player, 'id' | 'playerName' | 'role' | 'uuid' | 'createdAt'>
-}
+// ── Scope 数据类型 ──
 
-interface FullScopeData {
+type UserScopeData = Pick<User, 'id' | 'email' | 'username' | 'createdAt' | 'updatedAt' | 'globalRole' | 'status'>
+type ProfileScopeData = Pick<Profile, 'id' | 'isPrimary' | 'status' | 'createdAt' | 'playerId'>
+type PlayerScopeData = Pick<Player, 'playerName' | 'role' | 'uuid'>
+
+export interface FullScopeData {
     user: Partial<UserScopeData>
     profile: Partial<ProfileScopeData>
+    player: Partial<PlayerScopeData>
 }
 
-// 基础字段定义
-const USER_BASIC_FIELDS: string[] = ['id', 'username', 'globalRole']
-const USER_FULL_FIELDS: string[] = ['id', 'email', 'username', 'createdAt', 'updatedAt', 'globalRole', 'status']
+// ── 工具函数 ──
 
-const PROFILE_BASIC_FIELDS: string[] = ['id', 'player.playerName', 'player.uuid']
-const PROFILE_FULL_FIELDS: string[] = [
+function pick<T extends object, K extends keyof T>(obj: Partial<T>, keys: readonly K[]): Pick<T, K> {
+    const result = {} as Pick<T, K>
+    for (const key of keys) {
+        if (obj[key] !== undefined) result[key] = obj[key] as T[K]
+    }
+    return result
+}
+
+// ── 字段定义（as const → 强类型推导） ──
+
+const USER_BASIC = ['id', 'username', 'globalRole'] as const satisfies readonly (keyof UserScopeData)[]
+const USER_FULL = [
+    'id',
+    'email',
+    'username',
+    'createdAt',
+    'updatedAt',
+    'globalRole',
+    'status'
+] as const satisfies readonly (keyof UserScopeData)[]
+
+const PROFILE_BASIC = ['id'] as const satisfies readonly (keyof ProfileScopeData)[]
+const PROFILE_FULL = [
     'id',
     'isPrimary',
     'status',
     'createdAt',
-    'playerId',
-    'player.playerName',
-    'player.role',
-    'player.uuid'
-]
+    'playerId'
+] as const satisfies readonly (keyof ProfileScopeData)[]
 
-const pickFields = <T extends object>(obj: Partial<T>, keys: string[]) =>
-    keys.reduce<Record<string, boolean | string | number | null>>((acc, key) => {
-        const segments = key.split('.')
-        let current: unknown = obj
-        for (const segment of segments) {
-            if (current == null || typeof current !== 'object') return acc
-            current = (current as Record<string, unknown>)[segment]
+const PLAYER_BASIC = ['playerName', 'uuid'] as const satisfies readonly (keyof PlayerScopeData)[]
+const PLAYER_FULL = ['playerName', 'role', 'uuid'] as const satisfies readonly (keyof PlayerScopeData)[]
+
+// ── 核心逻辑 ──
+
+export const resolveScopeData = (scopes: AppScopes[], data: FullScopeData) => {
+    const has = (s: AppScopes) => scopes.includes(s)
+    const hasFull = has('passport:full')
+
+    const result: {
+        user?: Partial<UserScopeData>
+        profile?: Partial<ProfileScopeData> & { player?: Partial<PlayerScopeData> }
+    } = {}
+
+    // user
+    const userLevel = hasFull || has('passport:user:full') ? 'full' : has('passport:user:basic') ? 'basic' : null
+    if (userLevel) result.user = pick(data.user, userLevel === 'full' ? USER_FULL : USER_BASIC)
+
+    // profile + player
+    const profileLevel =
+        hasFull || has('passport:profile:full') ? 'full' : has('passport:profile:basic') ? 'basic' : null
+    if (profileLevel) {
+        result.profile = {
+            ...pick(data.profile, profileLevel === 'full' ? PROFILE_FULL : PROFILE_BASIC),
+            player: pick(data.player, profileLevel === 'full' ? PLAYER_FULL : PLAYER_BASIC)
         }
-        if (current !== undefined) acc[key] = current as boolean | string | number | null
-        return acc
-    }, {})
+    }
 
-export const buildScopeData = (data: FullScopeData) => data
-
-export const resolveScopeData = (scope: AppScopes[], data: FullScopeData) => {
-    const resolvedData: Record<string, boolean | string | number | null> = {}
-
-    const hasFull = scope.includes('passport:full')
-    const hasUserFull = hasFull || scope.includes('passport:user:full')
-    const hasUserBasic = hasUserFull || scope.includes('passport:user:basic')
-    const hasProfileFull = hasFull || scope.includes('passport:profile:full')
-    const hasProfileBasic = hasProfileFull || scope.includes('passport:profile:basic')
-
-    if (hasUserFull) Object.assign(resolvedData, prefixKeys('user', pickFields(data.user, USER_FULL_FIELDS)))
-    else if (hasUserBasic) Object.assign(resolvedData, prefixKeys('user', pickFields(data.user, USER_BASIC_FIELDS)))
-
-    if (hasProfileFull)
-        Object.assign(resolvedData, prefixKeys('profile', pickFields(data.profile, PROFILE_FULL_FIELDS)))
-    else if (hasProfileBasic)
-        Object.assign(resolvedData, prefixKeys('profile', pickFields(data.profile, PROFILE_BASIC_FIELDS)))
-
-    return resolvedData
-}
-
-function prefixKeys(prefix: string, obj: Record<string, boolean | string | number | null>) {
-    return Object.fromEntries(Object.entries(obj).map(([k, v]) => [`${prefix}.${k}`, v]))
+    return result
 }

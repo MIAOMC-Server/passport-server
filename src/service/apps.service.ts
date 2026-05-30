@@ -162,7 +162,7 @@ export const findAppList = async (offset: number = 0, limit: number = 10) => {
     }
 }
 
-export const updateAppBasicInfo = async (appId: string, updateData: UpdateAppParams['info']) => {
+export const editApp = async (appId: string, updateData: UpdateAppParams['info']) => {
     logger.debug('service/apps', 'updating app basic info', { appId })
     try {
         const appResult = await readApp(appId)
@@ -329,5 +329,27 @@ export const authorizeApp = async (type: 'user' | 'profile', identifier: string,
         return structuredReturn(true, 200, 'App authorized successfully')
     } catch (error) {
         return serviceErrorHandler(error, 'service/apps', 'Error authorizing app')
+    }
+}
+
+export const isAppBelongToUser = async (appId: string, userId: string) => {
+    logger.debug('service/apps', 'checking if app belongs to user', { appId, userId })
+    try {
+        const findResult = await readApp(appId)
+        if (!findResult.status || !findResult.data) return structuredReturn(false, findResult.code, findResult.message)
+
+        const appData = findResult.data
+        const isOwner = appData.createdByUserId === userId
+
+        return structuredReturn(
+            isOwner,
+            isOwner ? 200 : 403,
+            isOwner ? 'App belongs to user' : 'App does not belong to user',
+            {
+                isBelongToUser: isOwner
+            }
+        )
+    } catch (error) {
+        return serviceErrorHandler(error, 'service/apps', 'Error checking app ownership')
     }
 }
