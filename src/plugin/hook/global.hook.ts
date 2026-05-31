@@ -38,7 +38,7 @@ export const globalHook = (req: FastifyRequest, reply: FastifyReply, done: (err?
                         requestId
                     })
 
-                    reply
+                    return reply
                         .status(429)
                         .send(
                             structuredResponse(
@@ -49,10 +49,10 @@ export const globalHook = (req: FastifyRequest, reply: FastifyReply, done: (err?
                             )
                         )
                 }
+                done()
             } catch (err) {
                 logger.error('hook/global', 'Error in global hook', err)
-            } finally {
-                done()
+                done(err as Error)
             }
         }
     )

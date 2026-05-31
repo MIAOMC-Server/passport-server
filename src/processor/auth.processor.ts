@@ -1,5 +1,4 @@
 import { processIntrospectGeneration } from '@processor/introspect.processor'
-import { cache } from '@repo/cache.repo'
 import { AuthRegistrationData } from '@schema/auth.schema'
 import { TicketData } from '@schema/ticket.schema'
 import { isProfileAuthorizedThisApp } from '@service/apps.service'
@@ -16,21 +15,23 @@ import { createUser, findUser } from '@service/user.service'
 import emailTemplates from '@template/mailTemplates'
 import { omitDeepKeys, structuredReturn, waitMS } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
+import { randomUUID } from 'crypto'
 
 export const processUserRegister = async (userData: AuthRegistrationData, OTP?: string) => {
     logger.debug('processor/auth', 'Processing user registration', omitDeepKeys(userData, ['password']))
 
     const lockKey = `user:${userData.email.toLowerCase()}:lock:registering`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        60,
+        'Too many registration attempts for this email. Please try again later.'
+    )
+    if (!lockResult.status) return lockResult
     try {
-        const LockOperation = await cache.lock(lockKey, 60)
-        if (!LockOperation)
-            return structuredReturn(
-                false,
-                429,
-                'Too many registration attempts for this email. Please try again later.'
-            )
-
         const checkPasswdResult = await checkPasswd(userData.password)
         if (!checkPasswdResult.status)
             return structuredReturn(
@@ -143,7 +144,7 @@ export const processUserRegister = async (userData: AuthRegistrationData, OTP?: 
         })
         return serviceErrorHandler(error, 'processor/auth', 'Error processing user registration')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

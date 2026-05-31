@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { processUserLogin, processUserRegister } from '@processor/auth.processor'
-import { cache } from '@repo/cache.repo'
 import { verifyPasswd } from '@service/auth.service'
 import { isEmailCanSend, sendEmail, sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { PassportGuard } from '@service/passportguard.service'
@@ -9,6 +8,7 @@ import { createSession } from '@service/session.service'
 import { createUser, findUser, isDataUnique, recordUserLastLogin } from '@service/user.service'
 import emailTemplates from '@template/mailTemplates'
 import { structuredReturn } from '@util/common.util'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 
 jest.mock('@processor/introspect.processor', () => ({
     processIntrospectGeneration: jest.fn()
@@ -25,10 +25,12 @@ jest.mock('@service/profile.service', () => ({
 }))
 
 jest.mock('@repo/cache.repo', () => ({
-    cache: {
-        lock: jest.fn(),
-        unlock: jest.fn()
-    }
+    cache: {}
+}))
+
+jest.mock('@util/lock.util', () => ({
+    lockOperation: jest.fn(),
+    unlockOperation: jest.fn()
 }))
 
 jest.mock('@service/auth.service', () => ({
@@ -85,7 +87,8 @@ jest.mock('@util/logger.util', () => ({
     }
 }))
 
-const mockCache = cache as jest.Mocked<typeof cache>
+const mockLockOperation = lockOperation as jest.MockedFunction<typeof lockOperation>
+const mockUnlockOperation = unlockOperation as jest.MockedFunction<typeof unlockOperation>
 const mockCheckPasswd = checkPasswd as jest.MockedFunction<typeof checkPasswd>
 const mockCreateUser = createUser as jest.MockedFunction<typeof createUser>
 const mockFindUser = findUser as jest.MockedFunction<typeof findUser>
@@ -104,8 +107,8 @@ describe('auth.processor', () => {
         // Re-setup mock implementations that may be cleared
         ;(emailTemplates as any).welcomeEmail = jest.fn().mockReturnValue('<html>welcome</html>')
         // Default: lock succeeds
-        mockCache.lock.mockResolvedValue(true as never)
-        mockCache.unlock.mockResolvedValue(undefined as never)
+        mockLockOperation.mockResolvedValue(structuredReturn(true, 200, 'Lock acquired successfully') as never)
+        mockUnlockOperation.mockResolvedValue(structuredReturn(true, 200, 'Lock released successfully') as never)
         // Default: guard allows
         ;(PassportGuard.evaluateAction as jest.Mock).mockResolvedValue({ allowed: true })
     })
@@ -118,7 +121,9 @@ describe('auth.processor', () => {
         }
 
         it('returns error when lock fails', async () => {
-            mockCache.lock.mockResolvedValueOnce(false as never)
+            mockLockOperation.mockResolvedValueOnce(
+                structuredReturn(false, 429, 'Too many registration attempts') as never
+            )
 
             const result = await processUserRegister(validUserData)
 
@@ -242,7 +247,7 @@ describe('auth.processor', () => {
 
             await processUserRegister(validUserData)
 
-            expect(mockCache.unlock).toHaveBeenCalled()
+            expect(mockUnlockOperation).toHaveBeenCalled()
         })
     })
 

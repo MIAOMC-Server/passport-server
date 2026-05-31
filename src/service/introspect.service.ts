@@ -6,7 +6,9 @@ import { findProfileWithPlayer } from '@service/profile.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { appConfig } from '@util/getConfig.util'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
+import { randomUUID } from 'crypto'
 
 const INTROSPECT_EXPIRE_SECONDS = (appConfig('INTROSPECT_EXPIRE_DAYS', 'number', 7) as number) * 24 * 3600
 const INTROSPECT_ROTATE_SECONDS = (appConfig('INTROSPECT_ROTATE_DAYS', 'number', 3) as number) * 24 * 3600
@@ -39,13 +41,18 @@ export interface IntrospectTokenData {
 export const createIntrospect = async (appId: string, profileId: string) => {
     logger.debug('service/introspect', 'Creating introspect token', { appId, profileId })
 
+    // 操作上锁
     const lockKey = `app:${appId}:profile:${profileId}:introspect:lock:creating`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        90,
+        'Too many introspect creation attempts, please try again later'
+    )
+    if (!lockResult.status) return lockResult
 
     try {
-        const LockOperation = await cache.lock(lockKey, 60)
-        if (!LockOperation)
-            return structuredReturn(false, 429, 'Too many introspect creation attempts, please try again later')
-
         const current = currentTimestamp()
         const findProfileResult = await findProfileWithPlayer(profileId)
         if (!findProfileResult.status || !findProfileResult.data)
@@ -129,7 +136,7 @@ export const createIntrospect = async (appId: string, profileId: string) => {
     } catch (error) {
         return serviceErrorHandler(error, 'service/introspect', 'Error creating introspect token')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -179,10 +186,16 @@ export const editIntrospect = async (introspectToken: string, patch: Partial<Edi
     logger.debug('service/introspect', 'Editing introspect token', { introspectToken, patch })
 
     const lockKey = `introspect:${introspectToken}:lock:editing`
-    try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'Introspect edit is already in progress. Please wait.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        90,
+        'Too many introspect edit attempts, please try again later'
+    )
+    if (!lockResult.status) return lockResult
 
+    try {
         const introspectCacheKey = IntrospectCacheKey.introspectToken(introspectToken)
         const findResult = await cache.readCache<IntrospectTokenData>(introspectCacheKey)
         if (!findResult) return structuredReturn(false, 404, 'Introspect token not found')
@@ -205,7 +218,7 @@ export const editIntrospect = async (introspectToken: string, patch: Partial<Edi
     } catch (error) {
         return serviceErrorHandler(error, 'service/introspect', 'Error editing introspect token')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -250,12 +263,15 @@ export const rotateIntrospect = async (introspectToken: string) => {
     logger.debug('service/introspect', 'Rotating introspect token', { introspectToken })
 
     const lockKey = `introspect:${introspectToken}:lock:rotating`
-
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        90,
+        'Too many introspect rotation attempts, please try again later'
+    )
+    if (!lockResult.status) return lockResult
     try {
-        const LockOperation = await cache.lock(lockKey, 60)
-        if (!LockOperation)
-            return structuredReturn(false, 429, 'Too many introspect rotation attempts, please try again later')
-
         const current = currentTimestamp()
         const oldCacheKey = IntrospectCacheKey.introspectToken(introspectToken)
         const findResult = await cache.readCache<IntrospectTokenData>(oldCacheKey)
@@ -336,6 +352,6 @@ export const rotateIntrospect = async (introspectToken: string) => {
     } catch (error) {
         return serviceErrorHandler(error, 'service/introspect', 'Error rotating introspect token')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }

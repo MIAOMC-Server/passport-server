@@ -1,6 +1,5 @@
 import { Prisma } from '@generated/prisma/browser'
 import { AuditValue } from '@passport-types/audit.type'
-import { cache } from '@repo/cache.repo'
 import { runInTransaction } from '@repo/index.repo'
 import { batchDeleteProfileAuthorizedAppsByUser, batchDeleteProfilesByUser } from '@repo/profile.repo'
 import {
@@ -20,24 +19,27 @@ import { checkPasswd, hashPasswd } from '@service/passwd.service'
 import { revokeAllSessionsForUser } from '@service/session.service'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
 import { generateUsername } from '@util/user.util'
+import { randomUUID } from 'crypto'
 
 export const createUser = async (userData: AuthRegistrationData) => {
     logger.debug('service/user', 'Creating user', { email: userData.email, username: userData.username })
 
     const { password, email } = userData
     const lockKey = `user:${userData.email.toLowerCase()}:lock:creating`
+    const lockToken = randomUUID()
     let username = userData.username
 
     if (!userData.email || !userData.password) {
         return structuredReturn(false, 400, 'Email and password are required')
     }
 
-    try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'User creation is already in progress. Please wait.')
+    const lockResult = await lockOperation(lockKey, lockToken, 30, 'User creation is already in progress. Please wait.')
+    if (!lockResult.status) return lockResult
 
+    try {
         const passwdCheckResult = await checkPasswd(password)
         if (!passwdCheckResult.status) {
             // 审计操作 user.account.register.failed
@@ -87,7 +89,7 @@ export const createUser = async (userData: AuthRegistrationData) => {
     } catch (err) {
         return serviceErrorHandler(err, 'service/user', 'Error creating user')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -95,11 +97,16 @@ export const removeUser = async (userId: string, reason: string) => {
     logger.debug('service/user', 'Removing user', { userId })
 
     const lockKey = `user:${userId}:lock:deleting`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        60 * 60,
+        'User deletion is already in progress. Please wait.'
+    )
+    if (!lockResult.status) return lockResult
 
     try {
-        const lockOperation = await cache.lock(lockKey, 60 * 60)
-        if (!lockOperation) return structuredReturn(false, 429, 'User deletion is already in progress. Please wait.')
-
         const isUserExistResult = await readUser('id', userId)
         if (!isUserExistResult.status)
             return structuredReturn(false, isUserExistResult.code || 500, isUserExistResult.message || 'User not found')
@@ -147,7 +154,7 @@ export const removeUser = async (userId: string, reason: string) => {
         })
         return serviceErrorHandler(err, 'service/user', 'Error removing user')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -158,11 +165,11 @@ export const editUser = async (userId: string, patch: UpdateUserPatch) => {
     })
 
     const lockKey = `user:${userId}:lock:editing`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(lockKey, lockToken, 30, 'User update is already in progress. Please wait.')
+    if (!lockResult.status) return lockResult
 
     try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'User update is already in progress. Please wait.')
-
         const isUserExistResult = await readUser('id', userId)
         if (!isUserExistResult.status)
             return structuredReturn(false, isUserExistResult.code || 500, isUserExistResult.message || 'User not found')
@@ -232,7 +239,7 @@ export const editUser = async (userId: string, patch: UpdateUserPatch) => {
     } catch (err) {
         return serviceErrorHandler(err, 'service/user', 'Error editing user')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -277,10 +284,16 @@ export const suspendUser = async (userId: string, reason: string) => {
     logger.debug('service/user', 'Suspending user', { userId, reason })
 
     const lockKey = `user:${userId}:lock:suspending`
-    try {
-        const lockOperation = await cache.lock(lockKey, 60 * 60)
-        if (!lockOperation) return structuredReturn(false, 429, 'User suspension is already in progress. Please wait.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        60 * 60,
+        'User suspension is already in progress. Please wait.'
+    )
+    if (!lockResult.status) return lockResult
 
+    try {
         const updateResult = await updateUser(userId, { status: 'SUSPENDED' })
         if (!updateResult.status || !updateResult.data) {
             AuditService.recordAudit({
@@ -321,7 +334,7 @@ export const suspendUser = async (userId: string, reason: string) => {
         })
         return serviceErrorHandler(err, 'service/user', 'Error suspending user')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

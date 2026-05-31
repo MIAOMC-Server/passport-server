@@ -10,7 +10,9 @@ import {
 import { readUser } from '@repo/user.repo'
 import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
+import { randomUUID } from 'crypto'
 
 const cacheKeys = {
     pairwiseIdentifier: (profileId: string, appId: string) => `pairwise:${profileId}:${appId}`
@@ -20,16 +22,16 @@ export const createPairwiseIdentifier = async (profileId: string, appId: string)
     logger.debug('service/pairwise', 'Creating pairwise identifier', { appId, profileId })
 
     const lockKey = `app:${appId}:profile:${profileId}:pairwise:lock:creating`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        60,
+        'Too many pairwise identifier creation attempts, please try again later.'
+    )
+    if (!lockResult.status) return lockResult
 
     try {
-        const LockOperation = await cache.lock(lockKey, 60)
-        if (!LockOperation)
-            return structuredReturn(
-                false,
-                429,
-                'Too many pairwise identifier creation attempts, please try again later'
-            )
-
         const checkIfExistResult = await readPairwiseByProfileAndApp(profileId, appId)
         if (checkIfExistResult.status && checkIfExistResult.code !== 404)
             return structuredReturn(false, checkIfExistResult.code, checkIfExistResult.message)
@@ -46,7 +48,7 @@ export const createPairwiseIdentifier = async (profileId: string, appId: string)
     } catch (error) {
         return serviceErrorHandler(error, 'service/pairwise', 'Error creating pairwise identifier')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

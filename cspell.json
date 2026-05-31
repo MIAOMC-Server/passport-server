@@ -29,11 +29,18 @@
         "pairwises",
         "passportguard",
         "pkey",
+        "sadd",
         "Segoe",
         "siteoptions",
+        "smembers",
+        "srem",
         "testuser",
         "unsign",
         "weakpass",
-        "wrongpass"
+        "WITHSCORES",
+        "wrongpass",
+        "zadd",
+        "zrangebyscore",
+        "zremrangebyscore"
     ]
 }

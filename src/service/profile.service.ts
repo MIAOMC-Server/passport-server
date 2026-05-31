@@ -1,5 +1,4 @@
 import { Profile } from '@generated/prisma/browser'
-import { cache } from '@repo/cache.repo'
 import { runInTransaction } from '@repo/index.repo'
 import { readProfileByPlayerUUID } from '@repo/player.repo'
 import {
@@ -18,16 +17,24 @@ import { AuditService } from '@service/audit.service'
 import { syncPlayerGroupFromServer } from '@service/player.service'
 import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
+import { randomUUID } from 'crypto'
 
 export const createProfile = async (userId: string, playerUUID: string, isPrimary: boolean) => {
     logger.debug('service/profile', 'Creating profile', { userId, playerUUID, isPrimary })
 
     const lockKey = `profile:${playerUUID}:lock:creating`
-    try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'Profile creation is already in progress. Please wait.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        30,
+        'Profile creation is already in progress. Please wait.'
+    )
+    if (!lockResult.status) return lockResult
 
+    try {
         const findExistingResult = await readUserProfileList('id', userId)
         if (!findExistingResult.status)
             return structuredReturn(
@@ -54,7 +61,7 @@ export const createProfile = async (userId: string, playerUUID: string, isPrimar
     } catch (err) {
         return serviceErrorHandler(err, 'service/profile', 'Error creating profile')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -76,10 +83,16 @@ export const editProfile = async (profileId: string, patch: ProfileUpdatePatch) 
     logger.debug('service/profile', 'Editing profile', { profileId, patch })
 
     const lockKey = `profile:${profileId}:lock:editing`
-    try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'Profile editing is already in progress. Please wait.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        30,
+        'Profile editing is already in progress. Please wait.'
+    )
+    if (!lockResult.status) return lockResult
 
+    try {
         const updateResult = await updateProfile(profileId, patch)
         if (!updateResult.status) return structuredReturn(false, 500, updateResult.message || 'Failed to edit profile')
 
@@ -87,7 +100,7 @@ export const editProfile = async (profileId: string, patch: ProfileUpdatePatch) 
     } catch (err) {
         return serviceErrorHandler(err, 'service/profile', 'Error editing profile')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -158,11 +171,16 @@ export const findProfileList = async (offset: number, limit: number) => {
 export const transferPrimaryProfile = async (userId: string, pendingToSetPrimaryProfileId: string) => {
     logger.debug('service/profile', 'Transferring primary profile', { userId, pendingToSetPrimaryProfileId })
     const lockKey = `user:${userId}:profile:lock:transferPrimary`
-    try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation)
-            return structuredReturn(false, 429, 'Primary profile transfer is already in progress. Please wait.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        30,
+        'Primary profile transfer is already in progress. Please wait.'
+    )
+    if (!lockResult.status) return lockResult
 
+    try {
         const readProfileResult = await findUserProfileList('id', userId)
         if (!readProfileResult.status || !readProfileResult.data)
             return structuredReturn(
@@ -196,7 +214,7 @@ export const transferPrimaryProfile = async (userId: string, pendingToSetPrimary
     } catch (err) {
         return serviceErrorHandler(err, 'service/profile', 'Error transferring primary profile')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

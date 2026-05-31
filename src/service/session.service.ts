@@ -7,7 +7,9 @@ import { findUser } from '@service/user.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { appConfig } from '@util/getConfig.util'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
+import { randomUUID } from 'crypto'
 
 const SESSION_EXPIRE_SECONDS = (appConfig('SESSION_EXPIRE_DAYS', 'number', 30) as number) * 24 * 3600
 const SESSION_ROTATE_SECONDS = (appConfig('SESSION_ROTATE_DAYS', 'number', 14) as number) * 24 * 3600
@@ -45,6 +47,7 @@ export const createSession = async (
     logger.debug('service/session', 'Creating session', { identifier, value, isPrimary, profileId })
 
     let lockKey: string | null = null
+    let lockToken: string | null = null
 
     try {
         const findUserResult = await findUser(identifier, value)
@@ -58,10 +61,15 @@ export const createSession = async (
 
         const userId = findUserResult.data.id
         lockKey = `user:${userId}:session:lock:creating`
+        lockToken = randomUUID()
 
-        const LockOperation = await cache.lock(lockKey, 60)
-        if (!LockOperation)
-            return structuredReturn(false, 429, 'Too many session creation attempts, please try again later')
+        const lockResult = await lockOperation(
+            lockKey,
+            lockToken,
+            60,
+            'Too many session creation attempts, please try again later'
+        )
+        if (!lockResult.status) return lockResult
 
         const current = currentTimestamp()
 
@@ -155,8 +163,8 @@ export const createSession = async (
     } catch (err) {
         return serviceErrorHandler(err, 'service/session', 'Error creating session')
     } finally {
-        if (lockKey) {
-            await cache.unlock(lockKey)
+        if (lockKey && lockToken) {
+            await unlockOperation(lockKey, lockToken)
         }
     }
 }
@@ -248,10 +256,16 @@ export const rotateSession = async (sessionToken: string) => {
     logger.debug('service/session', 'Rotating session', { sessionToken })
 
     const lockKey = `session:${sessionToken}:lock:rotating`
-    try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'Session rotation is already in progress. Please wait.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        30,
+        'Session rotation is already in progress. Please wait.'
+    )
+    if (!lockResult.status) return lockResult
 
+    try {
         const findResult = await findSession(sessionToken)
         if (!findResult.status || !findResult.data) {
             return structuredReturn(
@@ -321,7 +335,7 @@ export const rotateSession = async (sessionToken: string) => {
     } catch (err) {
         return serviceErrorHandler(err, 'service/session', 'Error rotating session')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -329,10 +343,11 @@ type EditSessionPatch = Pick<SessionData, 'isPrimary' | 'currentProfile' | 'expi
 export const editSession = async (sessionToken: string, patch: Partial<EditSessionPatch>) => {
     logger.debug('service/session', 'Editing session', { sessionToken, patch })
     const lockKey = `session:${sessionToken}:lock:editing`
-    try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'Session edit is already in progress. Please wait.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(lockKey, lockToken, 30, 'Session edit is already in progress. Please wait.')
+    if (!lockResult.status) return lockResult
 
+    try {
         const sessionData = await findSession(sessionToken)
         if (!sessionData.status || !sessionData.data)
             return structuredReturn(
@@ -362,6 +377,6 @@ export const editSession = async (sessionToken: string, patch: Partial<EditSessi
     } catch (err) {
         return serviceErrorHandler(err, 'service/session', 'Error editing session')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }

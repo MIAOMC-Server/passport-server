@@ -18,9 +18,10 @@ import { batchDeletePairwiseByApp } from '@repo/pairwise.repo'
 import { AuditService } from '@service/audit.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
 import { AppScopes, verifyAppScopes } from '@util/scope.util'
-import { createHmac, timingSafeEqual } from 'crypto'
+import { createHmac, randomUUID, timingSafeEqual } from 'crypto'
 
 export const findAppSecret = async (appId: string) => {
     logger.debug('service/apps', 'getting app secret', { appId })
@@ -71,7 +72,7 @@ export const verifyAppSignature = async (data: AppSignatureData, signature: stri
         const safetyCheck = timingSafeEqual(calcBuf, recvBuf)
         if (!safetyCheck) return structuredReturn(false, 400, 'Invalid signature')
 
-        const nonceResult = await cache.lock(nonceKey, data.expiredAt - current + 15)
+        const nonceResult = await cache.lockNonce(nonceKey, data.expiredAt - current + 15)
         if (!nonceResult) return structuredReturn(false, 400, 'Signature nonce has already been used')
 
         return structuredReturn(true, 200, 'Signature verified successfully')
@@ -92,17 +93,18 @@ export interface CreateAppParams {
 
 export const createApp = async (Params: CreateAppParams, createdByUserId?: string) => {
     logger.debug('service/apps', 'creating app', { appName: Params.name, createdByUserId })
+
     const lockKey = `app:${Params.name}:lock:creating`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        30,
+        'Another app with the same name is being created. Please try again later.'
+    )
+    if (!lockResult.status) return lockResult
 
     try {
-        const lockResult = await cache.lock(lockKey, 30)
-        if (!lockResult)
-            return structuredReturn(
-                false,
-                429,
-                'Another app with the same name is being created. Please try again later.'
-            )
-
         if (Params.scopes && Params.scopes.length > 0) {
             const validScopesResult = await verifyAppScopes(Params.scopes)
             if (!validScopesResult) return structuredReturn(false, 400, 'Invalid app scopes provided')
@@ -137,7 +139,7 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
     } catch (error) {
         return serviceErrorHandler(error, 'service/apps', 'Error creating app')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -172,6 +174,17 @@ export const findAppList = async (offset: number = 0, limit: number = 10) => {
 
 export const editApp = async (appId: string, updateData: UpdateAppParams['info']) => {
     logger.debug('service/apps', 'updating app basic info', { appId })
+
+    const lockKey = `app:${appId}:lock:updating`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        90,
+        'This app is being updated by another process. Please try again later.'
+    )
+
+    if (!lockResult.status) return lockResult
     try {
         const appResult = await readApp(appId)
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
@@ -186,6 +199,8 @@ export const editApp = async (appId: string, updateData: UpdateAppParams['info']
         return structuredReturn(true, 200, 'App basic info updated successfully')
     } catch (error) {
         return serviceErrorHandler(error, 'service/apps', 'Error updating app basic info')
+    } finally {
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -254,11 +269,16 @@ export const isProfileAuthorizedThisApp = async (profileId: string, appId: strin
 export const removeApp = async (appId: string) => {
     logger.debug('service/apps', 'deleting app', { appId })
     const lockKey = `app:${appId}:lock:deleting`
-    try {
-        const lockResult = await cache.lock(lockKey, 30)
-        if (!lockResult)
-            return structuredReturn(false, 429, 'This app is being deleted by another process. Please try again later.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        90,
+        'This app is being deleted by another process. Please try again later.'
+    )
+    if (!lockResult.status) return lockResult
 
+    try {
         const isAppExistResult = await readApp(appId)
         if (!isAppExistResult.status || !isAppExistResult.data)
             return structuredReturn(false, isAppExistResult.code, isAppExistResult.message)
@@ -286,7 +306,7 @@ export const removeApp = async (appId: string) => {
     } catch (error) {
         return serviceErrorHandler(error, 'service/apps', 'Error deleting app')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

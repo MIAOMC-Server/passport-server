@@ -1,5 +1,4 @@
 import { countAppListByUser } from '@repo/apps.repo'
-import { cache } from '@repo/cache.repo'
 import { TicketData } from '@schema/ticket.schema'
 import {
     createApp,
@@ -20,8 +19,10 @@ import { findUser } from '@service/user.service'
 import { currentTimestamp, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { appConfig } from '@util/getConfig.util'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
 import { AppScopes, resolveScopeData } from '@util/scope.util'
+import { randomUUID } from 'crypto'
 
 const BASE_URL: string = appConfig('DOMAIN', 'string', 'https://passport.miaomc.cn') as string
 const PASSPORT_AUTHORIZE_URL = `${BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL}/authorize?ticket={ticket}`
@@ -70,19 +71,15 @@ export const processAppTicketRedemption = async (ticket: string, appId: string) 
     logger.debug('processor/app', 'Redeeming app ticket', { appId, ticket })
     // 防止并发和重复兑换，锁定 Ticket Redemption 过程
     const lockKey = `app:${appId}:ticket:${ticket}:lock`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        60,
+        'Ticket redemption is currently being processed. Please try again later.'
+    )
+    if (!lockResult.status) return lockResult
     try {
-        const lockResult = await cache.lock(lockKey, 30)
-        if (!lockResult) {
-            logger.warn('processor/app', 'Ticket redemption is currently being processed by another request', {
-                appId,
-                ticket
-            })
-            return structuredReturn(
-                false,
-                429,
-                'Ticket redemption is currently being processed. Please try again later.'
-            )
-        }
         const current = currentTimestamp()
         const findTicketResult = await findTicket(ticket)
         if (!findTicketResult.status || !findTicketResult.data) {
@@ -123,7 +120,7 @@ export const processAppTicketRedemption = async (ticket: string, appId: string) 
     } catch (error) {
         return serviceErrorHandler(error, 'processor/app', 'Error redeeming app ticket')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

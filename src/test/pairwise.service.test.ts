@@ -1,15 +1,19 @@
 import { cache } from '@repo/cache.repo'
 import * as pairwiseService from '@service/pairwise.service'
 import { structuredReturn } from '@util/common.util'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 
 jest.mock('@repo/cache.repo', () => ({
     cache: {
-        lock: jest.fn(),
-        unlock: jest.fn(),
         readCache: jest.fn(),
         insertCache: jest.fn(),
         removeCache: jest.fn()
     }
+}))
+
+jest.mock('@util/lock.util', () => ({
+    lockOperation: jest.fn(),
+    unlockOperation: jest.fn()
 }))
 
 jest.mock('@repo/apps.repo', () => ({
@@ -37,6 +41,8 @@ jest.mock('@util/logger.util', () => ({
 }))
 
 const mockedCache = cache as jest.Mocked<typeof cache>
+const mockedLockOperation = lockOperation as jest.MockedFunction<typeof lockOperation>
+const mockedUnlockOperation = unlockOperation as jest.MockedFunction<typeof unlockOperation>
 
 const getMockedRepo = () => {
     const appsRepo = jest.requireMock('@repo/apps.repo') as { readApp: jest.Mock }
@@ -63,7 +69,7 @@ describe('pairwise.service', () => {
 
     describe('createPairwiseIdentifier', () => {
         it('returns error when lock fails', async () => {
-            mockedCache.lock.mockResolvedValueOnce(false as never)
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(false, 429, 'Lock failed') as never)
 
             const result = await pairwiseService.createPairwiseIdentifier('p1', 'a1')
 
@@ -72,7 +78,7 @@ describe('pairwise.service', () => {
         })
 
         it('returns error when pairwise already exists', async () => {
-            mockedCache.lock.mockResolvedValueOnce(true as never)
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
             const { pairwiseRepo } = getMockedRepo()
             pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', { id: 'pw-1' })
@@ -85,7 +91,7 @@ describe('pairwise.service', () => {
         })
 
         it('returns error when app not found', async () => {
-            mockedCache.lock.mockResolvedValueOnce(true as never)
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
             const { pairwiseRepo, appsRepo } = getMockedRepo()
             pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
             appsRepo.readApp.mockResolvedValueOnce(structuredReturn(false, 404, 'App not found'))
@@ -97,7 +103,7 @@ describe('pairwise.service', () => {
         })
 
         it('returns error when pairwise not enabled', async () => {
-            mockedCache.lock.mockResolvedValueOnce(true as never)
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
             const { pairwiseRepo, appsRepo } = getMockedRepo()
             pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
             appsRepo.readApp.mockResolvedValueOnce(
@@ -114,7 +120,7 @@ describe('pairwise.service', () => {
         })
 
         it('creates pairwise successfully', async () => {
-            mockedCache.lock.mockResolvedValueOnce(true as never)
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
             const { pairwiseRepo, appsRepo } = getMockedRepo()
             pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
             appsRepo.readApp.mockResolvedValueOnce(
@@ -138,7 +144,7 @@ describe('pairwise.service', () => {
         })
 
         it('returns error when insert fails', async () => {
-            mockedCache.lock.mockResolvedValueOnce(true as never)
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
             const { pairwiseRepo, appsRepo } = getMockedRepo()
             pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
             appsRepo.readApp.mockResolvedValueOnce(
@@ -155,11 +161,13 @@ describe('pairwise.service', () => {
         })
 
         it('unlocks in finally block', async () => {
-            mockedCache.lock.mockResolvedValueOnce(false as never)
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
+            const { pairwiseRepo } = getMockedRepo()
+            pairwiseRepo.readPairwiseByProfileAndApp.mockRejectedValueOnce(new Error('DB error'))
 
             await pairwiseService.createPairwiseIdentifier('p1', 'a1')
 
-            expect(mockedCache.unlock).toHaveBeenCalled()
+            expect(mockedUnlockOperation).toHaveBeenCalled()
         })
     })
 
@@ -282,7 +290,7 @@ describe('pairwise.service', () => {
             mockedCache.readCache.mockResolvedValueOnce(null)
             pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
             // createPairwiseIdentifier: lock → check exist → readApp → insert
-            mockedCache.lock.mockResolvedValueOnce(true as never)
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
             pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
             appsRepo.readApp.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', {

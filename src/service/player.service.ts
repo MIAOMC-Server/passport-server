@@ -8,16 +8,24 @@ import { infoClient } from '@service/infoclient.service'
 import { minecraftAPIClient } from '@service/minecraft.service'
 import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
+import { randomUUID } from 'crypto'
 
 export const createPlayer = async (playerUUID: string, playerName: string) => {
     logger.debug('service/player', 'Creating player', { playerUUID, playerName })
 
     const lockKey = `player:${playerUUID}:lock:creating`
-    try {
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'Player creation is already in progress. Please wait.')
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        60,
+        'Player creation is already in progress. Please wait.'
+    )
+    if (!lockResult.status) return lockResult
 
+    try {
         const getPlayerGroup = await infoClient.getPlayerGroup(playerUUID)
         if (!getPlayerGroup.status) {
             logger.warn('service/player', 'Failed to get player group from Info service', { playerUUID })
@@ -49,7 +57,7 @@ export const createPlayer = async (playerUUID: string, playerName: string) => {
     } catch (err) {
         return serviceErrorHandler(err, 'service/player', 'Error creating player')
     } finally {
-        await cache.unlock(lockKey)
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -83,30 +91,44 @@ export const syncPlayerNameWithMinecraft = async (
     const autoSyncedKey = `user:${userId}:player_name:auto-synced`
     const syncingKey = `user:${userId}:player_name:syncing`
 
+    const syncingLockToken = randomUUID()
     try {
         // 防止重复请求导致的并发问题，NX 保证只有一个请求能拿到锁
-        const lockAcquired = await cache.lock(syncingKey, 60 * 60)
-        if (!lockAcquired) return structuredReturn(false, 429, 'Player name sync is already in progress. Please wait.')
+        // lockOperation 成功（status=true）= 拿到锁，继续执行；失败 = 被占用，返回
+        const lockAcquired = await lockOperation(
+            syncingKey,
+            syncingLockToken,
+            60 * 60,
+            'Player name sync is already in progress. Please wait.'
+        )
+        if (!lockAcquired.status) return lockAcquired
 
         // 自动同步：7天内只执行一次
         if (autoSync) {
-            const isAutoSynced = await cache.lock(autoSyncedKey, 7 * 24 * 60 * 60)
-            if (isAutoSynced) return structuredReturn(true, 200, 'Auto sync skipped, already synced recently.')
+            const autoSyncLockToken = randomUUID()
+            const isAutoSynced = await lockOperation(
+                autoSyncedKey,
+                autoSyncLockToken,
+                7 * 24 * 60 * 60,
+                'Auto sync skipped, already synced recently.'
+            )
+            if (!isAutoSynced.status) return structuredReturn(true, 200, 'Auto sync skipped, already synced recently.')
         }
 
         // 手动同步：24小时内只能同步一次，除非强制同步
         if (!autoSync) {
-            AuditService.recordAudit({
-                action: 'user.profile.player.syncManually.failed',
-                details: {
-                    userId,
-                    errorReason: 'Too many sync attempts'
-                },
-                userId
-            })
-            const isSynced = await cache.lock(syncedKey, 24 * 60 * 60)
-            if (isSynced && !forceSync)
+            const syncedLockToken = randomUUID()
+            const isSynced = await lockOperation(syncedKey, syncedLockToken, 24 * 60 * 60)
+            // lockOperation 成功 = key 不存在（24h 已过）= 可以继续同步
+            // lockOperation 失败 = key 已存在（24h 内已同步）= 被限流
+            if (!isSynced.status && !forceSync) {
+                AuditService.recordAudit({
+                    action: 'user.profile.player.syncManually.failed',
+                    details: { userId, errorReason: 'Too many sync attempts' },
+                    userId
+                })
                 return structuredReturn(true, 429, 'You can only sync once every 24 hours. Please try again tomorrow.')
+            }
         }
 
         const readPlayerResult = await findPlayersByUser(userId)
@@ -148,7 +170,7 @@ export const syncPlayerNameWithMinecraft = async (
         })
         return serviceErrorHandler(err, 'service/player', 'Error syncing player name with Minecraft')
     } finally {
-        await cache.unlock(syncingKey)
+        await unlockOperation(syncingKey, syncingLockToken)
     }
 }
 
@@ -324,6 +346,7 @@ export const syncPlayerGroupFromServer = async (playerUUID: string) => {
 
     const lockKey = `player:${playerUUID}:lock:syncGroup`
     const cacheKey = `player:${playerUUID}:group`
+    let lockTokenSync = ''
     try {
         // findCache
         const cachedGroup = await cache.readCache(cacheKey)
@@ -336,8 +359,14 @@ export const syncPlayerGroupFromServer = async (playerUUID: string) => {
             )
         }
         useLock = true
-        const lockOperation = await cache.lock(lockKey, 30)
-        if (!lockOperation) return structuredReturn(false, 429, 'Player data sync is already in progress. Please wait.')
+        lockTokenSync = randomUUID()
+        const lockResult = await lockOperation(
+            lockKey,
+            lockTokenSync,
+            30,
+            'Player data sync is already in progress. Please wait.'
+        )
+        if (!lockResult.status) return lockResult
 
         const findPlayerResult = await readPlayer('uuid', playerUUID)
         if (!findPlayerResult.status || !findPlayerResult.data)
@@ -360,6 +389,6 @@ export const syncPlayerGroupFromServer = async (playerUUID: string) => {
     } catch (err) {
         return serviceErrorHandler(err, 'service/player', 'Error syncing player data from MIAOMC')
     } finally {
-        if (useLock) await cache.unlock(lockKey)
+        if (useLock) await unlockOperation(lockKey, lockTokenSync)
     }
 }

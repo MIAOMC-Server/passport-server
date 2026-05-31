@@ -277,9 +277,9 @@ class Cache {
         }
     }
 
-    async lock(key: string, expSeconds: number): Promise<boolean> {
+    async lock(key: string, lockToken: string, expSeconds: number): Promise<boolean> {
         try {
-            const result = await cacheInstance.set(key, 'locked', 'EX', expSeconds, 'NX')
+            const result = await cacheInstance.set(key, lockToken, 'EX', expSeconds, 'NX')
             return result === 'OK'
         } catch (err) {
             logger.error('repo/redis', `Failed to set lock: ${key}`, err)
@@ -287,12 +287,30 @@ class Cache {
         }
     }
 
-    async unlock(key: string): Promise<boolean> {
+    async unlock(key: string, lockToken: string): Promise<boolean> {
+        const script = `
+            if redis.call("get", KEYS[1]) == ARGV[1] then
+                return redis.call("del", KEYS[1])
+            else
+                return 0
+            end
+        `
         try {
-            await cacheInstance.del(key)
-            return true
+            const result = await cacheInstance.eval(script, 1, key, lockToken)
+            // eval 可能返回 1（删除成功）或 0（未匹配）
+            return result === 1
         } catch (err) {
             logger.error('repo/redis', `Failed to release lock: ${key}`, err)
+            return false
+        }
+    }
+
+    async lockNonce(key: string, expSeconds: number): Promise<boolean> {
+        try {
+            const result = await cacheInstance.set(key, 'locked', 'EX', expSeconds, 'NX')
+            return result === 'OK'
+        } catch (err) {
+            logger.error('repo/redis', `Failed to lock nonce: ${key}`, err)
             return false
         }
     }
