@@ -2,9 +2,9 @@ import { z } from 'zod'
 
 export const authRegistrationRequestSchema = z.object({
     data: z.object({
-        username: z.string().length(32).optional(),
-        email: z.email().length(64),
-        password: z.string().length(128)
+        username: z.string().max(32).optional(),
+        email: z.email().max(64),
+        password: z.string().max(128)
     }),
     OTP: z.string().length(16).optional()
 })
@@ -13,8 +13,8 @@ export type AuthRegistrationRequest = z.infer<typeof authRegistrationRequestSche
 export type AuthRegistrationData = AuthRegistrationRequest['data']
 
 export const AuthLoginRequestSchema = z.object({
-    identifier: z.string().length(64),
-    password: z.string().length(128)
+    identifier: z.string().max(64),
+    password: z.string().max(128)
 })
 
 export type AuthLoginRequest = z.infer<typeof AuthLoginRequestSchema>
@@ -27,15 +27,15 @@ export type AuthLogoutRequest = z.infer<typeof AuthLogoutRequestSchema>
 
 export const authFindPasswordRequestSchema = z.object({
     identifier: z.enum(['email', 'username']),
-    value: z.string().length(64),
-    newPasswd: z.string().length(128),
+    value: z.string().max(64),
+    newPasswd: z.string().max(128),
     OTP: z.string().length(16).optional()
 })
 
 export type AuthFindPasswordRequest = z.infer<typeof authFindPasswordRequestSchema>
 
 export const authElevateSessionRequestSchema = z.object({
-    password: z.string().length(128)
+    password: z.string().max(128)
 })
 
 export type AuthElevateSessionRequest = z.infer<typeof authElevateSessionRequestSchema>
