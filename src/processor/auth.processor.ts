@@ -321,7 +321,14 @@ export const processUserFindPasswd = async (
     newPasswd: string,
     OTP?: string
 ) => {
-    logger.debug('processor/auth', 'Processing user find password', { identifier, value })
+    logger.debug('processor/auth', 'Processing user find password', {
+        identifier,
+        value: '[REDACTED]'
+    })
+
+    const guardDecision = await PassportGuard.evaluateAction('user.findPasswd.attempt')
+    if (!guardDecision.allowed)
+        return structuredReturn(false, 429, 'Too many password reset attempts. Please try again later.')
 
     try {
         const checkPasswdResult = await checkPasswd(newPasswd)

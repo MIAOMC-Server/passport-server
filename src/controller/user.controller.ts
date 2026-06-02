@@ -6,7 +6,7 @@ import { logger } from '@util/logger.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
 
 export const fetchCurrentProfileHandler = async (req: FastifyRequest, reply: FastifyReply) => {
-    logger.debug('controller/user', 'Received current profile fetch request', req.session?.token)
+    logger.debug('controller/user', 'Received current profile fetch request', { url: req.url, method: req.method })
 
     try {
         const { session } = req

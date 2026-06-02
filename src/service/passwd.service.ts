@@ -4,7 +4,7 @@ import { logger } from '@util/logger.util'
 import bcrypt from 'bcrypt'
 
 export const checkPasswd = async (passwd: string) => {
-    logger.debug('service/passwd', 'checking user passwd', 'qwqawa')
+    logger.debug('service/passwd', 'checking user passwd', { passwd: '[REDACTED]' })
 
     try {
         if (passwd.length < 8 || passwd.length > 64) {
@@ -59,7 +59,7 @@ export const checkPasswd = async (passwd: string) => {
 }
 
 export const hashPasswd = async (passwd: string) => {
-    logger.debug('service/passwd', 'hashing user passwd', 'qwqawa')
+    logger.debug('service/passwd', 'hashing user passwd', { passwd: '[REDACTED]' })
 
     try {
         const checkResult = await checkPasswd(passwd)

@@ -209,6 +209,9 @@ export const editIntrospect = async (introspectToken: string, patch: Partial<Edi
 
         if (newExpire <= 10) return structuredReturn(false, 400, 'Invalid expiration time')
 
+        if (newExpire > INTROSPECT_EXPIRE_SECONDS)
+            return structuredReturn(false, 400, 'Expiration time exceeds maximum allowed')
+
         const updatedData = { ...findResult, ...patch }
         const updateResult = await cache.updateCache(introspectCacheKey, updatedData, newExpire)
 
@@ -335,10 +338,10 @@ export const rotateIntrospect = async (introspectToken: string) => {
             ...findResult,
             isRotate: true,
             rotatedAt: current,
-            expiredAt: current + 30 // 旧 token 继续保持 30 秒的过期时间，给用户足够的时间完成新 token 的切换
+            expiredAt: current + 10 // 旧 token 继续保持 10 秒的过期时间，给用户足够的时间完成新 token 的切换
         }
 
-        await cache.updateCache(oldCacheKey, updatedOldData, 30)
+        await cache.updateCache(oldCacheKey, updatedOldData, 10)
 
         // 从用户映射中移除旧 token（新 token 已在上面自动加入映射）
         const userId = findResult.internalData?.userId

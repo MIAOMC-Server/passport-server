@@ -18,7 +18,7 @@ export interface InsertAppParams {
 }
 
 export const insertApp = async (params: InsertAppParams) => {
-    logger.debug('repo/apps', 'Inserting app', { ...params })
+    logger.debug('repo/apps', 'Inserting app', { ...params, secret: '[REDACTED]' })
 
     try {
         const app = await db.app.create({
@@ -121,7 +121,7 @@ export type UpdateAppParams = Partial<
 >
 
 export const updateApp = async (id: string, patch: UpdateAppParams) => {
-    logger.debug('repo/apps', 'Updating app', { id, ...patch })
+    logger.debug('repo/apps', 'Updating app', { id, patch: { ...patch, secret: '[REDACTED]' } })
 
     if (Object.keys(patch).length === 0) return structuredReturn(false, 400, 'No parameters provided')
 

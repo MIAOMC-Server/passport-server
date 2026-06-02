@@ -36,7 +36,7 @@ export const deleteUser = async (userId: string) => {
             },
             data: {
                 deletedAt: new Date(),
-                email: `${userId}_deleted@passport.miaomc.cn`,
+                email: `${userId}_deleted@passport.local`,
                 password: 'USER_DELETED',
                 displayName: `Del_${userId}`
             }
@@ -80,7 +80,7 @@ export const updateUser = async (userId: string, patch: UpdateUserPatch) => {
 }
 
 export const readUser = async (identifier: 'username' | 'id' | 'email', value: string) => {
-    logger.debug('repo/user', 'Reading user', { identifier, value })
+    logger.debug('repo/user', 'Reading user', { identifier, value: '[REDACTED]' })
     try {
         const whereField: UserWhereUniqueInput =
             identifier === 'username' ? { username: value } : identifier === 'email' ? { email: value } : { id: value }

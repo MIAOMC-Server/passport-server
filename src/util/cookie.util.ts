@@ -79,7 +79,7 @@ export const clearSecureCookie = (
     const cookieOptions: CookieSerializeOptions = {
         path: '/',
         signed: true,
-        secure: appConfig('PRODUCTION', 'boolean', false) as boolean,
+        secure: appConfig('PRODUCTION', 'boolean', true) as boolean,
         sameSite: 'lax',
         ...options
     }

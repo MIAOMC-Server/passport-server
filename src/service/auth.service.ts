@@ -1,12 +1,12 @@
-import { isUserRegisterable, updateUser } from '@repo/user.repo'
+import { updateUser } from '@repo/user.repo'
 import { checkPasswd, hashPasswd } from '@service/passwd.service'
-import { findUserPasswd } from '@service/user.service'
+import { findUser, findUserPasswd } from '@service/user.service'
 import { randomDelay, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
 import bcrypt from 'bcrypt'
 
 export const verifyPasswd = async (identifier: 'email' | 'username' | 'id', value: string, passwd: string) => {
-    logger.debug('service/passwd', `verifying passwd for ${identifier}`, `qwqawa`)
+    logger.debug('service/passwd', `verifying passwd for ${identifier}`, { identifier, value: '[REDACTED]' })
 
     try {
         await randomDelay()
@@ -38,8 +38,8 @@ export const updateUserPasswd = async (userId: string, newPasswd: string) => {
         return structuredReturn(false, checkPasswdResult.code || 500, checkPasswdResult.message || 'Invalid password')
 
     try {
-        const userExistResult = await isUserRegisterable('id', userId)
-        if (!userExistResult.status)
+        const userExistResult = await findUser('id', userId)
+        if (!userExistResult.status || !userExistResult.data)
             return structuredReturn(false, userExistResult.code || 500, userExistResult.message || 'Internal error')
 
         const hashedPasswd = await hashPasswd(newPasswd)

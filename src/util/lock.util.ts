@@ -19,6 +19,9 @@ export const lockOperation = async (lockKey: string, lockToken: string, timeoutS
 export const unlockOperation = async (lockKey: string, lockToken: string) => {
     const unlockResult = await cache.unlock(lockKey, lockToken)
     if (!unlockResult) {
+        logger.warn('util/lock', 'Failed to release lock, token may have expired or been claimed by another process', {
+            lockKey
+        })
         return structuredReturn(false, 500, 'Failed to release lock. Manual intervention may be required.', { lockKey })
     }
     return structuredReturn(true, 200, 'Lock released successfully', { lockKey, lockToken })

@@ -135,7 +135,7 @@ export const processSessionElevation = async (session: { token: string; data: Se
             return structuredReturn(false, 429, 'Too many session elevation attempts. Please try again later.')
 
         const verifyPasswdResult = await verifyPasswd('id', sessionData.userId, password)
-        if (!verifyPasswdResult.status || !verifyPasswdResult.data) {
+        if (!verifyPasswdResult.status || !verifyPasswdResult.data?.compare) {
             // 密码验证失败，计数 session.elevation.failed
             PassportGuard.count('session.elevation.failed')
 
@@ -155,6 +155,7 @@ export const processSessionElevation = async (session: { token: string; data: Se
                 verifyPasswdResult.message || 'Password verification failed'
             )
         }
+
         const elevateResult = await editSession(sessionToken, { isPrimary: true })
         if (!elevateResult.status || !elevateResult.data) {
             // 编辑失败，不应该计数 session.elevation.failed，因为这可能是一个暂时的系统问题

@@ -10,7 +10,6 @@ import { isEmail, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 
-// CRITICAL TODO：使用 PassportGuard 判断 绑定流程 是否安全
 // TODO：后续实现 传入 sessionData 来直接完成绑定流程，无需前端再次请求登录接口
 export const processProfileBind = async (payload: BindPlayerRequest, bindContext: BindTokenData) => {
     const { type, player, args } = payload

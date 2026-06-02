@@ -63,6 +63,7 @@ export const processProfileAuthorizeApp = async (ticket: string, profileId: stri
     }
 }
 
+// N + 1 查询，暂时不做优化，正常情况下一个 账户只允许绑定少量的 Profile，不会有性能问题。
 export const processProfileSelectFetchList = async (sessionData: SessionData, ticket: string) => {
     logger.debug('processor/profile', 'Processing profile select - fetch list', { userId: sessionData.userId })
 

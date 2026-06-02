@@ -7,10 +7,12 @@ import { FastifyReply, FastifyRequest } from 'fastify'
 
 /**
  * 绕过 Fastify 对 HTTP 状态码的校验 (100-599)，
- * 直接通过底层 raw response 发送 999 自定义状态码
+ * 直接通过底层 raw response 发送 999 自定义状态码。
+ * 使用 hijack() 通知 Fastify 已接管响应，确保 onResponse 等生命周期钩子正常触发。
  */
 const sendChallenge999 = (reply: FastifyReply) => {
     const body = JSON.stringify(structuredResponse(false, 999, 'CHALLENGE REQUIRED'))
+    reply.hijack()
     reply.raw.writeHead(999, {
         'content-type': 'application/json; charset=utf-8',
         'content-length': Buffer.byteLength(body)

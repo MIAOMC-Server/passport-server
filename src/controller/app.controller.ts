@@ -161,6 +161,7 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
     }
 }
 
+// 该函数不需要验证与用户的关系，仅为一次性登录凭证的查询接口，用于查询 App 信息和授权内容。
 export const readAppTicketHandler = async (
     req: FastifyRequest<{ Querystring: AppReadTicketQuery }>,
     reply: FastifyReply

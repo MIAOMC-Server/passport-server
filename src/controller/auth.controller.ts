@@ -189,7 +189,7 @@ export const fetchUserProfileListHandler = async (req: FastifyRequest, reply: Fa
 }
 
 export const checkIfLoginHandler = async (req: FastifyRequest, reply: FastifyReply) => {
-    logger.debug('controller/profile', 'Received check login status request', req.session?.token)
+    logger.debug('controller/auth', 'Received check login status request', { url: req.url, method: req.method })
 
     try {
         const { session } = req
@@ -198,7 +198,7 @@ export const checkIfLoginHandler = async (req: FastifyRequest, reply: FastifyRep
 
         return reply.status(200).send(structuredResponse(true, 200, 'User is logged in', { isLogin: true }))
     } catch (error) {
-        return controllerErrorHandler(error, 'controller/profile', 'Error processing check login status request', reply)
+        return controllerErrorHandler(error, 'controller/auth', 'Error processing check login status request', reply)
     }
 }
 

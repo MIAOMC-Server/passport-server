@@ -45,7 +45,8 @@ transporter.verify((error) => {
 
 export const sendEmail = async (to: string, subject: string, html: string) => {
     try {
-        await cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, true, 30)
+        const sendCooldown = await cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, true, 30)
+        if (!sendCooldown) return structuredReturn(false, 429, 'Too many requests')
         const result = await transporter.sendMail({
             to,
             from: `"${mailSenderName}" <${transportConfig.auth.user}>`,
@@ -155,8 +156,8 @@ export const verifyOTP = async (to: string, action: OTPMailAction, OTP: string) 
             return structuredReturn(false, 400, 'OTP is incorrect')
         }
 
-        cache.removeCache(`mail:otp:${action}:${to.toLowerCase()}`)
-        cache.removeCache(`mail:otp_attempts:${action}:${to.toLowerCase()}`)
+        await cache.removeCache(`mail:otp:${action}:${to.toLowerCase()}`)
+        await cache.removeCache(`mail:otp_attempts:${action}:${to.toLowerCase()}`)
 
         return structuredReturn(true, 200, 'OTP verified successfully')
     } catch (err) {

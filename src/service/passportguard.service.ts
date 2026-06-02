@@ -146,6 +146,14 @@ const actionPolicies = {
                 6: riskyLevel.HIGH,
                 12: riskyLevel.CRITICAL
             }
+        },
+        findPasswd: {
+            attempt: {
+                8: riskyLevel.LOW,
+                16: riskyLevel.MEDIUM,
+                28: riskyLevel.HIGH,
+                32: riskyLevel.CRITICAL
+            }
         }
     },
     app: {

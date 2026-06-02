@@ -16,7 +16,11 @@ import { logger } from '@util/logger.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
 
 export const fetchProfileHandler = async (req: FastifyRequest<{ Params: ProfileIdParams }>, reply: FastifyReply) => {
-    logger.debug('controller/profile', 'Received profile fetch request', req.session?.token?.slice(-4))
+    logger.debug('controller/profile', 'Received profile fetch request', {
+        url: req.url,
+        method: req.method,
+        profileId: req.params.profile_id
+    })
 
     const { session } = req
     if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
@@ -46,7 +50,7 @@ export const fetchProfileHandler = async (req: FastifyRequest<{ Params: ProfileI
 }
 
 export const fetchProfileListHandler = async (req: FastifyRequest, reply: FastifyReply) => {
-    logger.debug('controller/profile', 'Received profile list fetch request', req.session?.token?.slice(-4))
+    logger.debug('controller/profile', 'Received profile list fetch request', { url: req.url, method: req.method })
 
     const { session } = req
     if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
@@ -73,7 +77,10 @@ export const changePrimaryProfileHandler = async (
     req: FastifyRequest<{ Body: ProfileChangePrimaryRequest }>,
     reply: FastifyReply
 ) => {
-    logger.debug('controller/profile', 'Received change primary profile request', req.session?.token.slice(-4))
+    logger.debug('controller/profile', 'Received change primary profile request', {
+        url: req.url,
+        method: req.method
+    })
 
     const { session } = req
     if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
@@ -111,7 +118,7 @@ export const profileAuthorizeAppHandler = async (
     req: FastifyRequest<{ Body: ProfileAuthorizeAppRequest }>,
     reply: FastifyReply
 ) => {
-    logger.debug('controller/profile', 'Received app authorization request', req.session?.token.slice(-4))
+    logger.debug('controller/profile', 'Received app authorization request', { url: req.url, method: req.method })
     const { session } = req
     if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
 

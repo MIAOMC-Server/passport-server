@@ -48,6 +48,7 @@ export const createSession = async (
 
     let lockKey: string | null = null
     let lockToken: string | null = null
+    let lockAcquired = false
 
     try {
         const findUserResult = await findUser(identifier, value)
@@ -70,6 +71,7 @@ export const createSession = async (
             'Too many session creation attempts, please try again later'
         )
         if (!lockResult.status) return lockResult
+        lockAcquired = true
 
         const current = currentTimestamp()
 
@@ -163,7 +165,7 @@ export const createSession = async (
     } catch (err) {
         return serviceErrorHandler(err, 'service/session', 'Error creating session')
     } finally {
-        if (lockKey && lockToken) {
+        if (lockKey && lockToken && lockAcquired) {
             await unlockOperation(lockKey, lockToken)
         }
     }
@@ -320,7 +322,7 @@ export const rotateSession = async (sessionToken: string) => {
             isRotate: true,
             rotatedAt: currentTimestamp()
         }
-        const updateOldSessionResult = await cache.insertCache(oldSessionCacheKey, updatedOldSessionData, 30, false) // 旧 Session 保持 30 秒的过期时间，仅用于并发请求的平滑切换
+        const updateOldSessionResult = await cache.insertCache(oldSessionCacheKey, updatedOldSessionData, 10, false) // 旧 Session 保持 10 秒的过期时间，仅用于并发请求的平滑切换
         if (!updateOldSessionResult) return structuredReturn(false, 500, 'Failed to update old session during rotation')
 
         // 从用户映射中移除旧 token（新 token 已在 createSession 中自动加入映射）
@@ -363,6 +365,9 @@ export const editSession = async (sessionToken: string, patch: Partial<EditSessi
             : sessionData.data.expiredAt - currentTimestamp()
 
         if (newExpire <= 10) return structuredReturn(false, 400, 'Invalid expiredAt value in patch')
+
+        if (newExpire > SESSION_EXPIRE_SECONDS)
+            return structuredReturn(false, 400, 'Expiration time exceeds maximum allowed')
 
         const updateKey = SessionCacheKey.sessionToken(sessionToken)
 
