@@ -6,6 +6,7 @@ import {
     processAppTicketRedemption,
     processAppTransfer
 } from '@processor/app.processor'
+import { UpdateAppParams } from '@repo/apps.repo'
 import {
     AppCreateRequest,
     AppDeleteRequest,
@@ -304,9 +305,9 @@ export const appEditHandler = async (
         const toCamelCaseBody = {
             name: patchData.name,
             description: patchData.description,
-            app_url: patchData.app_url,
-            icon_url: patchData.icon_url
-        }
+            appURL: patchData.app_url,
+            iconURL: patchData.icon_url
+        } satisfies UpdateAppParams['info']
 
         const editResult = await editApp(appId, toCamelCaseBody)
         if (!editResult.status)
