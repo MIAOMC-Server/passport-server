@@ -367,7 +367,14 @@ export const processUserFindPasswd = async (
             )
 
         // 密码已更改，撤销该用户所有已有 Session 和 Introspect，防止旧凭据继续有效
-        await revokeAllSessionsForUser(userData.id)
+        const revokeResult = await revokeAllSessionsForUser(userData.id)
+        if (!revokeResult.status) {
+            logger.error('processor/auth', 'Failed to revoke all sessions after password reset', {
+                userId: userData.id,
+                error: revokeResult.message
+            })
+            // 即使撤销失败，密码已更改，仍返回成功但记录告警
+        }
 
         return structuredReturn(true, 200, 'Password reset successfully')
     } catch (error) {
