@@ -54,7 +54,10 @@ export const processVerifierVerifyData = async (rawBase64: string, hash: string)
         const currentMillis = Date.now()
         const expireAt = Number(plainObj.expire_at)
 
-        if (currentMillis > expireAt) return structuredReturn(false, 400, 'Verifier data has expired')
+        // 如果 expire_at 小于 1e12，说明是秒级时间戳，转换为毫秒
+        const expireAtMillis = expireAt < 1e12 ? expireAt * 1000 : expireAt
+
+        if (currentMillis > expireAtMillis) return structuredReturn(false, 400, 'Verifier data has expired')
 
         // 第四步：校验数据哈希值
         logger.debug('service/verifier', 'Validating verifier data hash', {
@@ -91,6 +94,13 @@ export const processVerifierVerifyData = async (rawBase64: string, hash: string)
             action: plainObj.action,
             player_uuid: plainObj.player_uuid
         })
+
+        // 验证 action 是否为合法枚举值
+        const validActions = Object.values(VerifierActions)
+        if (!validActions.includes(plainObj.action as VerifierActions)) {
+            return structuredReturn(false, 400, `Invalid verifier action: ${plainObj.action}`)
+        }
+
         let nextAction: VerifierActions = plainObj.action as VerifierActions
 
         // 检查玩家绑定状态（不管是什么动作，未绑定账号一律强制要求先绑定）
