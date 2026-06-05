@@ -5,7 +5,7 @@ import { z } from 'zod'
 // ============================================================
 
 export const challengeAnswerRequestSchema = z.object({
-    answer: z.number()
+    answer: z.number().int()
 })
 
 export type ChallengeAnswerRequest = z.infer<typeof challengeAnswerRequestSchema>
