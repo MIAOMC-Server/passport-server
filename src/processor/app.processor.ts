@@ -328,6 +328,8 @@ export const processAppTransfer = async (
 export const processAppDelete = async (sessionData: SessionData, appId: string, OTP?: string) => {
     logger.debug('processor/app', 'Processing app deletion', { userId: sessionData.userId, appId })
 
+    if (OTP) OTP = OTP.trim()
+
     try {
         const findAppResult = await findApp(appId)
         if (!findAppResult.status || !findAppResult.data)

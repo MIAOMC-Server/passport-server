@@ -1,5 +1,4 @@
 import { cache } from '@repo/cache.repo'
-import { TicketData } from '@schema/ticket.schema'
 import * as ticketService from '@service/ticket.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 
@@ -34,7 +33,7 @@ const mockedCache = cache as jest.Mocked<typeof cache>
 const mockGenerateHex = generateHex as jest.MockedFunction<typeof generateHex>
 const mockCurrentTimestamp = currentTimestamp as jest.MockedFunction<typeof currentTimestamp>
 
-const baseTicketData: TicketData = {
+const baseTicketData: ticketService.TicketData = {
     appId: 'client-1',
     redirectUrl: 'https://example.com/callback',
     userId: 'user-1',

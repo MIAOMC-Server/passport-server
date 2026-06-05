@@ -411,7 +411,7 @@ export const appDeleteHandler = async (
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
 
     try {
-        const deleteResult = await processAppDelete(sessionData, appId, req.body.otp)
+        const deleteResult = await processAppDelete(sessionData, appId, req.body?.otp)
         if (!deleteResult.status)
             return reply
                 .status(deleteResult.code || 500)
@@ -419,7 +419,16 @@ export const appDeleteHandler = async (
                     structuredResponse(false, deleteResult.code || 500, deleteResult.message || 'Failed to delete app')
                 )
 
-        return reply.status(200).send(structuredResponse(true, 200, 'App deleted successfully'))
+        return reply
+            .status(deleteResult.code || 200)
+            .send(
+                structuredResponse(
+                    deleteResult.status,
+                    deleteResult.code || 200,
+                    deleteResult.message || 'App deleted successfully',
+                    deleteResult.data
+                )
+            )
     } catch (error) {
         return controllerErrorHandler(error, 'controller/app', 'Error deleting app', reply)
     }
