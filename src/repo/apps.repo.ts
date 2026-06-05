@@ -145,7 +145,8 @@ export const updateApp = async (id: string, patch: UpdateAppParams) => {
     try {
         const app = await db.app.update({
             where: {
-                id
+                id,
+                deletedAt: null
             },
             data: dataToUpdate
         })

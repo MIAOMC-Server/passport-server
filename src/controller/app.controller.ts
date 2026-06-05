@@ -335,11 +335,12 @@ export const appTransferHandler = async (
     const { appId } = req.params
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
 
-    const { target } = req.body
-    if (!target) return reply.status(400).send(structuredResponse(false, 400, 'Target identifier is required'))
+    const { target, password } = req.body
+    if (!target || !password)
+        return reply.status(400).send(structuredResponse(false, 400, 'Target identifier and password are required'))
 
     try {
-        const transferResult = await processAppTransfer(sessionData, appId, target)
+        const transferResult = await processAppTransfer(sessionData, appId, target, req.body.password)
         if (!transferResult.status)
             return reply
                 .status(transferResult.code || 500)

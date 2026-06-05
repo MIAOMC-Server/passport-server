@@ -9,6 +9,7 @@ import {
     transferAppOwnership
 } from '@service/apps.service'
 import { AuditService } from '@service/audit.service'
+import { verifyPasswd } from '@service/auth.service'
 import { editIntrospect, findIntrospect } from '@service/introspect.service'
 import { sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { PassportGuard } from '@service/passportguard.service'
@@ -275,7 +276,8 @@ export const processAppCreate = async (sessionData: SessionData, appData: Create
 export const processAppTransfer = async (
     sessionData: SessionData,
     appId: string,
-    target: { type: 'email' | 'userId'; value: string }
+    target: { type: 'email' | 'userId'; value: string },
+    password: string
 ) => {
     logger.debug('processor/app', 'Processing app transfer', { userId: sessionData.userId, appId, target })
 
@@ -289,6 +291,7 @@ export const processAppTransfer = async (
             )
 
         let targetUserId: string | null = null
+        let targetUserData: { globalRole: string } | null = null
 
         if (target.type === 'email') {
             const findUserResult = await findUser('email', target.value)
@@ -299,6 +302,7 @@ export const processAppTransfer = async (
                     findUserResult.message || 'Target user not found with the provided email'
                 )
             targetUserId = findUserResult.data.id
+            targetUserData = findUserResult.data
         } else {
             const findUserResult = await findUser('id', target.value)
             if (!findUserResult.status || !findUserResult.data)
@@ -308,7 +312,21 @@ export const processAppTransfer = async (
                     findUserResult.message || 'Target user not found with the provided user ID'
                 )
             targetUserId = findUserResult.data.id
+            targetUserData = findUserResult.data
         }
+
+        // 验证目标用户是否有权限拥有 App
+        if (targetUserData.globalRole === 'MEMBER')
+            return structuredReturn(false, 403, 'Target user does not have permission to own apps')
+
+        // 验证密码
+        const verifyPasswdResult = await verifyPasswd('id', sessionData.userId, password)
+        if (!verifyPasswdResult.status || !verifyPasswdResult.data)
+            return structuredReturn(
+                false,
+                verifyPasswdResult.code || 400,
+                verifyPasswdResult.message || 'Invalid password'
+            )
 
         // 执行转移
         const transferResult = await transferAppOwnership(appId, targetUserId)
