@@ -56,8 +56,8 @@ export const registrationHandler = async (
 
         // 如果处理结果包含 sentOTP 字段，说明已经发送了 OTP 邮件，此时直接返回提示信息即可，无需继续设置 session 或返回用户信息
         if ('sentOTP' in createResult.data && createResult.data.sentOTP) {
-            return reply.status(200).send(
-                structuredResponse(true, 200, 'OTP sent successfully. Please check your email.', {
+            return reply.status(202).send(
+                structuredResponse(true, 202, 'OTP sent successfully. Please check your email.', {
                     sentOTP: true
                 })
             )
@@ -212,8 +212,8 @@ export const userFindPasswdHandler = async (
                 )
 
         if (processResult.data && 'sentOTP' in processResult.data && processResult.data.sentOTP) {
-            return reply.status(200).send(
-                structuredResponse(true, 200, 'OTP sent successfully. Please check your email.', {
+            return reply.status(202).send(
+                structuredResponse(true, 202, 'OTP sent successfully. Please check your email.', {
                     sentOTP: true
                 })
             )

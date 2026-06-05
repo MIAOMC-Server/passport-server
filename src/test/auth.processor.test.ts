@@ -149,7 +149,7 @@ describe('auth.processor', () => {
             const result = await processUserRegister(validUserData)
 
             expect(result.status).toBe(true)
-            expect(result.code).toBe(200)
+            expect(result.code).toBe(202)
             expect(result.data).toEqual({ sentOTP: true })
             expect(mockSendOTPEmail).toHaveBeenCalledWith('test@example.com', 'user.register.OTP', 10, 6)
         })

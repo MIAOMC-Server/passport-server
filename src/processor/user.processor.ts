@@ -163,7 +163,7 @@ export const processUserUpdate = async (
 
                 const sendResult = await sendOTPEmail(patch.email, 'user.changeEmail.OTP', 10, 6)
                 if (!sendResult.status) return structuredReturn(false, sendResult.code, sendResult.message)
-                return structuredReturn(true, 200, 'OTP sent successfully. Please check your new email.', {
+                return structuredReturn(true, 202, 'OTP sent successfully. Please check your new email.', {
                     sentOTP: true
                 })
             }

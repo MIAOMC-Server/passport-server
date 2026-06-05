@@ -72,7 +72,7 @@ export const processUserRegister = async (userData: AuthRegistrationData, OTP?: 
             const sendResult = await sendOTPEmail(userData.email, 'user.register.OTP', 10, 6)
             if (!sendResult.status) return structuredReturn(false, sendResult.code, sendResult.message)
 
-            return structuredReturn(true, 200, 'OTP sent successfully. Please check your email.', { sentOTP: true })
+            return structuredReturn(true, 202, 'OTP sent successfully. Please check your email.', { sentOTP: true })
         }
 
         const verifyResult = await verifyOTP(userData.email, 'user.register.OTP', OTP)
@@ -352,7 +352,7 @@ export const processUserFindPasswd = async (
             const sendResult = await sendOTPEmail(userData.email, 'user.resetPassword.OTP', 10, 6)
             if (!sendResult.status) return structuredReturn(false, sendResult.code, sendResult.message)
 
-            return structuredReturn(true, 200, 'OTP sent successfully. Please check your email.', { sentOTP: true })
+            return structuredReturn(true, 202, 'OTP sent successfully. Please check your email.', { sentOTP: true })
         }
 
         const verifyResult = await verifyOTP(userData.email, 'user.resetPassword.OTP', OTP)

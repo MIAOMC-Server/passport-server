@@ -354,7 +354,7 @@ export const processAppDelete = async (sessionData: SessionData, appId: string, 
 
             return structuredReturn(
                 true,
-                200,
+                202,
                 'OTP email sent successfully. Please check your email and provide the OTP to proceed with app deletion.',
                 { sentOTP: true }
             )

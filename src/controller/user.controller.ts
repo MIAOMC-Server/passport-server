@@ -59,8 +59,8 @@ export const updateUserHandler = async (req: FastifyRequest<{ Body: UserSettings
                 .send(structuredResponse(false, processResult.code || 500, 'Failed to update user'))
 
         if ('sentOTP' in processResult.data && processResult.data.sentOTP) {
-            return reply.status(200).send(
-                structuredResponse(true, 200, 'OTP sent successfully. Please check your email.', {
+            return reply.status(202).send(
+                structuredResponse(true, 202, 'OTP sent successfully. Please check your email.', {
                     sentOTP: true
                 })
             )
