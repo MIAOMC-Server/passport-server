@@ -4,24 +4,24 @@ export const bindPlayerRequestSchema = z.discriminatedUnion('type', [
     z.object({
         type: z.literal('new'),
         player: z.object({
-            uuid: z.string(),
-            name: z.string()
+            uuid: z.uuid(),
+            name: z.string().min(1).max(32)
         }),
         args: z.object({
             email: z.email(),
-            password: z.string(),
-            OTP: z.string().optional()
+            password: z.string().min(8).max(64),
+            OTP: z.string().max(16).optional()
         })
     }),
     z.object({
         type: z.literal('existing'),
         player: z.object({
-            uuid: z.string(),
-            name: z.string()
+            uuid: z.uuid(),
+            name: z.string().min(1).max(32)
         }),
         args: z.object({
-            identifier: z.string(),
-            password: z.string()
+            identifier: z.string().min(1).max(64),
+            password: z.string().min(8).max(64)
         })
     })
 ])
