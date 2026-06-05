@@ -92,7 +92,7 @@ export const changePrimaryProfileHandler = async (
 
     try {
         const changeResult = await transferPrimaryProfile(userId, profileId)
-        if (!changeResult.status || !changeResult.data)
+        if (!changeResult.status)
             return reply
                 .status(changeResult.code || 500)
                 .send(

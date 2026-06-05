@@ -35,6 +35,12 @@ export const MAIL_ACTIONS_CONFIG = {
                 payload: { useGlobalCooldown: true, lang: { zh: '敏感操作验证码', en: 'Sensitive Operation OTP' } }
             }
         },
+        userAppDelete: {
+            OTP: {
+                payload: { useGlobalCooldown: true, lang: { zh: '应用删除验证码', en: 'App Deletion OTP' } }
+            }
+        },
+
         // 通知类
         emailChanged: {
             notify: { payload: { useGlobalCooldown: false, lang: { zh: '邮箱更改通知', en: 'Email Changed' } } }

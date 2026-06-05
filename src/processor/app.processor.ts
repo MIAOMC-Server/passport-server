@@ -6,10 +6,12 @@ import {
     findApp,
     isAppBelongToUser,
     isProfileAuthorizedThisApp,
+    removeApp,
     transferAppOwnership
 } from '@service/apps.service'
 import { AuditService } from '@service/audit.service'
 import { editIntrospect, findIntrospect } from '@service/introspect.service'
+import { sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { syncPlayerGroupFromServer } from '@service/player.service'
 import { findProfileWithPlayer } from '@service/profile.service'
@@ -321,5 +323,58 @@ export const processAppTransfer = async (
         return structuredReturn(true, 200, 'App ownership transferred successfully')
     } catch (error) {
         return serviceErrorHandler(error, 'processor/app', 'Error processing app transfer')
+    }
+}
+
+export const processAppDelete = async (sessionData: SessionData, appId: string, OTP?: string) => {
+    logger.debug('processor/app', 'Processing app deletion', { userId: sessionData.userId, appId })
+
+    try {
+        const findAppResult = await findApp(appId)
+        if (!findAppResult.status || !findAppResult.data)
+            return structuredReturn(false, findAppResult.code, findAppResult.message)
+
+        const appData = findAppResult.data
+        // 验证用户对 App 的所有权
+        if (appData.createdByUserId !== sessionData.userId)
+            return structuredReturn(false, 403, 'You do not have permission to delete this app')
+
+        const findUserResult = await findUser('id', sessionData.userId)
+        if (!findUserResult.status || !findUserResult.data)
+            return structuredReturn(false, findUserResult.code, findUserResult.message)
+
+        const userData = findUserResult.data
+
+        // 如果没有 OTP 启动发件流程
+        if (!OTP) {
+            const sendResult = await sendOTPEmail(userData.email, 'user.userAppDelete.OTP', 5)
+            if (!sendResult.status)
+                return structuredReturn(false, sendResult.code || 500, sendResult.message || 'Failed to send OTP email')
+
+            return structuredReturn(
+                true,
+                200,
+                'OTP email sent successfully. Please check your email and provide the OTP to proceed with app deletion.',
+                { sentOTP: true }
+            )
+        }
+
+        // 验证 OTP
+        const verifyOTPResult = await verifyOTP(userData.email, 'user.userAppDelete.OTP', OTP)
+        if (!verifyOTPResult.status)
+            return structuredReturn(
+                false,
+                verifyOTPResult.code || 400,
+                verifyOTPResult.message || 'Invalid or expired OTP'
+            )
+
+        // 执行删除
+        const deleteResult = await removeApp(appId)
+        if (!deleteResult.status || !deleteResult.data)
+            return structuredReturn(false, deleteResult.code || 500, deleteResult.message || 'Failed to delete app')
+
+        return structuredReturn(true, 200, 'App deleted successfully')
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/app', 'Error processing app deletion')
     }
 }

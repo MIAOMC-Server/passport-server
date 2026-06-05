@@ -1,4 +1,5 @@
 import {
+    appDeleteHandler,
     appEditHandler,
     appIntrospectRedeemHandler,
     appPairwiseResolveMaskHandler,
@@ -7,6 +8,7 @@ import {
     createAppHandler,
     InitializeAppTicketHandler,
     listAppHandler,
+    readAppHandler,
     readAppTicketHandler,
     RedeemAppTicketHandler
 } from '@controller/app.controller'
@@ -16,6 +18,7 @@ import { introspectHook } from '@plugin/hook/introspect.hook'
 import { sessionHook } from '@plugin/hook/session.hook'
 import {
     appCreateRequestSchema,
+    appDeleteRequestSchema,
     appEditRequestSchema,
     appInitializeTicketRequestSchema,
     appPairwiseResolveMaskRequestSchema,
@@ -36,6 +39,10 @@ export const appRouter = async (fastify: FastifyInstance, _options: FastifyPlugi
         router.get('/read-ticket', { schema: { querystring: appReadTicketQuerySchema } }, readAppTicketHandler)
         router.post('/create', { schema: { body: appCreateRequestSchema } }, createAppHandler)
         router.get('/list', listAppHandler)
+
+        router.get('/:appId', readAppHandler)
+        router.delete('/:appId', { schema: { body: appDeleteRequestSchema } }, appDeleteHandler)
+
         router.patch('/:appId/edit', { schema: { body: appEditRequestSchema } }, appEditHandler)
         router.post('/:appId/transfer', { schema: { body: appTransferRequestSchema } }, appTransferHandler)
         router.post('/:appId/rotate-secret', appRotateSecretHandler)

@@ -55,3 +55,9 @@ export const appTransferRequestSchema = z.object({
 })
 
 export type AppTransferRequest = z.infer<typeof appTransferRequestSchema>
+
+export const appDeleteRequestSchema = z.object({
+    OTP: z.string().max(16).optional()
+})
+
+export type AppDeleteRequest = z.infer<typeof appDeleteRequestSchema>

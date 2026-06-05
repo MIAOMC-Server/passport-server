@@ -139,3 +139,21 @@ export const appPairwiseResolveMaskResponseSchema = z.object({
 })
 
 export type AppPairwiseResolveMaskResponse = z.infer<typeof appPairwiseResolveMaskResponseSchema>
+
+// ============================================================
+// DELETE /api/v1/app/:appId
+// ============================================================
+
+export const appDeleteResponseSchema = z.object({
+    sent_otp: z.boolean().optional()
+})
+
+export type AppDeleteResponse = z.infer<typeof appDeleteResponseSchema>
+
+// ============================================================
+// GET /api/v1/app/:appId
+// ============================================================
+
+export const appReadResponseSchema = appItemSchema
+
+export type AppReadResponse = z.infer<typeof appReadResponseSchema>
