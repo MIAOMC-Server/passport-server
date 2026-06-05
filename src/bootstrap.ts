@@ -11,7 +11,11 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 export const bootstrapPassport = async () => {
     verifyCriticalConfigs()
 
-    const app = Fastify({ logger: appConfig('DEBUG', 'boolean', false) as boolean, trustProxy: true })
+    const app = Fastify({
+        logger: appConfig('DEBUG', 'boolean', false) as boolean,
+        trustProxy: 'loopback'
+    })
+
     const secret = appConfig('SECRET', 'string') as string
     const resolvedOrigins = corsResolver() as (string | RegExp)[]
 
