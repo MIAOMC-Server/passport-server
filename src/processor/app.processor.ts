@@ -315,7 +315,7 @@ export const processAppTransfer = async (
             targetUserData = findUserResult.data
         }
 
-        // 验证目标用户是否有权限拥有 App
+        if (!targetUserData) return structuredReturn(false, 404, 'Target user not found')
         if (targetUserData.globalRole === 'MEMBER')
             return structuredReturn(false, 403, 'Target user does not have permission to own apps')
 

@@ -54,6 +54,8 @@ export const processVerifierVerifyData = async (rawBase64: string, hash: string)
         const currentMillis = Date.now()
         const expireAt = Number(plainObj.expire_at)
 
+        if (Number.isNaN(expireAt)) return structuredReturn(false, 400, 'Invalid expire_at value')
+
         // 如果 expire_at 小于 1e12，说明是秒级时间戳，转换为毫秒
         const expireAtMillis = expireAt < 1e12 ? expireAt * 1000 : expireAt
 

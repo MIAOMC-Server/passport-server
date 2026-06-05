@@ -188,22 +188,11 @@ export const processUserUpdate = async (
         if (!updateResult.status || !updateResult.data)
             return structuredReturn(false, updateResult.code || 500, updateResult.message || 'Failed to update user')
 
-        // 如果修改了密码，强制撤销该用户的所有其他会话（包括当前会话），要求重新登录以使用新密码
-        if (patch.password) {
+        // 如果修改了密码或邮箱，撤销所有会话，要求重新登录
+        if (patch.password || patch.email) {
             const revokeResult = await revokeAllSessionsForUser(userId)
             if (!revokeResult.status) {
-                logger.error('processor/user', 'Failed to revoke all sessions after password change', {
-                    userId,
-                    error: revokeResult.message
-                })
-            }
-        }
-
-        // 如果修改了邮箱，撤销所有会话，要求重新登录
-        if (patch.email) {
-            const revokeResult = await revokeAllSessionsForUser(userId)
-            if (!revokeResult.status) {
-                logger.error('processor/user', 'Failed to revoke all sessions after email change', {
+                logger.error('processor/user', 'Failed to revoke all sessions after user update', {
                     userId,
                     error: revokeResult.message
                 })
