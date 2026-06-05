@@ -5,7 +5,7 @@ export const userSettingsRequestSchema = z
         updates: z
             .object({
                 email: z.email().trim().optional(),
-                password: z.string().regex(/^\S*$/, 'Password must not contain spaces').optional(),
+                password: z.string().min(8).max(64).regex(/^\S*$/, 'Password must not contain spaces').optional(),
                 display_name: z.string().min(1).trim().optional()
             })
             .strict()
@@ -13,7 +13,7 @@ export const userSettingsRequestSchema = z
         credentials: z
             .object({
                 OTP: z.string().optional(),
-                password: z.string().regex(/^\S*$/, 'Password must not contain spaces').optional()
+                password: z.string().min(8).max(64).regex(/^\S*$/, 'Password must not contain spaces').optional()
             })
             .optional()
     })
