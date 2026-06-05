@@ -1,5 +1,4 @@
 import { countAppListByUser } from '@repo/apps.repo'
-import { TicketData } from '@schema/ticket.schema'
 import {
     createApp,
     CreateAppParams,
@@ -16,7 +15,7 @@ import { PassportGuard } from '@service/passportguard.service'
 import { syncPlayerGroupFromServer } from '@service/player.service'
 import { findProfileWithPlayer } from '@service/profile.service'
 import { SessionData } from '@service/session.service'
-import { findTicket, generateTicket, revokeTicket } from '@service/ticket.service'
+import { findTicket, generateTicket, revokeTicket, TicketData } from '@service/ticket.service'
 import { findUser } from '@service/user.service'
 import { currentTimestamp, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
@@ -370,7 +369,7 @@ export const processAppDelete = async (sessionData: SessionData, appId: string, 
 
         // 执行删除
         const deleteResult = await removeApp(appId)
-        if (!deleteResult.status || !deleteResult.data)
+        if (!deleteResult.status)
             return structuredReturn(false, deleteResult.code || 500, deleteResult.message || 'Failed to delete app')
 
         return structuredReturn(true, 200, 'App deleted successfully')

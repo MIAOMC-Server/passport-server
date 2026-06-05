@@ -56,6 +56,9 @@ export const MAIL_ACTIONS_CONFIG = {
         },
         suspiciousActivity: {
             notify: { payload: { useGlobalCooldown: false, lang: { zh: '异常活动通知', en: 'Suspicious Activity' } } }
+        },
+        appDeleted: {
+            notify: { payload: { useGlobalCooldown: false, lang: { zh: '应用删除通知', en: 'App Deleted' } } }
         }
     }
 } as const

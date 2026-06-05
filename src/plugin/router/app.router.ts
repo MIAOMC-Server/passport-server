@@ -41,8 +41,7 @@ export const appRouter = async (fastify: FastifyInstance, _options: FastifyPlugi
         router.get('/list', listAppHandler)
 
         router.get('/:appId', readAppHandler)
-        router.delete('/:appId', { schema: { body: appDeleteRequestSchema } }, appDeleteHandler)
-
+        router.post('/:appId/delete', { schema: { body: appDeleteRequestSchema } }, appDeleteHandler)
         router.patch('/:appId/edit', { schema: { body: appEditRequestSchema } }, appEditHandler)
         router.post('/:appId/transfer', { schema: { body: appTransferRequestSchema } }, appTransferHandler)
         router.post('/:appId/rotate-secret', appRotateSecretHandler)

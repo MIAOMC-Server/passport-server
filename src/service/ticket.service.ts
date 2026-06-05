@@ -1,7 +1,18 @@
 import { cache } from '@repo/cache.repo'
-import { TicketData } from '@schema/ticket.schema'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
+
+export interface TicketData {
+    appId: string
+    userId?: string
+    profileId?: string
+    introspectToken?: string
+    redirectUrl?: string
+    expireAt: number
+    isProcessed: boolean
+    allowRedeem: boolean
+    redeemedAt?: number
+}
 
 export const generateTicket = async (data: TicketData) => {
     logger.debug('service/ticket', 'Generating ticket')

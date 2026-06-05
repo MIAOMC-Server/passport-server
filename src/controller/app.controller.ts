@@ -156,7 +156,7 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
         name: req.body.name.trim(),
         description: req.body.description.trim() ?? '',
         url: req.body.url.trim(),
-        iconURL: req.body.iconURL?.trim(),
+        iconURL: req.body.icon_url?.trim(),
         pairwise: req.body.pairwise ?? false,
         scopes: appScopes
     } satisfies CreateAppParams
@@ -293,6 +293,7 @@ export const appEditHandler = async (
     const { appId } = req.params
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
 
+    const patchData = req.body.app_patch
     try {
         const isAppBelongToUserResult = await isAppBelongToUser(appId, sessionData.userId)
         if (!isAppBelongToUserResult.status || !isAppBelongToUserResult.data?.isBelongToUser)
@@ -300,7 +301,14 @@ export const appEditHandler = async (
                 .status(isAppBelongToUserResult.code || 403)
                 .send(structuredResponse(false, isAppBelongToUserResult.code || 403, isAppBelongToUserResult.message))
 
-        const editResult = await editApp(appId, req.body.app_patch)
+        const toCamelCaseBody = {
+            name: patchData.name,
+            description: patchData.description,
+            app_url: patchData.app_url,
+            icon_url: patchData.icon_url
+        }
+
+        const editResult = await editApp(appId, toCamelCaseBody)
         if (!editResult.status)
             return reply
                 .status(editResult.code || 500)
@@ -403,7 +411,7 @@ export const appDeleteHandler = async (
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
 
     try {
-        const deleteResult = await processAppDelete(sessionData, appId, req.body.OTP)
+        const deleteResult = await processAppDelete(sessionData, appId, req.body.otp)
         if (!deleteResult.status)
             return reply
                 .status(deleteResult.code || 500)

@@ -16,7 +16,7 @@ export const appCreateRequestSchema = z.object({
     name: z.string().min(1).max(100),
     description: z.string().min(1).max(500),
     url: z.url(),
-    iconURL: z.url().optional(),
+    icon_url: z.url().optional(),
 
     scopes: z.array(z.string()),
     pairwise: z.boolean().default(true)
@@ -40,8 +40,8 @@ export const appEditRequestSchema = z.object({
     app_patch: z.object({
         name: z.string().min(1).max(100).optional(),
         description: z.string().min(1).max(500).optional(),
-        iconURL: z.url().optional(),
-        appURL: z.url().optional()
+        icon_url: z.url().optional(),
+        app_url: z.url().optional()
     })
 })
 
@@ -57,7 +57,7 @@ export const appTransferRequestSchema = z.object({
 export type AppTransferRequest = z.infer<typeof appTransferRequestSchema>
 
 export const appDeleteRequestSchema = z.object({
-    OTP: z.string().max(16).optional()
+    otp: z.string().max(16).optional()
 })
 
 export type AppDeleteRequest = z.infer<typeof appDeleteRequestSchema>
