@@ -1,9 +1,10 @@
 import { processUserRegister } from '@processor/auth.processor'
 import { runInTransaction } from '@repo/index.repo'
 import { BindPlayerRequest } from '@schema/bind.schema'
+import { AuditService } from '@service/audit.service'
 import { verifyPasswd } from '@service/auth.service'
 import { createPlayer, isPlayerAbleToBind } from '@service/player.service'
-import { createProfile } from '@service/profile.service'
+import { createProfile, findProfileListByUser } from '@service/profile.service'
 import { BindTokenData } from '@service/token.service'
 import { findUser } from '@service/user.service'
 import { isEmail, structuredReturn } from '@util/common.util'
@@ -88,6 +89,7 @@ export const processExistingUserBind = async (
                 checkPasswd.code || 500,
                 checkPasswd.message || 'Invalid identifier or password'
             )
+
         if (!checkPasswd.data.compare) return structuredReturn(false, 400, 'Invalid identifier or password')
 
         // 获取用户信息
@@ -102,6 +104,39 @@ export const processExistingUserBind = async (
 
         // 用 let 再次声明，避免作用域的问题
         let userData = readUserResult.data
+        let usePrimaryProfile = false
+
+        // 如果用户没有 Profile，需要创建新的 Primary Profile 而非 non-primary Profile
+        const findProfileResult = await findProfileListByUser(userData.id)
+        if (!findProfileResult.status || !findProfileResult.data)
+            return structuredReturn(
+                false,
+                findProfileResult.code || 500,
+                findProfileResult.message || 'Error finding user profiles'
+            )
+        const usrPrimaryProfile = findProfileResult.data.filter((profile) => profile.isPrimary)
+
+        if (findProfileResult.data.length === 0) usePrimaryProfile = true
+
+        if (usrPrimaryProfile.length > 1) {
+            AuditService.recordAudit({
+                action: 'system.process.error',
+                details: {
+                    type: 'dataInconsistency',
+                    errorMessage: `User ${userData.id} has multiple primary profiles during bind process`,
+                    scope: 'processor/bind.processExistingUserBind'
+                },
+                userId: userData.id
+            })
+
+            return structuredReturn(
+                false,
+                500,
+                'User has multiple primary profiles, cannot determine which one to bind to'
+            )
+        }
+
+        if (usrPrimaryProfile.length === 1) usePrimaryProfile = false
 
         // 开 transaction 处理绑定流程
         return await runInTransaction(async () => {
@@ -113,7 +148,7 @@ export const processExistingUserBind = async (
             }
 
             // 创建 Profile 然后绑定到 User 上
-            const createProfileResult = await createProfile(userData.id, uuid, false)
+            const createProfileResult = await createProfile(userData.id, uuid, usePrimaryProfile)
             if (!createProfileResult.status || !createProfileResult.data)
                 throw new Error(createProfileResult.message || 'Error creating player profile during bind')
 
