@@ -213,13 +213,13 @@ class Cache {
         }
     }
 
-    async setIsMember(key: string, value: string | number): Promise<boolean> {
+    async setIsMember(key: string, value: string | number): Promise<boolean | number> {
         try {
             const result = await cacheInstance.sismember(key, String(value))
             return result === 1
         } catch (err) {
             logger.error('repo/redis', `Failed to check membership in set: ${key}`, err)
-            return false
+            return 500
         }
     }
 

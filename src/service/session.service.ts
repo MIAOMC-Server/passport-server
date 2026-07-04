@@ -188,6 +188,9 @@ export const findSession = async (sessionToken: string) => {
         const sessionMappingCacheKey = SessionCacheKey.userSessionMapping(findResult.userId)
         const isInMapping = await cache.setIsMember(sessionMappingCacheKey, sessionToken)
         if (!isInMapping) {
+            if (isInMapping === 500) {
+                return structuredReturn(false, 500, 'Failed to verify session mapping')
+            }
             await cache.removeCache(sessionCacheKey)
             return structuredReturn(false, 404, 'Session not found')
         }

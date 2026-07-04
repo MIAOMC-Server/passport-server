@@ -1,5 +1,5 @@
 import { User } from '@generated/prisma/browser'
-import { ProfileWhereInput, UserWhereUniqueInput } from '@generated/prisma/models'
+import { ProfileWhereInput, UserWhereInput, UserWhereUniqueInput } from '@generated/prisma/models'
 import { db } from '@repo/index.repo'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
@@ -168,8 +168,8 @@ export const readUserProfileList = async (identifier: 'username' | 'id', value: 
 
 export const isUserRegisterable = async (email: string, username?: string) => {
     logger.debug('repo/user', 'Checking if user is registerable', { email, username })
-    let whereField: UserWhereUniqueInput = { email }
-    if (username) whereField = { ...whereField, username }
+    let whereField: UserWhereInput = { email }
+    if (username) whereField = { OR: [{ email }, { username }] }
 
     try {
         const checkResult = await db.user.count({

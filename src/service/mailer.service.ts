@@ -45,8 +45,8 @@ transporter.verify((error) => {
 
 export const sendEmail = async (to: string, subject: string, html: string, skipCooldown: boolean = false) => {
     try {
-        const sendCooldown = await cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, true, 15)
-        if (!sendCooldown && !skipCooldown) return structuredReturn(false, 429, 'Too many requests', true)
+        const sendCooldown = await cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, true, 15, true)
+        if (!sendCooldown && !skipCooldown) return structuredReturn(false, 429, 'Too many requests')
 
         const result = await transporter.sendMail({
             to,
