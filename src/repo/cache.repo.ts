@@ -17,6 +17,10 @@ cacheInstance.on('error', (err) => {
 })
 
 class Cache {
+    // Type-prefix encoding: stores values as "type:content" so _deserialize can restore the original type.
+    // WARNING: increment() uses raw Redis INCR and does NOT go through _serialize/_deserialize.
+    //          Do NOT mix insertCache/updateCache with increment() on the same key — the serialized
+    //          format (e.g. "number:1") is not a valid integer for Redis INCR.
     private _serialize(value: string | number | Buffer | object | boolean): string | number | Buffer {
         if (Buffer.isBuffer(value)) return `buffer:${value.toString('base64')}`
 
@@ -146,6 +150,9 @@ class Cache {
         }
     }
 
+    // Increment uses raw Redis INCR — bypasses _serialize/_deserialize.
+    // Only use on keys that were created via this method (plain integer strings in Redis).
+    // Never mix with insertCache/updateCache on the same key.
     async increment(key: string, expireSeconds?: number): Promise<number> {
         try {
             if (expireSeconds) {
@@ -202,6 +209,16 @@ class Cache {
             return true
         } catch (err) {
             logger.error('repo/redis', `Failed to remove from set: ${key}`, err)
+            return false
+        }
+    }
+
+    async setIsMember(key: string, value: string | number): Promise<boolean> {
+        try {
+            const result = await cacheInstance.sismember(key, String(value))
+            return result === 1
+        } catch (err) {
+            logger.error('repo/redis', `Failed to check membership in set: ${key}`, err)
             return false
         }
     }

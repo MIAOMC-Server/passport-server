@@ -135,6 +135,7 @@ export const createSession = async (
 
             const sessionMappingCacheKey = SessionCacheKey.userSessionMapping(userId)
             const setAddResult = await cache.setAdd(sessionMappingCacheKey, token, SESSION_EXPIRE_SECONDS)
+
             if (!setAddResult) {
                 // setAdd 失败时回滚已插入的 session token
                 await cache.removeCache(sessionCacheKey)
@@ -182,6 +183,14 @@ export const findSession = async (sessionToken: string) => {
         if (!findResult) return structuredReturn(false, 404, 'Session not found')
 
         if (findResult.expiredAt < current) return structuredReturn(false, 401, 'Session has expired')
+
+        // 检查 session token 是否在用户的 session 映射中，防止孤儿 session
+        const sessionMappingCacheKey = SessionCacheKey.userSessionMapping(findResult.userId)
+        const isInMapping = await cache.setIsMember(sessionMappingCacheKey, sessionToken)
+        if (!isInMapping) {
+            await cache.removeCache(sessionCacheKey)
+            return structuredReturn(false, 404, 'Session not found')
+        }
 
         let isNeedRotate = false
         // 如果 Session 剩余有效期不足轮换周期，标记需要轮换
