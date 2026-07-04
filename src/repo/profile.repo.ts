@@ -76,7 +76,8 @@ export const readProfile = async (identifier: 'id' | 'playerId', value: string) 
 
         const profile = await db.profile.findUnique({
             where: {
-                ...whereField
+                ...whereField,
+                deletedAt: null
             }
         })
         if (!profile) return structuredReturn(true, 404, 'Profile not found', null)
