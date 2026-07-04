@@ -35,6 +35,17 @@ export const createProfile = async (userId: string, playerUUID: string, isPrimar
     if (!lockResult.status) return lockResult
 
     try {
+        const checkPlayerExistResult = await readProfileByPlayerUUID(playerUUID)
+        if (!checkPlayerExistResult.status)
+            return structuredReturn(
+                false,
+                checkPlayerExistResult.code || 500,
+                checkPlayerExistResult.message || 'Failed to check existing profile by playerUUID'
+            )
+
+        if (checkPlayerExistResult.data?.profile)
+            return structuredReturn(false, 400, 'Profile already exists for this playerUUID')
+
         const findExistingResult = await readUserProfileList('id', userId)
         if (!findExistingResult.status)
             return structuredReturn(

@@ -168,10 +168,13 @@ export const readUserProfileList = async (identifier: 'username' | 'id', value: 
 
 export const isUserRegisterable = async (email: string, username?: string) => {
     logger.debug('repo/user', 'Checking if user is registerable', { email, username })
+    let whereField: UserWhereUniqueInput = { email }
+    if (username) whereField = { ...whereField, username }
+
     try {
         const checkResult = await db.user.count({
             where: {
-                OR: [{ email }, { username }],
+                ...whereField,
                 deletedAt: null
             }
         })
