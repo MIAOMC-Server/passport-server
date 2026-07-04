@@ -2,8 +2,9 @@ import { cache } from '@repo/cache.repo'
 import { PassportGuard } from '@service/passportguard.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 
 interface ChallengeData {
     difficulty: number
@@ -95,6 +96,16 @@ export const createChallengePassKey = async (bindIp: string, expiresInSeconds: n
 export const verifyChallenge = async (challengeTicket: string, answer: number, bindIp: string) => {
     logger.debug('service/challenge', 'Verifying challenge answer', { challengeTicket })
 
+    const lockKey = `challenge:${challengeTicket}:lock:verifying`
+    const lockToken = randomUUID()
+    const lockAcquireResult = await lockOperation(
+        lockKey,
+        lockToken,
+        10,
+        'Challenge verification is already in progress.'
+    )
+    if (!lockAcquireResult.status) return lockAcquireResult
+
     try {
         // Passport Guard: 记录挑战验证尝试，过多失败会触发风控
         const guardDecision = await PassportGuard.evaluateAction('user.challenge.attempt')
@@ -127,6 +138,8 @@ export const verifyChallenge = async (challengeTicket: string, answer: number, b
         })
     } catch (error) {
         return serviceErrorHandler(error, 'service/challenge', 'Error verifying challenge')
+    } finally {
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

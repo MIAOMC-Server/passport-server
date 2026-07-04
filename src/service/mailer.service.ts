@@ -43,10 +43,11 @@ transporter.verify((error) => {
     }
 })
 
-export const sendEmail = async (to: string, subject: string, html: string) => {
+export const sendEmail = async (to: string, subject: string, html: string, skipCooldown: boolean = false) => {
     try {
-        const sendCooldown = await cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, true, 30)
-        if (!sendCooldown) return structuredReturn(false, 429, 'Too many requests')
+        const sendCooldown = await cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, true, 15)
+        if (!sendCooldown && !skipCooldown) return structuredReturn(false, 429, 'Too many requests', true)
+
         const result = await transporter.sendMail({
             to,
             from: `"${mailSenderName}" <${transportConfig.auth.user}>`,
@@ -139,6 +140,7 @@ export const verifyOTP = async (to: string, action: OTPMailAction, OTP: string) 
         const cachedOTP = await cache.readCache<string>(`mail:otp:${action}:${to.toLowerCase()}`)
         if (!cachedOTP) return structuredReturn(false, 400, 'OTP is invalid or has expired, please request a new one')
 
+        // 后期可以考虑使用 increment 来限制尝试次数，防止竟态
         if (cachedOTP !== OTP) {
             const cacheAttemptsKey = `mail:otp_attempts:${action}:${to.toLowerCase()}`
             const current = await cache.readCache<number>(cacheAttemptsKey)

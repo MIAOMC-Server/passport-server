@@ -64,3 +64,16 @@ export const verifyBindToken = async (bindToken: string, playerUUID: string, pla
         return structuredReturn(false, 500, 'Error verifying bind token')
     }
 }
+
+export const revokeBindToken = async (bindToken: string) => {
+    logger.debug('service/token', 'Revoking bind token', { bindToken })
+    const cacheKey = `bind:${bindToken}`
+
+    try {
+        await cache.removeCache(cacheKey)
+        return structuredReturn(true, 200, 'Bind token revoked successfully')
+    } catch (error) {
+        logger.error('service/token', 'Error revoking bind token', error)
+        return structuredReturn(false, 500, 'Error revoking bind token')
+    }
+}

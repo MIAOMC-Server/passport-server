@@ -1,8 +1,10 @@
 import fastifyCookie from '@fastify/cookie'
 import cors from '@fastify/cors'
+import fastifyRateLimit from '@fastify/rate-limit'
 import { challengeHook } from '@plugin/hook/challenge.hook'
 import { globalHook } from '@plugin/hook/global.hook'
 import { mainRouter } from '@plugin/router/main.router'
+import { structuredResponse } from '@util/common.util'
 import { corsResolver } from '@util/corsResolver.util'
 import { appConfig, verifyCriticalConfigs } from '@util/getConfig.util'
 import Fastify from 'fastify'
@@ -25,6 +27,16 @@ export const bootstrapPassport = async () => {
     app.register(fastifyCookie, { secret: secret, hook: 'onRequest' })
     app.register(fastifyRawBody, { field: 'rawBody', encoding: 'utf-8' })
 
+    app.register(fastifyRateLimit, {
+        global: true,
+        max: 256,
+        timeWindow: '1 minute',
+
+        errorResponseBuilder: (_req, _context) => {
+            return structuredResponse(false, 429, 'Too many requests, please try again later')
+        }
+    })
+
     app.addHook('onRequest', globalHook)
     app.addHook('preHandler', challengeHook)
 
@@ -36,5 +48,5 @@ export const bootstrapPassport = async () => {
     })
     app.register(mainRouter)
 
-    app.listen({ port: appConfig('PORT', 'number', 3000) as number, host: '0.0.0.0' })
+    await app.listen({ port: appConfig('PORT', 'number', 3000) as number, host: '0.0.0.0' })
 }
