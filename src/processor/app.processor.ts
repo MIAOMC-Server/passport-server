@@ -282,6 +282,11 @@ export const processAppTransfer = async (
 ) => {
     logger.debug('processor/app', 'Processing app transfer', { userId: sessionData.userId, appId, target })
 
+    const lockKey = `app:${appId}:lock:transferring`
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(lockKey, lockToken, 30, 'App transfer is already in progress.')
+    if (!lockResult.status) return lockResult
+
     try {
         const isAppBelongToUserResult = await isAppBelongToUser(appId, sessionData.userId)
         if (!isAppBelongToUserResult.status || !isAppBelongToUserResult.data?.isBelongToUser)
@@ -341,6 +346,8 @@ export const processAppTransfer = async (
         return structuredReturn(true, 200, 'App ownership transferred successfully')
     } catch (error) {
         return serviceErrorHandler(error, 'processor/app', 'Error processing app transfer')
+    } finally {
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

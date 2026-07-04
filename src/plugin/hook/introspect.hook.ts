@@ -31,6 +31,10 @@ export const introspectHook = async (req: FastifyRequest<{ Headers: IntrospectHe
 
     // 若获取失败或无数据则清除 Introspect Token
     if (!status || !data) {
+        if (code === 500) {
+            return reply.code(code).send(structuredResponse(false, code, message || 'Internal Server Error'))
+        }
+
         await revokeIntrospect(introspectToken)
         return reply.code(code).send(structuredResponse(false, code, message || 'Invalid arguments'))
     }

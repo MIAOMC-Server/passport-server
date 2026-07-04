@@ -46,15 +46,22 @@ export const registrationHandler = async (
                 .send(structuredResponse(false, 400, passwdCheckResult.message || 'Invalid password'))
 
         const createResult = await processUserRegister({ email, password, username }, otp)
-        if (!createResult.status && createResult.code === 400)
+
+        if (!createResult.status && [400, 429, 500].includes(createResult.code))
             return reply
-                .status(400)
-                .send(structuredResponse(false, 400, createResult.message || 'Invalid registration data'))
+                .status(createResult.code || 500)
+                .send(
+                    structuredResponse(
+                        false,
+                        createResult.code || 500,
+                        createResult.message || 'Invalid registration data'
+                    )
+                )
 
         if (!createResult.status || !createResult.data)
             // 故意返回 200 状态码，避免暴露用户是否存在的信息
-            return reply.status(200).send(
-                structuredResponse(true, 200, 'OTP sent successfully. Please check your email.', {
+            return reply.status(202).send(
+                structuredResponse(true, 202, 'OTP sent successfully. Please check your email.', {
                     sentOTP: true
                 })
             )
