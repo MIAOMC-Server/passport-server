@@ -355,11 +355,23 @@ export const isURL = (str: string): { status: boolean; isSecure: boolean } => {
 export const normalizeCallbackUrls = (urls: string[]): { status: boolean; data: string[] } => {
     const normalizedUrls: string[] = []
     for (const url of urls) {
-        let trimmedUrl = url.trim().toLowerCase()
+        const trimmedUrl = url.trim()
         if (!isURL(trimmedUrl).status) return { status: false, data: [] }
 
-        if (trimmedUrl.endsWith('/')) trimmedUrl = trimmedUrl.slice(0, -1)
-        normalizedUrls.push(trimmedUrl)
+        try {
+            const parsed = new URL(trimmedUrl)
+            let pathname = parsed.pathname
+            if (pathname.endsWith('/') && pathname !== '/') pathname = pathname.slice(0, -1)
+            const normalized = `${parsed.protocol}//${parsed.host}${pathname}${parsed.search}${parsed.hash}`
+            normalizedUrls.push(normalized)
+        } catch {
+            return { status: false, data: [] }
+        }
     }
     return { status: true, data: normalizedUrls }
+}
+
+export const normalizeSingleUrl = (url: string): { status: boolean; data: string } => {
+    const result = normalizeCallbackUrls([url])
+    return { status: result.status, data: result.data[0] ?? '' }
 }

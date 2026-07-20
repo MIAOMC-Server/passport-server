@@ -16,7 +16,7 @@ import {
 import { cache } from '@repo/cache.repo'
 import { batchDeletePairwiseByApp } from '@repo/pairwise.repo'
 import { AuditService } from '@service/audit.service'
-import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
+import { currentTimestamp, generateHex, normalizeCallbackUrls, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
@@ -118,6 +118,14 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
             return structuredReturn(false, 500, 'Error generating secret key')
         }
 
+        // 入库前 normalize callbackUrls，确保数据库中只存预处理后的 URL
+        let normalizedCallbackUrls: string[] = []
+        if (Params.callbackUrls && Params.callbackUrls.length > 0) {
+            const normalizeResult = normalizeCallbackUrls(Params.callbackUrls)
+            if (!normalizeResult.status) return structuredReturn(false, 400, 'Invalid callback URL provided')
+            normalizedCallbackUrls = normalizeResult.data
+        }
+
         const dataToInsert = {
             info: {
                 name: Params.name,
@@ -129,7 +137,7 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
             pairwise: Params.pairwise ?? true,
             scopes: Params.scopes ?? (['passport:profile:basic'] as AppScopes[]),
             createdByUserId: createdByUserId,
-            callbackUrls: Params.callbackUrls ?? []
+            callbackUrls: normalizedCallbackUrls
         } satisfies InsertAppParams
 
         const insertResult = await insertApp(dataToInsert)

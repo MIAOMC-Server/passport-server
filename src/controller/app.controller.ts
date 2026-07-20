@@ -28,7 +28,7 @@ import {
 import { findRealEmailByPairwiseId } from '@service/pairwise.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { findTicket } from '@service/ticket.service'
-import { structuredResponse } from '@util/common.util'
+import { normalizeCallbackUrls, structuredResponse } from '@util/common.util'
 import { controllerErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 import { AppScopes, verifyAppScopes } from '@util/scope.util'
@@ -312,7 +312,15 @@ export const appEditHandler = async (
             iconURL: patchData.icon_url
         } satisfies UpdateAppParams['info']
 
-        const editResult = await editApp(appId, { info: toCamelCaseBody, callbackUrls: patchData.callback_urls })
+        let normalizedCallbackUrls: string[] | undefined
+        if (patchData.callback_urls) {
+            const normalizeResult = normalizeCallbackUrls(patchData.callback_urls)
+            if (!normalizeResult.status)
+                return reply.status(400).send(structuredResponse(false, 400, 'Invalid callback URL provided'))
+            normalizedCallbackUrls = normalizeResult.data
+        }
+
+        const editResult = await editApp(appId, { info: toCamelCaseBody, callbackUrls: normalizedCallbackUrls })
         if (!editResult.status)
             return reply
                 .status(editResult.code || 500)
