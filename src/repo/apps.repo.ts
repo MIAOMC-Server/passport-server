@@ -4,6 +4,7 @@ import { repoErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 import { AppScopes } from '@util/scope.util'
 
+// 修改后 别忘记同步修改 app.service 里的 createApp 函数和 CreateAppParams 接口
 export interface InsertAppParams {
     info: {
         name: string
@@ -14,6 +15,7 @@ export interface InsertAppParams {
     secret: string
     pairwise: boolean
     scopes: AppScopes[]
+    callbackUrls?: string[]
     createdByUserId?: string | null
 }
 
@@ -30,7 +32,8 @@ export const insertApp = async (params: InsertAppParams) => {
                 secret: params.secret,
                 pairwise: params.pairwise,
                 scopes: params.scopes,
-                createdByUserId: params.createdByUserId
+                createdByUserId: params.createdByUserId,
+                callbackUrls: params.callbackUrls ?? []
             }
         })
 
@@ -117,7 +120,9 @@ export const countAppListByUser = async (userId: string) => {
 }
 
 export type UpdateAppParams = Partial<
-    Pick<InsertAppParams, 'secret' | 'scopes' | 'createdByUserId'> & { info?: Partial<InsertAppParams['info']> }
+    Pick<InsertAppParams, 'secret' | 'scopes' | 'createdByUserId' | 'callbackUrls'> & {
+        info?: Partial<InsertAppParams['info']>
+    }
 >
 
 export const updateApp = async (id: string, patch: UpdateAppParams) => {
@@ -134,6 +139,7 @@ export const updateApp = async (id: string, patch: UpdateAppParams) => {
         }),
         ...(patch.secret !== undefined && { secret: patch.secret }),
         ...(patch.scopes !== undefined && { scopes: patch.scopes }),
+        ...(patch.callbackUrls !== undefined && { callbackUrls: patch.callbackUrls }),
         ...(patch.createdByUserId !== undefined && { createdByUserId: patch.createdByUserId })
     }
 

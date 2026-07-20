@@ -19,7 +19,8 @@ export const appCreateRequestSchema = z.object({
     icon_url: z.url().optional(),
 
     scopes: z.array(z.string().max(64)).max(20),
-    pairwise: z.boolean().default(true)
+    pairwise: z.boolean().default(true),
+    callback_urls: z.array(z.url()).max(20).optional()
 })
 
 export type AppCreateRequest = z.infer<typeof appCreateRequestSchema>
@@ -42,7 +43,8 @@ export const appEditRequestSchema = z.object({
             name: z.string().min(1).max(100).optional(),
             description: z.string().min(1).max(500).optional(),
             icon_url: z.url().optional(),
-            app_url: z.url().optional()
+            app_url: z.url().optional(),
+            callback_urls: z.array(z.url()).max(20).optional()
         })
         .refine((obj) => Object.keys(obj).length > 0, {
             message: 'app_patch must contain at least one field'

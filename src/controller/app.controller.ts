@@ -148,10 +148,12 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
     if (!req.body.name || !req.body.url || !req.body.description)
         return reply.status(400).send(structuredResponse(false, 400, 'Name, URL and Description are required'))
 
-    const verifyScopesResult = await verifyAppScopes(req.body.scopes as AppScopes[])
+    const verifyScopesResult = verifyAppScopes(req.body.scopes as AppScopes[])
     if (!verifyScopesResult) return reply.status(400).send(structuredResponse(false, 400, 'Invalid scopes provided'))
 
     const appScopes = (req.body.scopes as AppScopes[]) || []
+
+    const callbackUrls = req.body.callback_urls || []
 
     const appData = {
         name: req.body.name.trim(),
@@ -159,7 +161,8 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
         url: req.body.url.trim(),
         iconURL: req.body.icon_url?.trim(),
         pairwise: req.body.pairwise ?? false,
-        scopes: appScopes
+        scopes: appScopes,
+        callbackUrls
     } satisfies CreateAppParams
 
     try {
@@ -309,7 +312,7 @@ export const appEditHandler = async (
             iconURL: patchData.icon_url
         } satisfies UpdateAppParams['info']
 
-        const editResult = await editApp(appId, toCamelCaseBody)
+        const editResult = await editApp(appId, { info: toCamelCaseBody, callbackUrls: patchData.callback_urls })
         if (!editResult.status)
             return reply
                 .status(editResult.code || 500)

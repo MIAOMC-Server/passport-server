@@ -135,10 +135,11 @@ model App {
   id     String @id @default(uuid())
   secret String @unique
 
-  name        String
-  description String?
-  appIcon     String? @map("app_icon")
-  appUrl      String? @map("app_url")
+  name         String
+  description  String?
+  appIcon      String?  @map("app_icon")
+  appUrl       String?  @map("app_url")
+  callbackUrls String[] @default([]) @map("callback_urls")
 
   pairwise   Boolean  @default(true)
   scopes     String[] @default(["passport:profile:basic"])

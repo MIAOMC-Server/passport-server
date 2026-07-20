@@ -90,6 +90,7 @@ export interface CreateAppParams {
 
     scopes?: AppScopes[]
     pairwise?: boolean
+    callbackUrls?: string[]
 }
 
 export const createApp = async (Params: CreateAppParams, createdByUserId?: string) => {
@@ -107,7 +108,7 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
 
     try {
         if (Params.scopes && Params.scopes.length > 0) {
-            const validScopesResult = await verifyAppScopes(Params.scopes)
+            const validScopesResult = verifyAppScopes(Params.scopes)
             if (!validScopesResult) return structuredReturn(false, 400, 'Invalid app scopes provided')
         }
 
@@ -127,7 +128,8 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
             secret: secretKeyResult.data,
             pairwise: Params.pairwise ?? true,
             scopes: Params.scopes ?? (['passport:profile:basic'] as AppScopes[]),
-            createdByUserId: createdByUserId
+            createdByUserId: createdByUserId,
+            callbackUrls: Params.callbackUrls ?? []
         } satisfies InsertAppParams
 
         const insertResult = await insertApp(dataToInsert)
@@ -173,8 +175,8 @@ export const findAppList = async (offset: number = 0, limit: number = 10) => {
     }
 }
 
-export const editApp = async (appId: string, updateData: UpdateAppParams['info']) => {
-    logger.debug('service/apps', 'updating app basic info', { appId })
+export const editApp = async (appId: string, updateData: UpdateAppParams) => {
+    logger.debug('service/apps', 'updating app info', { appId })
 
     const lockKey = `app:${appId}:lock:updating`
     const lockToken = randomUUID()
@@ -186,11 +188,12 @@ export const editApp = async (appId: string, updateData: UpdateAppParams['info']
     )
 
     if (!lockResult.status) return lockResult
+
     try {
         const appResult = await readApp(appId)
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
 
-        const updateResult = await updateApp(appId, { info: updateData })
+        const updateResult = await updateApp(appId, updateData)
 
         if (!updateResult.status) {
             logger.error('service/apps', 'failed to update app basic info', { appId })
