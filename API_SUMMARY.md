@@ -34,7 +34,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `User`                 | 用户账号（邮箱/用户名/密码/状态/角色）                                       |
 | `Profile`              | 用户 Profile，关联 User 与 Player                                            |
 | `Player`               | Minecraft 玩家（UUID/玩家名）                                                |
-| `App`                  | 第三方/内部应用（OAuth 客户端）                                              |
+| `App`                  | 第三方/内部应用（OAuth 客户端，含 callbackUrls 回调白名单）                  |
 | `AuditLog`             | 用户操作审计日志                                                             |
 | `SecurityAuditLog`     | 安全事件审计日志                                                             |
 | `UserAuthorizedApp`    | 用户已授权的应用                                                             |
@@ -180,11 +180,12 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### App — 创建应用 `/api/v1/app/create`
 
-- **Body**: `{ name, url, description?, iconURL? }`
+- **Body**: `{ name, url, description?, iconURL?, callback_urls? }`
     - `name`: 1–100 字符
     - `url`: 有效的 URL
     - `description`: 可选，最多 500 字符
     - `iconURL`: 可选，有效的 URL
+    - `callback_urls`: 可选，有效的 URL 数组（最多 20 个），用于 OAuth redirect_uri 白名单
 - **认证**: Session（需 Primary Session）
 - **限制**: `MEMBER` 角色不可创建，每个用户最多 5 个应用
 - **返回**: `{ app_id, secret }`，HTTP 201
@@ -205,6 +206,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 - **Body**: `{ redirect_url }`（有效的 URL）
 - **认证**: App Hook（HMAC-SHA256 签名验证）
+- **校验**: `redirect_url` 必须匹配应用注册的 `callbackUrls` 之一（大小写不敏感、忽略末尾 `/`），且应用必须至少注册了一个 callback URL
 - **返回**: `{ ticket, redirectTo }`，`redirectTo` 为 Passport 授权页地址（含 ticket 参数）
 
 ### App — Ticket 兑换 `/api/v1/app/ticket/redeem`
@@ -242,7 +244,8 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### App — 编辑应用 `/api/v1/app/:appId/edit`
 
-- **Body**: `{ app_patch: { name?, description?, icon_url?, app_url? } }`
+- **Body**: `{ app_patch: { name?, description?, icon_url?, app_url?, callback_urls? } }`
+    - `callback_urls`: 有效的 URL 数组（最多 20 个），用于更新 OAuth redirect_uri 白名单
 - **认证**: ✅ Session
 - **限制**: 只能编辑自己拥有的应用
 - **返回**: 更新后的应用信息
