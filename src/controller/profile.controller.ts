@@ -23,7 +23,8 @@ export const fetchProfileHandler = async (req: FastifyRequest<{ Params: ProfileI
     })
 
     const { session } = req
-    if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
+    // 经过 SessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     if (!req.params.profile_id)
         return reply.status(400).send(structuredResponse(false, 400, 'Invalid Request: Missing profile ID'))
@@ -36,7 +37,7 @@ export const fetchProfileHandler = async (req: FastifyRequest<{ Params: ProfileI
                 .status(findResult.code || 500)
                 .send(structuredResponse(false, findResult.code || 500, 'Failed to fetch profile'))
 
-        if (findResult.data.userId !== session.data.userId) {
+        if (findResult.data.userId !== sessionData.userId) {
             PassportGuard.count('user.profile.readThatNotBelongToUser')
             return reply.status(403).send(structuredResponse(false, 403, 'Forbidden: Profile does not belong to user'))
         }
@@ -83,9 +84,8 @@ export const changePrimaryProfileHandler = async (
     })
 
     const { session } = req
-    if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
-
-    const userId = session.data.userId
+    // 经过 SessionRequiredHook 必然存在
+    const userId = session!.data.userId
     const profileId = req.body.profile_id
 
     if (!profileId) return reply.status(400).send(structuredResponse(false, 400, 'Invalid Request: Missing profile ID'))
@@ -120,7 +120,8 @@ export const profileAuthorizeAppHandler = async (
 ) => {
     logger.debug('controller/profile', 'Received app authorization request', { url: req.url, method: req.method })
     const { session } = req
-    if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
+    // 经过 SessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     const { profile_id, ticket } = req.body
     if (!profile_id || !ticket)
@@ -128,7 +129,7 @@ export const profileAuthorizeAppHandler = async (
     const redirectTo = req.body.redirect_url
     try {
         // 这里直接调用 service 层的授权函数，service 层会处理重复授权的情况
-        const authResult = await processProfileAuthorizeApp(ticket, profile_id, session.data)
+        const authResult = await processProfileAuthorizeApp(ticket, profile_id, sessionData)
         if (!authResult.status)
             return reply
                 .status(authResult.code || 500)
@@ -165,9 +166,7 @@ export const selectProfileHandler = async (
     const { ticket, profile_id } = req.body
 
     // 检查凭据完整性：没有 Session 不允许消费 Ticket，防止未登录用户滥用 Ticket 进行 Profile 选择
-    const userId = req.session?.data?.userId
-    if (!ticket || !profile_id) return reply.status(400).send(structuredResponse(false, 400, 'Missing required fields'))
-    if (!userId) return reply.status(401).send(structuredResponse(false, 401, 'Unauthorized Request'))
+    const userId = req.session!.data!.userId
 
     try {
         const selectResult = await processProfileSelect(userId, profile_id, ticket)
@@ -211,10 +210,11 @@ export const selectProfileFetchListHandler = async (
     })
 
     const { session } = req
-    if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Unauthorized Request'))
+    // 经过 SessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     try {
-        const processResult = await processProfileSelectFetchList(session.data, req.query.ticket)
+        const processResult = await processProfileSelectFetchList(sessionData, req.query.ticket)
         if (!processResult.status)
             return reply
                 .status(processResult.code || 500)

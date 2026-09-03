@@ -7,6 +7,7 @@ import {
     selectProfileHandler
 } from '@controller/profile.controller'
 import { sessionHook } from '@plugin/hook/session.hook'
+import { sessionRequiredHook } from '@plugin/hook/sessionRequired.hook'
 import {
     profileAuthorizeAppRequestSchema,
     profileChangePrimaryRequestSchema,
@@ -22,6 +23,7 @@ export const profileRouter = async (fastify: FastifyInstance, _options: FastifyP
     const router = fastify.withTypeProvider<ZodTypeProvider>()
 
     router.addHook('preHandler', sessionHook)
+    router.addHook('preHandler', sessionRequiredHook)
 
     router.get('/list', fetchProfileListHandler)
     router.get('/id/:profile_id', { schema: { params: profileIdParamsSchema } }, fetchProfileHandler)

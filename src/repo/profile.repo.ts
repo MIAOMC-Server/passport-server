@@ -237,8 +237,7 @@ export const readProfileWithUserAndPlayer = async (profileId: string) => {
 }
 
 type ProfileBatchDeleteParams =
-    | [userId: string, deleteType: 'delAll']
-    | [userId: string, deleteType: 'delMany', profileIds: [string, ...string[]]]
+    [userId: string, deleteType: 'delAll'] | [userId: string, deleteType: 'delMany', profileIds: [string, ...string[]]]
 
 export const batchDeleteProfilesByUser = async (...[userId, deleteType, profileIds]: ProfileBatchDeleteParams) => {
     logger.debug('repo/profile', 'Batch deleting profiles by user', { userId, deleteType, profileIds })
@@ -270,8 +269,7 @@ export const batchDeleteProfilesByUser = async (...[userId, deleteType, profileI
 }
 
 type ProfileAuthorizedAppBatchDeleteParams =
-    | [userId: string, deleteType: 'delAll']
-    | [userId: string, deleteType: 'delMany', appIds: [string, ...string[]]]
+    [userId: string, deleteType: 'delAll'] | [userId: string, deleteType: 'delMany', appIds: [string, ...string[]]]
 
 export const batchDeleteProfileAuthorizedAppsByUser = async (
     ...[userId, deleteType, appIds]: ProfileAuthorizedAppBatchDeleteParams

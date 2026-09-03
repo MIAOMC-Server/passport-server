@@ -168,24 +168,7 @@ export const currentTimestamp: CurrentTimestampFn = (
  * @returns 格式化后的 API 响应体
  */
 type HTTPStatusCode =
-    | 200
-    | 201
-    | 204
-    | 300
-    | 301
-    | 302
-    | 304
-    | 400
-    | 401
-    | 403
-    | 404
-    | 409
-    | 410
-    | 429
-    | 449
-    | 500
-    | 502
-    | 503
+    200 | 201 | 204 | 300 | 301 | 302 | 304 | 400 | 401 | 403 | 404 | 409 | 410 | 429 | 449 | 500 | 502 | 503
 
 export const structuredResponse = <T>(
     status: boolean,

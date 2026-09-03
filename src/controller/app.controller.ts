@@ -141,9 +141,8 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
     logger.debug('controller/app', 'Creating app', { url: req.url, method: req.method })
 
     const { session } = req
-    const sessionData = session?.data
-    if (!sessionData || !sessionData.userId)
-        return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     if (!req.body.name || !req.body.url || !req.body.description)
         return reply.status(400).send(structuredResponse(false, 400, 'Name, URL and Description are required'))
@@ -186,9 +185,6 @@ export const readAppTicketHandler = async (
 ) => {
     logger.debug('controller/app', 'Reading app info via ticket', { url: req.url, method: req.method })
 
-    const { session } = req
-    if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
-
     const { ticket } = req.query
     if (!ticket) return reply.status(400).send(structuredResponse(false, 400, 'Ticket is required'))
 
@@ -227,9 +223,8 @@ export const listAppHandler = async (req: FastifyRequest, reply: FastifyReply) =
     logger.debug('controller/app', 'Listing apps', { url: req.url, method: req.method })
 
     const { session } = req
-    const sessionData = session?.data
-    if (!sessionData || !sessionData.userId)
-        return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     try {
         // 正常只允许创建5个应用，所以默认20条已经足够了，暂时不提供分页参数
@@ -290,9 +285,8 @@ export const appEditHandler = async (
     logger.debug('controller/app', 'Editing app', { url: req.url, method: req.method })
 
     const { session } = req
-    const sessionData = session?.data
-    if (!sessionData || !sessionData.userId)
-        return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized!'))
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     const { appId } = req.params
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
@@ -339,9 +333,8 @@ export const appTransferHandler = async (
     logger.debug('controller/app', 'Transferring app ownership', { url: req.url, method: req.method })
 
     const { session } = req
-    const sessionData = session?.data
-    if (!sessionData || !sessionData.userId)
-        return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized!'))
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     const { appId } = req.params
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
@@ -375,9 +368,8 @@ export const appRotateSecretHandler = async (
 ) => {
     logger.debug('controller/app', 'Rotating app secret', { url: req.url, method: req.method })
     const { session } = req
-    const sessionData = session?.data
-    if (!sessionData || !sessionData.userId)
-        return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized!'))
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     const { appId } = req.params
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
@@ -416,9 +408,8 @@ export const appDeleteHandler = async (
     logger.debug('controller/app', 'Deleting app', { url: req.url, method: req.method })
 
     const { session } = req
-    const sessionData = session?.data
-    if (!sessionData || !sessionData.userId)
-        return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized!'))
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     const { appId } = req.params
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))
@@ -451,9 +442,8 @@ export const readAppHandler = async (req: FastifyRequest<{ Params: { appId: stri
     logger.debug('controller/app', 'Reading app info', { url: req.url, method: req.method })
 
     const { session } = req
-    const sessionData = session?.data
-    if (!sessionData || !sessionData.userId)
-        return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized!'))
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     const { appId } = req.params
     if (!appId) return reply.status(400).send(structuredResponse(false, 400, 'App ID is required'))

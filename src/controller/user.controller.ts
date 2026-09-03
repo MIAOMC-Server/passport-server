@@ -8,11 +8,12 @@ import { FastifyReply, FastifyRequest } from 'fastify'
 export const fetchCurrentProfileHandler = async (req: FastifyRequest, reply: FastifyReply) => {
     logger.debug('controller/user', 'Received current profile fetch request', { url: req.url, method: req.method })
 
+    const { session } = req
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
+
     try {
-        const { session } = req
-        if (!session || !session.data)
-            return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
-        const processResult = await processReadCurrent(session.data)
+        const processResult = await processReadCurrent(sessionData)
         if (!processResult.status || !processResult.data)
             return reply
                 .status(processResult.code || 500)
@@ -30,9 +31,8 @@ export const updateUserHandler = async (req: FastifyRequest<{ Body: UserSettings
     logger.debug('controller/user', 'Update user handler triggered', { url: req.url, method: req.method })
 
     const { session } = req
-
-    if (!session || !session.data || !session.data.userId)
-        return reply.status(401).send(structuredResponse(false, 401, 'Unauthorized Request'))
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
 
     const { updates, credentials } = req.body
 
@@ -52,7 +52,7 @@ export const updateUserHandler = async (req: FastifyRequest<{ Body: UserSettings
     }
 
     try {
-        const processResult = await processUserUpdate(session.data.userId, patch, credentials)
+        const processResult = await processUserUpdate(sessionData.userId, patch, credentials)
         if (!processResult.status || !processResult.data)
             return reply
                 .status(processResult.code || 500)
