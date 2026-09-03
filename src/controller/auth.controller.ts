@@ -245,13 +245,13 @@ export const authSessionElevationHandler = async (
     logger.debug('controller/auth', 'Session elevation handler triggered', { url: req.url, method: req.method })
 
     const { session } = req
-    if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Unauthorized Request'))
+    const { token: sessionToken, data: sessionData } = session!
 
     const { password } = req.body
     if (!password) return reply.status(400).send(structuredResponse(false, 400, 'Password is required'))
 
     try {
-        const elevateResult = await processSessionElevation({ token: session.token, data: session.data }, password)
+        const elevateResult = await processSessionElevation({ token: sessionToken, data: sessionData }, password)
 
         if (!elevateResult.status)
             return reply

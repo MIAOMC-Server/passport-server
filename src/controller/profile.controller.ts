@@ -54,9 +54,8 @@ export const fetchProfileListHandler = async (req: FastifyRequest, reply: Fastif
     logger.debug('controller/profile', 'Received profile list fetch request', { url: req.url, method: req.method })
 
     const { session } = req
-    if (!session || !session.data) return reply.status(401).send(structuredResponse(false, 401, 'Request Unauthorized'))
-
-    const userId = session.data.userId
+    // 经过 SessionRequiredHook 必然存在
+    const userId = session!.data.userId
 
     try {
         const findResult = await findProfileListByUser(userId)
