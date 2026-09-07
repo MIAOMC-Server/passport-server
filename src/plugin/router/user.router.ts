@@ -19,9 +19,9 @@ export const userRouter: FastifyPluginAsync = async (fastify: FastifyInstance, _
     router.get('/me', fetchCurrentProfileHandler)
 
     // 特殊路由 强制要求携带 PrimarySession
-    router.patch(
-        '/settings',
-        { schema: { body: userSettingsRequestSchema }, preHandler: sessionPrimaryGuardHook },
-        updateUserHandler
-    )
+    // （嵌套 register + addHook 挂载，避免路由级 preHandler 破坏 ZodTypeProvider 的类型推导）
+    router.register(async (router) => {
+        router.addHook('preHandler', sessionPrimaryGuardHook)
+        router.patch('/settings', { schema: { body: userSettingsRequestSchema } }, updateUserHandler)
+    })
 }
