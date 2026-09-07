@@ -256,6 +256,13 @@ export const findProfileEmail = async (profileId: string) => {
     }
 }
 
+/**
+ * @description
+ * 当前函数暂时没有调用方，但依旧保留，可能在未来的业务中会有调用方。
+ * 该函数的主要作用是根据用户 ID 查找该用户的主要 Profile。
+ * 如果该用户没有主要 Profile，或者有多个主要 Profile，则会返回错误信息。
+ * 该函数还会在日志中记录相关信息，以便于调试和排查问题。
+ */
 export const findPrimaryProfileByUser = async (userId: string) => {
     logger.debug('service/profile', 'Finding primary profile by user', { userId })
     try {
