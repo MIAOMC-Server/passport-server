@@ -16,6 +16,7 @@ import { introspectRotateHandler } from '@controller/introspect.controller'
 import { appHook } from '@plugin/hook/app.hook'
 import { introspectHook } from '@plugin/hook/introspect.hook'
 import { sessionHook } from '@plugin/hook/session.hook'
+import { sessionPrimaryGuardHook } from '@plugin/hook/sessionPrimaryGuard.hook'
 import { sessionRequiredHook } from '@plugin/hook/sessionRequired.hook'
 import {
     appCreateRequestSchema,
@@ -34,13 +35,19 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod'
 export const appRouter = async (fastify: FastifyInstance, _options: FastifyPluginOptions) => {
     const router = fastify.withTypeProvider<ZodTypeProvider>()
 
-    // App 管理相关路由（走正常 challenge 流程）
+    // [用户界面路由] App 管理相关路由（走正常 challenge 流程）
     router.register(async (router) => {
+        // [用户界面路由] 不需要 PrimarySession 的路由
         router.addHook('preHandler', sessionHook)
         router.addHook('preHandler', sessionRequiredHook)
-
-        // 读取 登录 ticket 信息
         router.get('/read-ticket', { schema: { querystring: appReadTicketQuerySchema } }, readAppTicketHandler)
+    })
+
+    router.register(async (router) => {
+        // [用户界面路由] 需要 PrimarySession 的路由
+        router.addHook('preHandler', sessionHook)
+        router.addHook('preHandler', sessionRequiredHook)
+        router.addHook('preHandler', sessionPrimaryGuardHook)
 
         // 创建 App
         router.post('/create', { schema: { body: appCreateRequestSchema } }, createAppHandler)
@@ -56,11 +63,12 @@ export const appRouter = async (fastify: FastifyInstance, _options: FastifyPlugi
         router.post('/:appId/rotate-secret', appRotateSecretHandler)
     })
 
-    // app ticket HMAC 路由（服务端对服务端，不走 challenge）
+    // [API路由] app ticket HMAC 路由（服务端对服务端，不走 challenge）
     router.register(async (router) => {
         router.addHook('onRequest', async (req) => {
             req.challenge = { enabled: false }
         })
+
         router.addHook('preHandler', appHook)
 
         // 生成临时 Ticket
@@ -81,11 +89,12 @@ export const appRouter = async (fastify: FastifyInstance, _options: FastifyPlugi
         )
     })
 
-    // introspect HMAC 路由（服务端对服务端，不走 challenge）
+    // [API路由] introspect HMAC 路由（服务端对服务端，不走 challenge）
     router.register(async (router) => {
         router.addHook('onRequest', async (req) => {
             req.challenge = { enabled: false }
         })
+
         router.addHook('preHandler', appHook)
         router.addHook('preHandler', introspectHook)
 

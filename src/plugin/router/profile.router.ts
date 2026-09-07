@@ -7,6 +7,7 @@ import {
     selectProfileHandler
 } from '@controller/profile.controller'
 import { sessionHook } from '@plugin/hook/session.hook'
+import { sessionPrimaryGuardHook } from '@plugin/hook/sessionPrimaryGuard.hook'
 import { sessionRequiredHook } from '@plugin/hook/sessionRequired.hook'
 import {
     profileAuthorizeAppRequestSchema,
@@ -22,13 +23,20 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod'
 export const profileRouter = async (fastify: FastifyInstance, _options: FastifyPluginOptions) => {
     const router = fastify.withTypeProvider<ZodTypeProvider>()
 
+    // [用户界面路由] Profile 管理和选择路由
+
     router.addHook('preHandler', sessionHook)
     router.addHook('preHandler', sessionRequiredHook)
 
     router.get('/list', fetchProfileListHandler)
     router.get('/id/:profile_id', { schema: { params: profileIdParamsSchema } }, fetchProfileHandler)
 
-    router.patch('/set-primary', { schema: { body: profileChangePrimaryRequestSchema } }, changePrimaryProfileHandler)
+    // 特殊路由 强制要求携带 PrimarySession
+    router.patch(
+        '/set-primary',
+        { schema: { body: profileChangePrimaryRequestSchema }, preHandler: sessionPrimaryGuardHook },
+        changePrimaryProfileHandler
+    )
 
     // Profile 选择接口，需要提供 Ticket
     router.post('/select', { schema: { body: profileSelectRequestSchema } }, selectProfileHandler)

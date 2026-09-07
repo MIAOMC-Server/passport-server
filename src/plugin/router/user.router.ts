@@ -1,5 +1,6 @@
 import { fetchCurrentProfileHandler, updateUserHandler } from '@controller/user.controller'
 import { sessionHook } from '@plugin/hook/session.hook'
+import { sessionPrimaryGuardHook } from '@plugin/hook/sessionPrimaryGuard.hook'
 import { sessionRequiredHook } from '@plugin/hook/sessionRequired.hook'
 import { userSettingsRequestSchema } from '@schema/user.schema'
 import { FastifyInstance, FastifyPluginAsync, FastifyPluginOptions } from 'fastify'
@@ -9,11 +10,18 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod'
 export const userRouter: FastifyPluginAsync = async (fastify: FastifyInstance, _options: FastifyPluginOptions) => {
     const router = fastify.withTypeProvider<ZodTypeProvider>()
 
+    // [用户界面路由] 用户信息和设置相关路由
+
     // 该 Hook 会在 req 对象上挂载 req.session 属性
     router.addHook('preHandler', sessionHook)
     router.addHook('preHandler', sessionRequiredHook)
 
     router.get('/me', fetchCurrentProfileHandler)
 
-    router.patch('/settings', { schema: { body: userSettingsRequestSchema } }, updateUserHandler)
+    // 特殊路由 强制要求携带 PrimarySession
+    router.patch(
+        '/settings',
+        { schema: { body: userSettingsRequestSchema }, preHandler: sessionPrimaryGuardHook },
+        updateUserHandler
+    )
 }

@@ -14,7 +14,6 @@ import {
 } from '@repo/profile.repo'
 import { readUserProfileList } from '@repo/user.repo'
 import { AuditService } from '@service/audit.service'
-import { syncPlayerGroupFromServer } from '@service/player.service'
 import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { lockOperation, unlockOperation } from '@util/lock.util'
@@ -395,52 +394,5 @@ export const findProfileByPlayerUUID = async (playerUUID: string) => {
         return structuredReturn(true, 200, 'Profile found by player', findResult.data)
     } catch (err) {
         return serviceErrorHandler(err, 'service/profile', 'Error finding profile by player')
-    }
-}
-
-/**
- * @deprecated This function is deprecated and will be removed in future versions. Please use syncPlayerGroupFromServer directly where needed.
- */
-export const syncProfileRoleFromRemoteByUser = async (userId: string) => {
-    logger.debug('service/profile', 'Syncing profile role from remote by user', { userId })
-
-    try {
-        const readResult = await findProfileListByUser(userId)
-        if (!readResult.status || !readResult.data)
-            return structuredReturn(
-                false,
-                readResult.code || 500,
-                readResult.message || 'Failed to read user profiles for syncing'
-            )
-
-        const profiles = readResult.data
-        for (const profile of profiles) {
-            if (!profile.playerId) {
-                logger.warn('service/profile', 'Profile found without associated playerId during sync', {
-                    profileId: profile.id
-                })
-
-                AuditService.recordAudit({
-                    action: 'system.process.error',
-                    details: {
-                        type: 'dataInconsistency',
-                        scope: 'service/profile.syncProfileRoleFromRemoteByUser',
-                        errorMessage: 'Data inconsistency: profile found without associated playerId during sync'
-                    }
-                })
-                continue
-            }
-
-            const syncResult = await syncPlayerGroupFromServer(profile.playerId)
-            if (!syncResult.status) {
-                logger.warn('service/profile', 'Failed to sync player group from server for profile', {
-                    profileId: profile.id,
-                    playerId: profile.playerId
-                })
-                continue
-            }
-        }
-    } catch (err) {
-        return serviceErrorHandler(err, 'service/profile', 'Error syncing profile role from remote by user')
     }
 }
