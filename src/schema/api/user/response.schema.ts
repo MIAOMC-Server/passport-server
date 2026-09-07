@@ -58,7 +58,7 @@ const userMePrimarySessionSchema = z.object({
 const userMeNonPrimarySessionSchema = z.object({
     is_primary: z.literal(false),
     user: displayUserDataSchema,
-    primary_profile: profileItemSchema,
+    profiles: z.array(profileItemSchema),
     session: currentSessionSchema.nullable()
 })
 
