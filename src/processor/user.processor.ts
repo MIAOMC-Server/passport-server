@@ -4,7 +4,7 @@ import { verifyPasswd } from '@service/auth.service'
 import { isEmailCanSend, sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { checkPasswd } from '@service/passwd.service'
-import { findPrimaryProfileByUser, findProfileListByUser } from '@service/profile.service'
+import { findProfileListByUser, findProfileWithPlayer } from '@service/profile.service'
 import { revokeAllSessionsForUser, SessionData } from '@service/session.service'
 import { editUser, findUser, isDataUnique } from '@service/user.service'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
@@ -49,16 +49,19 @@ export const processReadCurrent = async (sessionData: SessionData) => {
             createdAt: userData.createdAt
         }
 
-        let finalData: { isPrimary: boolean } & (
-            | { profiles: (Profile & { player?: Player | null })[] }
-            | { primaryProfile: Profile & { player?: Player | null } }
-        ) & {
-                user: DisplayUserData
-            } & { session: CurrentSessionData | null }
+        type FinalData = {
+            isPrimary: boolean
+            profiles: (Profile & { player?: Player | null })[]
+            user: DisplayUserData
+            session: CurrentSessionData | null
+        }
+
+        let finalData: FinalData
 
         // isPrimary 语义：primary session 由登录/注册直接创建，代表用户本人操作，因此返回全部 profiles；
         // 非 primary session（如通过 profileId 从 verifier 生成）仅返回主要 profile，
         // 供前端展示"你应该用哪个 Profile 登录"的安全提示。
+
         if (sessionData.isPrimary) {
             const myProfiles = await findProfileListByUser(userId)
             if (!myProfiles.status || !myProfiles.data)
@@ -67,6 +70,7 @@ export const processReadCurrent = async (sessionData: SessionData) => {
                     myProfiles.code || 500,
                     myProfiles.message || 'Failed to fetch user profiles'
                 )
+
             const safeProfiles = omitDeepKeys(myProfiles.data, ['deletedAt'])
 
             finalData = {
@@ -76,19 +80,25 @@ export const processReadCurrent = async (sessionData: SessionData) => {
                 session: sessionData.currentProfile ? (sessionData.currentProfile as CurrentSessionData) : null
             }
         } else {
-            const findResult = await findPrimaryProfileByUser(userId)
-            if (!findResult.status || !findResult.data)
-                return structuredReturn(
-                    false,
-                    findResult.code || 500,
-                    findResult.message || 'Failed to fetch primary profile'
-                )
+            let currentProfile: FinalData['profiles'] = []
 
-            const safeProfile = omitDeepKeys(findResult.data, ['deletedAt'])
+            if (sessionData.currentProfile && sessionData.currentProfile.profileId) {
+                const findResult = await findProfileWithPlayer(sessionData.currentProfile.profileId)
+                if (!findResult.status || !findResult.data)
+                    return structuredReturn(
+                        false,
+                        findResult.code || 500,
+                        findResult.message || 'Failed to fetch current profile'
+                    )
+
+                const safeProfile = omitDeepKeys(findResult.data, ['deletedAt'])
+                currentProfile = [safeProfile]
+            }
+
             finalData = {
                 isPrimary: false,
                 user: displayUserData,
-                primaryProfile: safeProfile,
+                profiles: currentProfile,
                 session: sessionData.currentProfile ? (sessionData.currentProfile as CurrentSessionData) : null
             }
         }

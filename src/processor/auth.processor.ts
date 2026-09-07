@@ -7,7 +7,7 @@ import { isEmailCanSend, sendEmail, sendOTPEmail, verifyOTP } from '@service/mai
 import { PassportGuard } from '@service/passportguard.service'
 import { checkPasswd } from '@service/passwd.service'
 import { findProfile } from '@service/profile.service'
-import { createSession, revokeAllSessionsForUser } from '@service/session.service'
+import { createSession, revokeAllSessionsForUser, SessionData } from '@service/session.service'
 import { findTicket, TicketData, updateTicketData } from '@service/ticket.service'
 import { editUser, isDataUnique, recordUserLastLogin } from '@service/user.service'
 import { createUser, findUser } from '@service/user.service'
@@ -214,7 +214,12 @@ export const processUserLogin = async (identifier: 'email' | 'username', value: 
     }
 }
 
-export const processProfileSelect = async (userId: string, profileId: string, ticket: string) => {
+export const processProfileSelect = async (
+    sessionData: SessionData,
+    userId: string,
+    profileId: string,
+    ticket: string
+) => {
     logger.debug('processor/auth', 'Processing profile selection', { profileId })
 
     let appId: string | undefined = undefined
@@ -245,6 +250,37 @@ export const processProfileSelect = async (userId: string, profileId: string, ti
             })
             PassportGuard.count('user.profile.selectThatNotBelongToUser')
             return structuredReturn(false, 403, 'This profile does not belong to the user')
+        }
+
+        // 检查当前 session 是否是 Primary Session，如果不是 Primary Session，则只允许选择当前 session 的 Profile
+        if (!sessionData.isPrimary) {
+            // 检查数据不一致
+            if (!sessionData.currentProfile || !sessionData.currentProfile.profileId) {
+                // 审计数据不一致错误
+                AuditService.recordAudit({
+                    action: 'system.process.error',
+                    details: {
+                        type: 'dataInconsistency',
+                        scope: 'processor/auth.processProfileSelect',
+                        errorMessage:
+                            'Current session does not have an associated profile, but is not a Primary Session'
+                    },
+                    userId: sessionData.userId
+                })
+
+                return structuredReturn(
+                    false,
+                    500,
+                    'Data inconsistency: current session does not have an associated profile'
+                )
+            }
+            // 检查当前 session 的 Profile 是否与请求的 Profile 相同，如果不同，则拒绝选择
+            if (sessionData.currentProfile?.profileId !== profileId)
+                return structuredReturn(
+                    false,
+                    403,
+                    'Only current profile can be selected, if you want to select another profile, please elevate current session first'
+                )
         }
 
         // 这里不做 Guard 评估了，毕竟已经登录了，选个配置文件而已，过于严格反而不好

@@ -1,6 +1,10 @@
 import { Profile } from '@generated/prisma/browser'
 import { processProfileSelect } from '@processor/auth.processor'
-import { processProfileAuthorizeApp, processProfileSelectFetchList } from '@processor/profile.processor'
+import {
+    processProfileAuthorizeApp,
+    processProfileFetchList,
+    processProfileSelectFetchList
+} from '@processor/profile.processor'
 import {
     ProfileAuthorizeAppRequest,
     ProfileChangePrimaryRequest,
@@ -9,7 +13,7 @@ import {
     ProfileSelectRequest
 } from '@schema/profile.schema'
 import { PassportGuard } from '@service/passportguard.service'
-import { findProfileListByUser, findProfileWithPlayer, transferPrimaryProfile } from '@service/profile.service'
+import { findProfileWithPlayer, transferPrimaryProfile } from '@service/profile.service'
 import { omitDeepKeys, structuredResponse } from '@util/common.util'
 import { controllerErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
@@ -55,17 +59,18 @@ export const fetchProfileListHandler = async (req: FastifyRequest, reply: Fastif
 
     const { session } = req
     // 经过 SessionRequiredHook 必然存在
-    const userId = session!.data.userId
+    const sessionData = session!.data
 
     try {
-        const findResult = await findProfileListByUser(userId)
+        const findResult = await processProfileFetchList(sessionData)
         if (!findResult.status || !findResult.data)
             return reply
                 .status(findResult.code || 500)
                 .send(structuredResponse(false, findResult.code || 500, 'Failed to fetch profile list'))
 
         const excluded = ['updatedAt', 'deletedAt'] as const satisfies readonly (keyof Profile)[]
-        const safeProfiles = findResult.data.map((profile) => omitDeepKeys(profile, excluded))
+
+        const safeProfiles = findResult.data['profiles'].map((profile) => omitDeepKeys(profile, excluded))
 
         return reply.send(structuredResponse(true, 200, 'Profile list fetched successfully', safeProfiles))
     } catch (error) {
@@ -166,9 +171,10 @@ export const selectProfileHandler = async (
 
     // 检查凭据完整性：没有 Session 不允许消费 Ticket，防止未登录用户滥用 Ticket 进行 Profile 选择
     const userId = req.session!.data!.userId
+    const sessionData = req.session!.data!
 
     try {
-        const selectResult = await processProfileSelect(userId, profile_id, ticket)
+        const selectResult = await processProfileSelect(sessionData, userId, profile_id, ticket)
         if (!selectResult.status || !selectResult.data)
             return reply
                 .status(selectResult.code || 500)
