@@ -149,11 +149,19 @@ export const logoutHandler = async (req: FastifyRequest<{ Body?: AuthLogoutReque
     logger.debug('controller/auth', 'Logout handler triggered', { url: req.url, method: req.method })
 
     const { all } = req.body || {}
+    const sessionData = req.session?.data
+
     try {
         if (!req.session || !req.session.data.userId)
             return reply.status(401).send(structuredResponse(false, 401, 'User is not logged in'))
 
         if (all) {
+            // 不允许次要 session 执行全局登出操作
+            if (!sessionData?.isPrimary)
+                return reply
+                    .status(403)
+                    .send(structuredResponse(false, 403, 'Only primary sessions can revoke all sessions for a user'))
+
             const [revokeIntrospectResult, revokeSessionResult] = await Promise.all([
                 revokeAllIntrospectsForUser(req.session.data.userId),
                 revokeAllSessionsForUser(req.session.data.userId)

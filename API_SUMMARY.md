@@ -23,9 +23,9 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 ```
 
 - **Controller** — 接收请求、参数校验、返回响应
-- **Processor** — 组合多个 Service 完成完整业务流程
-- **Service** — 单一职责的领域服务（认证、Session、Token、邮件等）
-- **Repo** — 数据库访问层，封装 Prisma 操作
+- **Processor** — 组合多个 Service 完成完整业务流程（如用例编排、会话鉴权）
+- **Service** — 单一职责的纯粹领域服务（认证、Session、Token、邮件等原子操作）
+- **Repo** — 数据库与缓存访问层，封装 Prisma 与 Redis 操作
 
 ### 数据模型
 
@@ -50,51 +50,64 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 1. 认证模块 (`/auth`)
 
-| 方法   | 路径                           | 说明                                          | 认证       |
-| ------ | ------------------------------ | --------------------------------------------- | ---------- |
-| `POST` | `/api/v1/auth/register`        | 用户注册（支持 OTP 邮箱验证）                 | ❌         |
-| `POST` | `/api/v1/auth/login`           | 用户登录（邮箱或用户名 + 密码）               | ❌         |
-| `POST` | `/api/v1/auth/logout`          | 用户登出（支持 `{ all: true }` 登出所有设备） | ✅ Session |
-| `GET`  | `/api/v1/auth/logout`          | 用户登出（GET 方式）                          | ✅ Session |
-| `GET`  | `/api/v1/auth/check`           | 检查当前是否已登录                            | ✅ Session |
-| `POST` | `/api/v1/auth/find-password`   | 找回密码（通过邮箱发送 OTP 重置）             | ❌         |
-| `POST` | `/api/v1/auth/session/elevate` | Session 提升（用于敏感操作）                  | ✅ Session |
+| 方法   | 路径                           | 说明                                           | 认证            |
+| ------ | ------------------------------ | ---------------------------------------------- | --------------- |
+| `POST` | `/api/v1/auth/register`        | 用户注册（支持 OTP 邮箱验证）                  | ❌              |
+| `POST` | `/api/v1/auth/login`           | 用户登录（邮箱或用户名 + 密码）                | ❌              |
+| `POST` | `/api/v1/auth/logout`          | 用户登出（支持 `{ all: true }` 登出所有设备）  | ✅ Session      |
+| `GET`  | `/api/v1/auth/logout`          | 用户登出（GET 方式）                           | ✅ Session      |
+| `GET`  | `/api/v1/auth/check`           | 检查当前是否已登录                             | ✅ Session 可选 |
+| `POST` | `/api/v1/auth/find-password`   | 找回密码（通过邮箱发送 OTP 重置）              | ❌              |
+| `POST` | `/api/v1/auth/session/elevate` | Session 提升（输入密码提升为 Primary Session） | ✅ Session      |
+| `POST` | `/api/v1/auth/logout`          | 用户登出（`{ all: true }` 全局登出需 Primary Session） | ✅ Session      |
+| `GET`  | `/api/v1/auth/logout`          | 用户登出（GET 方式，仅注销当前会话）                   | ✅ Session      |
+| `GET`  | `/api/v1/auth/check`           | 检查当前是否已登录                                    | ✅ Session 可选 |
+| `POST` | `/api/v1/auth/find-password`   | 找回密码（通过邮箱发送 OTP 重置）                     | ❌              |
+| `POST` | `/api/v1/auth/session/elevate` | Session 提升（输入密码提升为 Primary Session）        | ✅ Session      |
 
 ### 2. 用户模块 (`/user`)
 
-| 方法    | 路径                    | 说明                                            | 认证       |
-| ------- | ----------------------- | ----------------------------------------------- | ---------- |
-| `GET`   | `/api/v1/user/me`       | 获取当前登录用户的 Profile 信息                 | ✅ Session |
-| `PATCH` | `/api/v1/user/settings` | 更新用户设置（邮箱/密码/显示名，支持 OTP 验证） | ✅ Session |
+| 方法    | 路径                    | 说明                                              | 认证                   |
+| ------- | ----------------------- | ------------------------------------------------- | ---------------------- |
+| `GET`   | `/api/v1/user/me`       | 获取当前登录用户及 Profile 概要（非主会话沙盒化） | ✅ Session             |
+| `PATCH` | `/api/v1/user/settings` | 更新用户设置（邮箱/密码/显示名，支持 OTP 验证）   | ✅ **Primary Session** |
 
 ### 3. Profile 模块 (`/profile`)
 
-| 方法    | 路径                                | 说明                                        | 认证       |
-| ------- | ----------------------------------- | ------------------------------------------- | ---------- |
-| `GET`   | `/api/v1/profile/list`              | 获取当前用户的 Profile 列表                 | ✅ Session |
-| `GET`   | `/api/v1/profile/id/:profile_id`    | 根据 ID 获取 Profile 详情（含 Player 信息） | ✅ Session |
-| `PATCH` | `/api/v1/profile/set-primary`       | 设置主 Profile                              | ✅ Session |
-| `POST`  | `/api/v1/profile/select`            | 选择 Profile（需提供 Ticket）               | ✅ Session |
-| `GET`   | `/api/v1/profile/select/fetch-list` | 获取可选的 Profile 列表                     | ✅ Session |
-| `POST`  | `/api/v1/profile/authorize`         | 授权应用访问 Profile                        | ✅ Session |
+| 方法    | 路径                                | 说明                                              | 认证                   |
+| ------- | ----------------------------------- | ------------------------------------------------- | ---------------------- |
+| `GET`   | `/api/v1/profile/list`              | 获取 Profile 列表（非 Primary 会话仅返回自身）    | ✅ Session             |
+| `GET`   | `/api/v1/profile/id/:profile_id`    | 根据 ID 获取 Profile 详情（含 Player 信息）       | ✅ Session             |
+| `PATCH` | `/api/v1/profile/set-primary`       | 设置主 Profile                                    | ✅ **Primary Session** |
+| `POST`  | `/api/v1/profile/select`            | 选择 Profile（需提供 Ticket，非主会话仅限选自身） | ✅ Session             |
+| `GET`   | `/api/v1/profile/select/fetch-list` | 获取可选的 Profile 列表（含各角色授权状态）       | ✅ Session             |
+| `POST`  | `/api/v1/profile/authorize`         | 授权应用访问 Profile                              | ✅ Session             |
+| 方法    | 路径                                | 说明                                                 | 认证                   |
+| ------- | ----------------------------------- | ---------------------------------------------------- | ---------------------- |
+| `GET`   | `/api/v1/profile/list`              | 获取 Profile 列表（非 Primary 会话仅返回自身）       | ✅ Session             |
+| `GET`   | `/api/v1/profile/id/:profile_id`    | 获取 Profile 详情（非 Primary 会话仅限查询自身）     | ✅ Session             |
+| `PATCH` | `/api/v1/profile/set-primary`       | 设置主 Profile                                       | ✅ **Primary Session** |
+| `POST`  | `/api/v1/profile/select`            | 选择 Profile（需提供 Ticket，非主会话仅限选自身）    | ✅ Session             |
+| `GET`   | `/api/v1/profile/select/fetch-list` | 获取可选的 Profile 列表（含各角色授权状态）          | ✅ Session             |
+| `POST`  | `/api/v1/profile/authorize`         | 授权应用访问 Profile（非主会话仅限授权自身）         | ✅ Session             |
 
 ### 4. 应用管理与 Ticket 模块 (`/app`)
 
-| 方法    | 路径                                 | 说明                               | 认证                |
-| ------- | ------------------------------------ | ---------------------------------- | ------------------- |
-| `POST`  | `/api/v1/app/create`                 | 创建新应用                         | ✅ Session          |
-| `GET`   | `/api/v1/app/list`                   | 获取当前用户的应用列表             | ✅ Session          |
-| `GET`   | `/api/v1/app/read-ticket`            | 通过 Ticket 获取关联的 App 信息    | ✅ Session          |
-| `POST`  | `/api/v1/app/ticket/generate`        | 生成 App Ticket（需 App 身份认证） | ✅ App              |
-| `POST`  | `/api/v1/app/ticket/redeem`          | 兑换 App Ticket（需 App 身份认证） | ✅ App              |
-| `GET`   | `/api/v1/app/introspect/redeem`      | 验证 Introspect Token 有效性       | ✅ App + Introspect |
-| `GET`   | `/api/v1/app/introspect/rotate`      | 轮换 Introspect Token              | ✅ App + Introspect |
-| `GET`   | `/api/v1/app/pairwise/resolve-email` | 通过 Pairwise ID 解析真实邮箱      | ✅ App              |
-| `GET`   | `/api/v1/app/:appId`                 | 获取应用详情                       | ✅ Session          |
-| `PATCH` | `/api/v1/app/:appId/edit`            | 编辑应用信息                       | ✅ Session          |
-| `POST`  | `/api/v1/app/:appId/delete`          | 删除应用                           | ✅ Session          |
-| `POST`  | `/api/v1/app/:appId/transfer`        | 转移应用所有权                     | ✅ Session          |
-| `POST`  | `/api/v1/app/:appId/rotate-secret`   | 轮换应用密钥                       | ✅ Session          |
+| 方法    | 路径                                 | 说明                               | 认证                   |
+| ------- | ------------------------------------ | ---------------------------------- | ---------------------- |
+| `GET`   | `/api/v1/app/read-ticket`            | 通过 Ticket 获取关联的 App 信息    | ✅ Session             |
+| `POST`  | `/api/v1/app/create`                 | 创建新应用（限额 5 个，非 MEMBER） | ✅ **Primary Session** |
+| `GET`   | `/api/v1/app/list`                   | 获取当前用户的应用列表             | ✅ **Primary Session** |
+| `GET`   | `/api/v1/app/:appId`                 | 获取应用详情                       | ✅ **Primary Session** |
+| `PATCH` | `/api/v1/app/:appId/edit`            | 编辑应用信息                       | ✅ **Primary Session** |
+| `POST`  | `/api/v1/app/:appId/delete`          | 删除应用                           | ✅ **Primary Session** |
+| `POST`  | `/api/v1/app/:appId/transfer`        | 转移应用所有权（需验证主密码）     | ✅ **Primary Session** |
+| `POST`  | `/api/v1/app/:appId/rotate-secret`   | 轮换应用密钥                       | ✅ **Primary Session** |
+| `POST`  | `/api/v1/app/ticket/generate`        | 生成 App Ticket（需 App 身份认证） | ✅ App                 |
+| `POST`  | `/api/v1/app/ticket/redeem`          | 兑换 App Ticket（需 App 身份认证） | ✅ App                 |
+| `GET`   | `/api/v1/app/introspect/redeem`      | 验证 Introspect Token 有效性       | ✅ App + Introspect    |
+| `GET`   | `/api/v1/app/introspect/rotate`      | 轮换 Introspect Token              | ✅ App + Introspect    |
+| `GET`   | `/api/v1/app/pairwise/resolve-email` | 通过 Pairwise ID 解析真实邮箱      | ✅ App                 |
 
 ### 5. 玩家绑定模块 (`/bind`)
 
@@ -121,13 +134,13 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### Auth — 注册 `/api/v1/auth/register`
 
-- **Body**: `{ data: { email, password, username? }, OTP? }`
+- **Body**: `{ data: { email, password, username? }, otp? }`
 - **流程**:
-    1. 首次请求：校验邮箱/密码格式 → 发送 OTP 验证邮件 → 返回 `{ sent_otp: true }`
-    2. 带 OTP 请求：创建用户 → 自动登录 → 设置 Session Cookie → 返回用户信息
+    1. 首次请求：校验邮箱/密码格式 → 发送 OTP 验证邮件 → 返回 `{ sentOTP: true }` (HTTP 202)
+    2. 带 `otp` 请求：创建用户 → 自动登录 → 设置 Session Cookie → 返回用户信息
 - **返回**:
-    - OTP 已发送: `{ sent_otp: true }`
-    - 注册成功: `{ user_id, username, email }`
+    - OTP 已发送: `{ sentOTP: true }`（HTTP 202）
+    - 注册成功: `{ user_id, username, email }`（HTTP 200）
 
 ### Auth — 登录 `/api/v1/auth/login`
 
@@ -138,69 +151,162 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 - **Body**（可选）: `{ all?: boolean }`
 - `all: true` — 撤销该用户所有 Session 和 Introspect Token
+- `all: true` — 撤销该用户所有 Session 和 Introspect Token（**仅限 Primary Session**，非 Primary 会话返回 HTTP 403）
 - `all: false` / 无 — 仅撤销当前 Session
+- **返回**: `{ all }`
 
 ### Auth — 找回密码 `/api/v1/auth/find-password`
 
-- **Body**: `{ identifier, value, newPasswd, OTP? }`
+- **Body**: `{ identifier, value, new_password, otp? }`
     - `identifier`: `'email'` 或 `'username'`，指定 `value` 的类型
 - **流程**: 发送 OTP → 验证后重置密码
 - **返回**:
-    - OTP 已发送: `{ sent_otp: true }`
-    - 密码已重置: `{ updated: true }`
+    - OTP 已发送: `{ sentOTP: true }`（HTTP 202）
+    - 密码已重置: `{ updated: true }`（HTTP 200）
 
 ### Auth — 检查登录状态 `/api/v1/auth/check`
 
 - **认证**: Session（可选）
-- **返回**: `{ is_login: true/false }`
+- **返回**:
+    - 已登录: HTTP 200 `{ isLogin: true }`
+    - 未登录: HTTP 200 `{ isLogin: false }`
+
+### Auth — Session 提升 `/api/v1/auth/session/elevate`
+
+- **Body**: `{ password: string }`
+- **认证**: ✅ Session
+- **说明**: 验证主账号密码后，将当前 Non-Primary 会话提升为 Primary 会话（`isPrimary: true`），以便执行敏感操作
+- **返回**: HTTP 200 `Session elevated successfully`
 
 ### User — 获取当前用户 `/api/v1/user/me`
 
-- **认证**: Session
-- **返回**: 根据 Session 类型返回不同数据
-    - Primary Session：返回全部 Profile 列表
-    - 非 Primary Session：仅返回主 Profile
+- **认证**: ✅ Session
+- **返回**: `{ isPrimary, user, profiles, session }`
+    - `isPrimary`: 当前会话是否为主会话
+    - `user`: 用户基础信息（`id`, `status`, `email`, `username`, `displayName`, `globalRole`, `lastLoginAt`, `createdAt`）
+    - `profiles`: 角色数组
+        - **Primary Session**：返回用户绑定的全部 Profile 列表
+        - **非 Primary Session**：受沙盒保护，仅返回当前会话绑定的单一 Profile（`[currentProfile]`）
+    - `session`: 当前会话绑定的角色与玩家概要信息（`profileId`, `isPrimary`, `associatedPlayer`），Web 登录无绑定时为 `null`
 
 ### User — 更新设置 `/api/v1/user/settings`
 
-- **Body**: `{ updates: { email?, password?, display_name? }, credentials }`
-- 每次只能更新一个字段，敏感字段变更需 OTP 验证
+- **Body**: `{ updates: { email?, password?, display_name? }, credentials? }`
+- **认证**: ✅ **Primary Session**（非 Primary 会话将被 `sessionPrimaryGuardHook` 拦截为 403）
+- 每次只能更新一个字段，敏感字段变更需通过 `credentials` 提供 OTP 或密码验证
 - **返回**:
-    - OTP 已发送: `{ sent_otp: true }`
-    - 更新成功: `{ updated: true }`
+    - OTP 已发送: `{ sentOTP: true }`（HTTP 202）
+    - 更新成功: `{ updated: true }`（HTTP 200）
+
+### Profile — Profile 列表 `/api/v1/profile/list`
+
+- **认证**: ✅ Session
+- **返回**: 安全过滤后的 Profile 列表数组（已剔除 `updatedAt`, `deletedAt` 等内部字段）
+    - **Primary Session**：返回该用户名下的所有 Profile
+    - **非 Primary Session**：仅返回当前 Session 绑定的单一 Profile（沙盒隔离保护）
+
+### Profile — Profile 详情 `/api/v1/profile/id/:profile_id`
+
+- **Params**: `profile_id` — Profile UUID
+- **认证**: ✅ Session
+- **限制**: 只能查看属于当前用户的 Profile 详情
+- **限制**: 只能查看属于当前用户的 Profile 详情；**非 Primary Session 仅允许查看当前绑定的 Profile，请求其他 Profile 返回 HTTP 403**
+- **返回**: Profile 详细信息及关联的 Player 数据
+
+### Profile — 设置主 Profile `/api/v1/profile/set-primary`
+
+- **Body**: `{ profile_id: string }`
+- **认证**: ✅ **Primary Session**
+- **说明**: 将指定 Profile 切换为主身份（原 Primary Profile 会自动降为普通 Profile）
+- **返回**: HTTP 200 `Primary profile changed successfully`
 
 ### Profile — 选择 Profile `/api/v1/profile/select`
 
 - **Body**: `{ ticket, profile_id }`
-- **认证**: Session
+- **认证**: ✅ Session
 - **流程**: 用户在子应用授权跳转时选择本次使用的 Profile，生成 Introspect Token 并写入 Ticket
+- **权限限制**: 非 Primary Session 限制只能选择当前 Session 绑定的 Profile，尝试跨角色选择其他 Profile 将被直接 403 拒绝
 - **返回**:
     - 已授权: `{ redirect: "..." }`，前端据此执行跳转
     - 未授权: `{ not_authorized: true }`，提示用户需要先授权该应用
 
+### Profile — 获取可选 Profile 列表 `/api/v1/profile/select/fetch-list`
+
+- **Query**: `{ ticket }`
+- **认证**: ✅ Session
+- **返回**:
+    - **Primary Session**: `{ is_primary: true, profiles: [...] }`（返回名下所有角色及其对当前 App 的授权状态）
+    - **非 Primary Session**: `{ is_primary: false, profiles: [...] }`（仅返回当前绑定的角色及其授权状态）
+
+### Profile — 授权应用访问 Profile `/api/v1/profile/authorize`
+
+- **Body**: `{ ticket, profile_id, redirect_url? }`
+- **认证**: ✅ Session
+- **限制**: **非 Primary Session 仅允许授权自身绑定的 Profile，尝试授权其他 Profile 返回 HTTP 403**
+- **说明**: 显式授权指定 Profile 访问当前应用
+- **返回**: `{ redirect_url?: string }`
+
+### App — 通过 Ticket 获取 App 信息 `/api/v1/app/read-ticket`
+
+- **Query**: `{ ticket }`
+- **认证**: ✅ Session（任何有效会话均可，包含非 Primary 会话）
+- **流程**: 通过 Ticket 查找关联的 App，返回 App 基本公开信息（不含 secret），供授权界面展示
+- **返回**: `{ app: { id, name, appUrl, description, appIcon, scopes } }`
+
 ### App — 创建应用 `/api/v1/app/create`
 
-- **Body**: `{ name, url, description?, iconURL?, callback_urls? }`
+- **Body**: `{ name, description, url, scopes, icon_url?, pairwise?, callback_urls? }`
     - `name`: 1–100 字符
-    - `url`: 有效的 URL
-    - `description`: 可选，最多 500 字符
-    - `iconURL`: 可选，有效的 URL
+    - `description`: 必填，1–500 字符
+    - `url`: 有效的应用主页 URL
+    - `scopes`: 必填，字符串数组（最多 20 个）
+    - `icon_url`: 可选，有效的应用图标 URL
+    - `pairwise`: 可选，布尔值（默认为 `true`，开启一对一匿名标识）
     - `callback_urls`: 可选，有效的 URL 数组（最多 20 个），用于 OAuth redirect_uri 白名单
-- **认证**: Session（需 Primary Session）
+- **认证**: ✅ **Primary Session**
 - **限制**: `MEMBER` 角色不可创建，每个用户最多 5 个应用
 - **返回**: `{ app_id, secret }`，HTTP 201
 
 ### App — 应用列表 `/api/v1/app/list`
 
-- **认证**: Session
+- **认证**: ✅ **Primary Session**
 - **返回**: 当前用户名下的应用列表（最多 20 条）
 
-### App — 通过 Ticket 获取 App 信息 `/api/v1/app/read-ticket`
+### App — 获取应用详情 `/api/v1/app/:appId`
 
-- **Query**: `{ ticket }`
-- **认证**: Session
-- **流程**: 通过 Ticket 查找关联的 App，返回 App 基本信息（不含 secret）
-- **返回**: `{ app: { id, name, description, appIcon, scopes } }`
+- **Params**: `appId` — 应用 ID
+- **认证**: ✅ **Primary Session**
+- **限制**: 只能查看自己拥有的应用
+- **返回**: 应用详细信息
+
+### App — 编辑应用 `/api/v1/app/:appId/edit`
+
+- **Body**: `{ app_patch: { name?, description?, icon_url?, app_url?, callback_urls? } }`
+    - `callback_urls`: 有效的 URL 数组（最多 20 个），用于更新 OAuth redirect_uri 白名单
+- **认证**: ✅ **Primary Session**
+- **限制**: 只能编辑自己拥有的应用
+- **返回**: 更新后的应用信息
+
+### App — 转移应用 `/api/v1/app/:appId/transfer`
+
+- **Body**: `{ target: { type: 'email' | 'userId', value: string }, password: string }`
+- **认证**: ✅ **Primary Session**
+- **限制**: 只能转移自己拥有的应用，必须校验当前操作者的主账号密码
+- **返回**: 转移成功响应
+
+### App — 轮换密钥 `/api/v1/app/:appId/rotate-secret`
+
+- **认证**: ✅ **Primary Session**
+- **限制**: 只能轮换自己拥有的应用密钥
+- **返回**: `{ secret }`（新的应用密钥）
+
+### App — 删除应用 `/api/v1/app/:appId/delete`
+
+- **Params**: `appId` — 应用 ID
+- **Body**（可选）: `{ otp?: string }`（敏感操作可能需要 OTP 验证）
+- **认证**: ✅ **Primary Session**
+- **限制**: 只能删除自己拥有的应用
+- **返回**: 删除结果
 
 ### App — Ticket 生成 `/api/v1/app/ticket/generate`
 
@@ -234,42 +340,6 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **认证**: App Hook（HMAC-SHA256 签名验证）
 - **返回**: `{ email }`（解析后的真实邮箱地址）
 - **注意**: 只能解析本 App 关联的 Pairwise 标识
-
-### App — 获取应用详情 `/api/v1/app/:appId`
-
-- **Params**: `appId` — 应用 ID
-- **认证**: ✅ Session
-- **限制**: 只能查看自己拥有的应用
-- **返回**: 应用详细信息
-
-### App — 编辑应用 `/api/v1/app/:appId/edit`
-
-- **Body**: `{ app_patch: { name?, description?, icon_url?, app_url?, callback_urls? } }`
-    - `callback_urls`: 有效的 URL 数组（最多 20 个），用于更新 OAuth redirect_uri 白名单
-- **认证**: ✅ Session
-- **限制**: 只能编辑自己拥有的应用
-- **返回**: 更新后的应用信息
-
-### App — 转移应用 `/api/v1/app/:appId/transfer`
-
-- **Body**: `{ target: { type: 'email' | 'user_id', value: string } }`
-- **认证**: ✅ Session
-- **限制**: 只能转移自己拥有的应用
-- **返回**: 转移结果
-
-### App — 轮换密钥 `/api/v1/app/:appId/rotate-secret`
-
-- **认证**: ✅ Session
-- **限制**: 只能轮换自己拥有的应用密钥
-- **返回**: `{ secret }`（新的应用密钥）
-
-### App — 删除应用 `/api/v1/app/:appId/delete`
-
-- **Params**: `appId` — 应用 ID
-- **Body**（可选）: `{ otp?: string }`（敏感操作可能需要 OTP 验证）
-- **认证**: ✅ Session
-- **限制**: 只能删除自己拥有的应用
-- **返回**: 删除结果
 
 ### Verifier — 验证 `/api/v1/verifier`
 
@@ -335,13 +405,6 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **返回**: `{ verified: true, expired_at }`
 - **风控**: 失败次数过多触发 `PassportGuard` 计数，可能被限流（429）或要求更高难度挑战
 
-### Auth — Session 提升 `/api/v1/auth/session/elevate`
-
-- **Body**: `{ password: string }`
-- **认证**: ✅ Session
-- **说明**: 将当前 Session 提升为 elevated 权限（用于敏感操作）
-- **返回**: `{ elevated: true }`
-
 ### Challenge Hook — 自动质询
 
 - **触发条件**: `PassportGuard` 评估结果为 `requiresChallenge: true`
@@ -358,14 +421,16 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ## 中间件与 Hook
 
-| Hook             | 说明                                                                                           | 挂载位置                                                                                          |
-| ---------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `globalHook`     | 全局请求拦截，设置请求上下文（IP/UA/RequestID），PassportGuard IP 封禁检查                     | 所有请求                                                                                          |
-| `sessionHook`    | 从 Cookie 解析并验证 Session，挂载 `req.session`，支持自动轮换                                 | `/auth/*`, `/user/*`, `/profile/*`, `/bind/*` 等                                                  |
-| `appHook`        | 通过 HMAC-SHA256 签名验证 App 身份，挂载 `req.app`                                             | `/app/ticket/*`, `/app/introspect/*`, `/app/pairwise/*`                                           |
-| `introspectHook` | 验证 Introspect Token，检查 App 归属与有效期，挂载 `req.introspect`                            | `/app/introspect/*`                                                                               |
-| `bindHook`       | 从 Cookie 读取并验证 Bind Session Token，挂载 `req.bind`                                       | `/bind/*`                                                                                         |
-| `challengeHook`  | 当 PassportGuard 判定需要质询时，验证 `passport-challenge-passkey` Cookie，无效则返回 HTTP 999 | 全局 preHandler，可通过子路由 `addHook('onRequest')` 设 `req.challenge = { enabled: false }` 关闭 |
+| Hook                      | 说明                                                                                           | 挂载位置                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `globalHook`              | 全局请求拦截，设置请求上下文（IP/UA/RequestID），PassportGuard IP 封禁检查                     | 所有请求                                                                                          |
+| `sessionHook`             | 从 Cookie 解析并验证 Session，挂载 `req.session`，支持自动轮换                                 | `/auth/*`, `/user/*`, `/profile/*`, `/bind/*` 等                                                  |
+| `sessionRequiredHook`     | 校验请求必须携带有效的已登录 Session，未登录返回 HTTP 401                                      | 所有需要登录态的路由                                                                              |
+| `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/profile/set-primary`, `/app/*` 管理路由                                       |
+| `appHook`                 | 通过 HMAC-SHA256 签名验证 App 身份，挂载 `req.app`                                             | `/app/ticket/*`, `/app/introspect/*`, `/app/pairwise/*`                                           |
+| `introspectHook`          | 验证 Introspect Token，检查 App 归属与有效期，挂载 `req.introspect`                            | `/app/introspect/*`                                                                               |
+| `bindHook`                | 从 Cookie 读取并验证 Bind Session Token，挂载 `req.bind`                                       | `/bind/*`                                                                                         |
+| `challengeHook`           | 当 PassportGuard 判定需要质询时，验证 `passport-challenge-passkey` Cookie，无效则返回 HTTP 999 | 全局 preHandler，可通过子路由 `addHook('onRequest')` 设 `req.challenge = { enabled: false }` 关闭 |
 
 ## 响应格式
 

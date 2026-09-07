@@ -33,7 +33,13 @@ export const fetchProfileHandler = async (req: FastifyRequest<{ Params: ProfileI
     if (!req.params.profile_id)
         return reply.status(400).send(structuredResponse(false, 400, 'Invalid Request: Missing profile ID'))
 
+    // 检查当前 Session 是否为 Primary Session，如果不是则进行额外检查，确保当前 Session 绑定的 Profile 与请求获取的 Profile 一致
     const profileId = req.params.profile_id
+    if (!sessionData.isPrimary && sessionData.currentProfile?.profileId !== profileId)
+        return reply
+            .status(403)
+            .send(structuredResponse(false, 403, 'Forbidden: Cannot fetch profile with secondary session'))
+
     try {
         const findResult = await findProfileWithPlayer(profileId)
         if (!findResult.status || !findResult.data)
@@ -124,13 +130,17 @@ export const profileAuthorizeAppHandler = async (
 ) => {
     logger.debug('controller/profile', 'Received app authorization request', { url: req.url, method: req.method })
     const { session } = req
+
     // 经过 SessionRequiredHook 必然存在
     const sessionData = session!.data
 
     const { profile_id, ticket } = req.body
+
     if (!profile_id || !ticket)
         return reply.status(400).send(structuredResponse(false, 400, 'Invalid Request: Missing profile ID or ticket'))
+
     const redirectTo = req.body.redirect_url
+
     try {
         // 这里直接调用 service 层的授权函数，service 层会处理重复授权的情况
         const authResult = await processProfileAuthorizeApp(ticket, profile_id, sessionData)

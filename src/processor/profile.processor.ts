@@ -40,7 +40,9 @@ export const processProfileAuthorizeApp = async (ticket: string, profileId: stri
         const checkProfileResult = await findProfile(profileId)
         if (!checkProfileResult.status)
             return structuredReturn(false, checkProfileResult.code, checkProfileResult.message)
+
         if (!checkProfileResult.data) return structuredReturn(false, 404, 'Profile not found')
+
         if (checkProfileResult.data.userId !== sessionData.userId) {
             PassportGuard.count('user.profile.authorizeThatNotBelongToUser')
             AuditService.recordSecurityLog({
@@ -50,7 +52,33 @@ export const processProfileAuthorizeApp = async (ticket: string, profileId: stri
                     userId: sessionData.userId
                 }
             })
+
             return structuredReturn(false, 403, 'You can only authorize profiles that belong to your account')
+        }
+
+        // 检查 当前 Session 是否为 Primary Session，如果不是则进行额外检查，确保当前 Session 绑定的 Profile 与请求授权的 Profile 一致
+        if (!sessionData.isPrimary) {
+            if (!sessionData.currentProfile) {
+                AuditService.recordAudit({
+                    action: 'system.process.error',
+                    details: {
+                        type: 'dataInconsistency',
+                        scope: 'processor/profile.processProfileAuthorizeApp',
+                        errorMessage:
+                            'Current session does not have an associated profile, but is not a Primary Session'
+                    },
+                    userId: sessionData.userId
+                })
+                return structuredReturn(false, 500, 'Data inconsistency: Non-primary session without a current profile')
+            }
+
+            // 检查 当前 Session 绑定的 Profile 是否与请求授权的 Profile 一致
+            if (sessionData.currentProfile.profileId !== profileId)
+                return structuredReturn(
+                    false,
+                    403,
+                    'You can only authorize the profile associated with your current session'
+                )
         }
 
         // 执行授权
