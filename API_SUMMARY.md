@@ -50,20 +50,15 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 1. 认证模块 (`/auth`)
 
-| 方法   | 路径                           | 说明                                           | 认证            |
-| ------ | ------------------------------ | ---------------------------------------------- | --------------- |
-| `POST` | `/api/v1/auth/register`        | 用户注册（支持 OTP 邮箱验证）                  | ❌              |
-| `POST` | `/api/v1/auth/login`           | 用户登录（邮箱或用户名 + 密码）                | ❌              |
-| `POST` | `/api/v1/auth/logout`          | 用户登出（支持 `{ all: true }` 登出所有设备）  | ✅ Session      |
-| `GET`  | `/api/v1/auth/logout`          | 用户登出（GET 方式）                           | ✅ Session      |
-| `GET`  | `/api/v1/auth/check`           | 检查当前是否已登录                             | ✅ Session 可选 |
-| `POST` | `/api/v1/auth/find-password`   | 找回密码（通过邮箱发送 OTP 重置）              | ❌              |
-| `POST` | `/api/v1/auth/session/elevate` | Session 提升（输入密码提升为 Primary Session） | ✅ Session      |
+| 方法   | 路径                           | 说明                                                   | 认证            |
+| ------ | ------------------------------ | ------------------------------------------------------ | --------------- |
+| `POST` | `/api/v1/auth/register`        | 用户注册（支持 OTP 邮箱验证）                          | ❌              |
+| `POST` | `/api/v1/auth/login`           | 用户登录（邮箱或用户名 + 密码）                        | ❌              |
 | `POST` | `/api/v1/auth/logout`          | 用户登出（`{ all: true }` 全局登出需 Primary Session） | ✅ Session      |
 | `GET`  | `/api/v1/auth/logout`          | 用户登出（GET 方式，仅注销当前会话）                   | ✅ Session      |
-| `GET`  | `/api/v1/auth/check`           | 检查当前是否已登录                                    | ✅ Session 可选 |
-| `POST` | `/api/v1/auth/find-password`   | 找回密码（通过邮箱发送 OTP 重置）                     | ❌              |
-| `POST` | `/api/v1/auth/session/elevate` | Session 提升（输入密码提升为 Primary Session）        | ✅ Session      |
+| `GET`  | `/api/v1/auth/check`           | 检查当前是否已登录                                     | ✅ Session 可选 |
+| `POST` | `/api/v1/auth/find-password`   | 找回密码（通过邮箱发送 OTP 重置）                      | ❌              |
+| `POST` | `/api/v1/auth/session/elevate` | Session 提升（输入密码提升为 Primary Session）         | ✅ Session      |
 
 ### 2. 用户模块 (`/user`)
 
@@ -77,19 +72,11 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | 方法    | 路径                                | 说明                                              | 认证                   |
 | ------- | ----------------------------------- | ------------------------------------------------- | ---------------------- |
 | `GET`   | `/api/v1/profile/list`              | 获取 Profile 列表（非 Primary 会话仅返回自身）    | ✅ Session             |
-| `GET`   | `/api/v1/profile/id/:profile_id`    | 根据 ID 获取 Profile 详情（含 Player 信息）       | ✅ Session             |
+| `GET`   | `/api/v1/profile/id/:profile_id`    | 获取 Profile 详情（非 Primary 会话仅限查询自身）  | ✅ Session             |
 | `PATCH` | `/api/v1/profile/set-primary`       | 设置主 Profile                                    | ✅ **Primary Session** |
 | `POST`  | `/api/v1/profile/select`            | 选择 Profile（需提供 Ticket，非主会话仅限选自身） | ✅ Session             |
 | `GET`   | `/api/v1/profile/select/fetch-list` | 获取可选的 Profile 列表（含各角色授权状态）       | ✅ Session             |
-| `POST`  | `/api/v1/profile/authorize`         | 授权应用访问 Profile                              | ✅ Session             |
-| 方法    | 路径                                | 说明                                                 | 认证                   |
-| ------- | ----------------------------------- | ---------------------------------------------------- | ---------------------- |
-| `GET`   | `/api/v1/profile/list`              | 获取 Profile 列表（非 Primary 会话仅返回自身）       | ✅ Session             |
-| `GET`   | `/api/v1/profile/id/:profile_id`    | 获取 Profile 详情（非 Primary 会话仅限查询自身）     | ✅ Session             |
-| `PATCH` | `/api/v1/profile/set-primary`       | 设置主 Profile                                       | ✅ **Primary Session** |
-| `POST`  | `/api/v1/profile/select`            | 选择 Profile（需提供 Ticket，非主会话仅限选自身）    | ✅ Session             |
-| `GET`   | `/api/v1/profile/select/fetch-list` | 获取可选的 Profile 列表（含各角色授权状态）          | ✅ Session             |
-| `POST`  | `/api/v1/profile/authorize`         | 授权应用访问 Profile（非主会话仅限授权自身）         | ✅ Session             |
+| `POST`  | `/api/v1/profile/authorize`         | 授权应用访问 Profile（非主会话仅限授权自身）      | ✅ Session             |
 
 ### 4. 应用管理与 Ticket 模块 (`/app`)
 
@@ -150,7 +137,6 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 ### Auth — 登出 `/api/v1/auth/logout`
 
 - **Body**（可选）: `{ all?: boolean }`
-- `all: true` — 撤销该用户所有 Session 和 Introspect Token
 - `all: true` — 撤销该用户所有 Session 和 Introspect Token（**仅限 Primary Session**，非 Primary 会话返回 HTTP 403）
 - `all: false` / 无 — 仅撤销当前 Session
 - **返回**: `{ all }`
@@ -209,7 +195,6 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 - **Params**: `profile_id` — Profile UUID
 - **认证**: ✅ Session
-- **限制**: 只能查看属于当前用户的 Profile 详情
 - **限制**: 只能查看属于当前用户的 Profile 详情；**非 Primary Session 仅允许查看当前绑定的 Profile，请求其他 Profile 返回 HTTP 403**
 - **返回**: Profile 详细信息及关联的 Player 数据
 
