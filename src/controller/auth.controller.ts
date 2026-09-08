@@ -27,7 +27,8 @@ export const registrationHandler = async (
     if (!isAllowRegister)
         return reply.status(403).send(structuredResponse(false, 403, 'Registration is currently disabled'))
 
-    const { email, password, username } = req.body.data
+    // 已删去 $Username
+    const { email, password } = req.body.data
     const { otp } = req.body
 
     if (!email || !password)
@@ -45,7 +46,8 @@ export const registrationHandler = async (
                 .status(400)
                 .send(structuredResponse(false, 400, passwdCheckResult.message || 'Invalid password'))
 
-        const createResult = await processUserRegister({ email, password, username }, otp)
+        // 已删去 $Username
+        const createResult = await processUserRegister({ email, password }, otp)
 
         if (!createResult.status && [400, 429, 500].includes(createResult.code))
             return reply

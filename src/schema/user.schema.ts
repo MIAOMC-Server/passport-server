@@ -4,7 +4,7 @@ export const userSettingsRequestSchema = z
     .object({
         updates: z
             .object({
-                email: z.email().trim().optional(),
+                email: z.email().trim().toLowerCase().optional(),
                 password: z.string().min(8).max(64).regex(/^\S*$/, 'Password must not contain spaces').optional(),
                 display_name: z.string().min(1).trim().optional()
             })
