@@ -142,16 +142,26 @@ export const processUserUpdate = async (
                 )
         }
 
+        const findUserResult = await findUser('id', userId)
+        if (!findUserResult.status || !findUserResult.data)
+            return structuredReturn(false, findUserResult.code || 404, findUserResult.message || 'User not found')
+
+        // 验证原来的值是否和新值相同，如果相同则不执行修改，直接返回成功，避免不必要的数据库操作和会话撤销
+        const currentUser = findUserResult.data
+        const patchEntries = Object.entries(patch).filter(([, v]) => v != null && v !== undefined)
+        if (patchEntries.length === 1) {
+            const [key, newValue] = patchEntries[0]
+            if (key !== 'password' && currentUser[key as keyof typeof currentUser] === newValue) {
+                return structuredReturn(true, 200, 'No changes detected', { updated: false })
+            }
+        }
+
         if (patch.email) {
             const checkUniqueResult = await isDataUnique(patch.email)
             if (!checkUniqueResult.status || checkUniqueResult.data?.isUnique === false) {
                 return structuredReturn(false, checkUniqueResult.code, checkUniqueResult.message)
             }
         }
-
-        const findUserResult = await findUser('id', userId)
-        if (!findUserResult.status || !findUserResult.data)
-            return structuredReturn(false, findUserResult.code || 404, findUserResult.message || 'User not found')
 
         // 修改邮箱流程：验证密码 -> 发送OTP到新邮箱 -> 验证OTP -> 修改成功
         if (patch.email) {
@@ -191,16 +201,6 @@ export const processUserUpdate = async (
             const verifyPasswdResult = await verifyPasswd('id', userId, credentials.password)
             if (!verifyPasswdResult.status || !verifyPasswdResult.data?.compare)
                 return structuredReturn(false, verifyPasswdResult.code || 400, 'Invalid password credential')
-        }
-
-        // 验证原来的值是否和新值相同，如果相同则不执行修改，直接返回成功，避免不必要的数据库操作和会话撤销
-        const currentUser = findUserResult.data
-        const patchEntries = Object.entries(patch).filter(([, v]) => v != null && v !== undefined)
-        if (patchEntries.length === 1) {
-            const [key, newValue] = patchEntries[0]
-            if (key !== 'password' && currentUser[key as keyof typeof currentUser] === newValue) {
-                return structuredReturn(true, 200, 'No changes detected', { updated: false })
-            }
         }
 
         // 此处必然只有一个字段需要更新，所以直接取第一个即可
