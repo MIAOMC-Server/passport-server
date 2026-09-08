@@ -8,7 +8,7 @@ export const bindPlayerRequestSchema = z.discriminatedUnion('type', [
             name: z.string().min(1).max(32)
         }),
         args: z.object({
-            email: z.email(),
+            email: z.email().toLowerCase(),
             password: z.string().min(8).max(64),
             OTP: z.string().max(16).optional()
         })
@@ -20,7 +20,7 @@ export const bindPlayerRequestSchema = z.discriminatedUnion('type', [
             name: z.string().min(1).max(32)
         }),
         args: z.object({
-            identifier: z.string().min(1).max(64),
+            identifier: z.string().min(1).max(64).toLowerCase(),
             password: z.string().min(8).max(64)
         })
     })

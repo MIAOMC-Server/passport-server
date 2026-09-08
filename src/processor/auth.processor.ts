@@ -40,8 +40,8 @@ export const processUserRegister = async (userData: AuthRegistrationData, OTP?: 
             )
 
         if (!OTP) {
-            // 注册前检查邮箱和用户名是否可用
-            const isDataUniqueResult = await isDataUnique(userData.email, userData.username)
+            // 注册前检查邮箱和用户名是否可用 已删去 $Username
+            const isDataUniqueResult = await isDataUnique(userData.email)
 
             if (!isDataUniqueResult.status || !isDataUniqueResult.data)
                 return structuredReturn(

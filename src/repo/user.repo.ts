@@ -11,7 +11,7 @@ export const insertUser = async (email: string, username: string, passwdHash: st
     try {
         const user = await db.user.create({
             data: {
-                email,
+                email: email.toLowerCase(),
                 username,
                 password: passwdHash,
                 displayName: username
@@ -64,9 +64,13 @@ export const updateUser = async (userId: string, patch: UpdateUserPatch) => {
             Object.entries(patch).filter(([, value]) => value !== null && value !== undefined)
         ) satisfies UpdateUserPatch
 
+        const { email, ...otherFields } = dataToUpdate
+
+        const finalDataToUpdate = email ? { ...otherFields, email: String(email).toLowerCase() } : otherFields
+
         const user = await db.user.update({
             where: { id: userId },
-            data: dataToUpdate
+            data: finalDataToUpdate
         })
 
         const safeUser = omitDeepKeys(user, ['password'])
@@ -83,7 +87,11 @@ export const readUser = async (identifier: 'username' | 'id' | 'email', value: s
     logger.debug('repo/user', 'Reading user', { identifier, value: '[REDACTED]' })
     try {
         const whereField: UserWhereUniqueInput =
-            identifier === 'username' ? { username: value } : identifier === 'email' ? { email: value } : { id: value }
+            identifier === 'username'
+                ? { username: value }
+                : identifier === 'email'
+                  ? { email: value.toLowerCase() }
+                  : { id: value }
 
         const user = await db.user.findUnique({
             where: {
@@ -106,7 +114,11 @@ export const readUserWithPasswd = async (identifier: 'username' | 'id' | 'email'
     logger.debug('repo/user', 'Reading user with password', { identifier, value })
     try {
         const whereField: UserWhereUniqueInput =
-            identifier === 'username' ? { username: value } : identifier === 'email' ? { email: value } : { id: value }
+            identifier === 'username'
+                ? { username: value }
+                : identifier === 'email'
+                  ? { email: value.toLowerCase() }
+                  : { id: value }
 
         const user = await db.user.findUnique({
             where: {
@@ -168,8 +180,9 @@ export const readUserProfileList = async (identifier: 'username' | 'id', value: 
 
 export const isUserRegisterable = async (email: string, username?: string) => {
     logger.debug('repo/user', 'Checking if user is registerable', { email, username })
-    let whereField: UserWhereInput = { email }
-    if (username) whereField = { OR: [{ email }, { username }] }
+
+    let whereField: UserWhereInput = { email: email.toLowerCase() }
+    if (username) whereField = { OR: [{ email: email.toLowerCase() }, { username }] }
 
     try {
         const checkResult = await db.user.count({
