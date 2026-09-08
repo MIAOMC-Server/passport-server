@@ -121,13 +121,15 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### Auth — 注册 `/api/v1/auth/register`
 
-- **Body**: `{ data: { email, password, username? }, otp? }`
+<!-- 当前暂时关闭 Username 注册-->
+
+- **Body**: `{ data: { email, password }, otp? }`
 - **流程**:
     1. 首次请求：校验邮箱/密码格式 → 发送 OTP 验证邮件 → 返回 `{ sentOTP: true }` (HTTP 202)
     2. 带 `otp` 请求：创建用户 → 自动登录 → 设置 Session Cookie → 返回用户信息
 - **返回**:
     - OTP 已发送: `{ sentOTP: true }`（HTTP 202）
-    - 注册成功: `{ user_id, username, email }`（HTTP 200）
+    - 注册成功: `{ user_id, email }`（HTTP 200）
 
 ### Auth — 登录 `/api/v1/auth/login`
 

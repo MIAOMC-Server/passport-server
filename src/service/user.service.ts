@@ -25,12 +25,13 @@ import { generateUsername } from '@util/user.util'
 import { randomUUID } from 'crypto'
 
 export const createUser = async (userData: AuthRegistrationData) => {
-    logger.debug('service/user', 'Creating user', { email: userData.email, username: userData.username })
+    // 已删去 $Username
+    logger.debug('service/user', 'Creating user', { email: userData.email })
 
     const { password, email } = userData
     const lockKey = `user:${userData.email.toLowerCase()}:lock:creating`
     const lockToken = randomUUID()
-    let username = userData.username
+    let username = null // 已删去 $Username
 
     if (!userData.email || !userData.password) {
         return structuredReturn(false, 400, 'Email and password are required')
