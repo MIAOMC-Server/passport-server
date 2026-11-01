@@ -254,7 +254,8 @@ export const deleteUserAuthorizedApp = async (userId: string, appId: string) => 
 }
 
 type BatchDeleteParams =
-    [userId: string, deleteType: 'delAll'] | [userId: string, deleteType: 'delMany', appIds: [string, ...string[]]]
+    | [userId: string, deleteType: 'delAll']
+    | [userId: string, deleteType: 'delMany', appIds: [string, ...string[]]]
 
 export const batchDeleteUserAuthorizedApps = async (...[userId, deleteType, appIds]: BatchDeleteParams) => {
     logger.debug('repo/user', 'Batch deleting user authorized apps', { userId, appIds })
