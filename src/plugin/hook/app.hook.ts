@@ -1,3 +1,4 @@
+import { appAuthHeaderSchema } from '@schema/app.schema'
 import { verifyAppSignature } from '@service/apps.service'
 import { convertToNumber, currentTimestamp, structuredResponse } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -32,8 +33,29 @@ export const appHook = async (req: FastifyRequest<{ Headers: RequestHeader }>, r
         return reply.code(400).send(structuredResponse(false, 400, 'Missing required app authentication headers'))
     }
 
+    // 校验请求头格式：这些值会被拼进 Redis key，必须在边界处限制字符集与长度
+    const parsedHeader = appAuthHeaderSchema.safeParse({
+        appId,
+        nonce: appNonce,
+        expiredAt,
+        signature
+    })
+
+    if (!parsedHeader.success) {
+        logger.warn('hook/app', 'Invalid app authentication header format', {
+            issues: parsedHeader.error.issues.map((issue) => issue.message)
+        })
+        return reply.code(400).send(structuredResponse(false, 400, 'Invalid app authentication header format'))
+    }
+
+    // 后续一律使用校验后的值，避免原始字符串再次流入下游
+    const safeAppId = parsedHeader.data.appId
+    const safeNonce = parsedHeader.data.nonce
+    const safeExpiredAt = parsedHeader.data.expiredAt
+    const safeSignature = parsedHeader.data.signature
+
     const current = currentTimestamp()
-    const expiredAtNum = convertToNumber(expiredAt)
+    const expiredAtNum = convertToNumber(safeExpiredAt)
 
     // 验证 expiredAt 是否为有效的数字
     if (expiredAtNum === null) return reply.code(400).send(structuredResponse(false, 400, 'Invalid expiredAt header'))
@@ -45,17 +67,15 @@ export const appHook = async (req: FastifyRequest<{ Headers: RequestHeader }>, r
     // 过期时间不能太早，允许 30 秒的时钟偏差容忍
     if (expiredAtNum < current - 30) return reply.code(400).send(structuredResponse(false, 400, 'Signature expired'))
 
-    // 限制 nonce 和 signature 的长度，防止过长的值导致性能问题或潜在的 DoS 攻击
-    if (appNonce.length > 256 || signature.length > 256)
-        return reply.code(400).send(structuredResponse(false, 400, 'Nonce or signature value is too long'))
-
     // 验证签名的有效性（使用原始 body 字符串，避免 JSON.stringify key 顺序歧义）
     const rawBody = req.rawBody ? (Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf-8') : req.rawBody) : ''
     const verifyResult = await verifyAppSignature(
-        { appId, appNonce, expiredAt: expiredAtNum, body: rawBody },
-        signature
+        { appId: safeAppId, appNonce: safeNonce, expiredAt: expiredAtNum, body: rawBody },
+        safeSignature
     )
-    if (!verifyResult.status) return reply.code(401).send(structuredResponse(false, 401, 'Invalid Signature'))
+    // 透传 verifyAppSignature 的返回码：签名无效 401、过期或 nonce 重放 400、App 不存在 404、内部错误 500
+    if (!verifyResult.status)
+        return reply.code(verifyResult.code).send(structuredResponse(false, verifyResult.code, verifyResult.message))
 
-    req.app = { id: appId }
+    req.app = { id: safeAppId }
 }

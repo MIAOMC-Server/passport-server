@@ -69,9 +69,9 @@ export const verifyAppSignature = async (data: AppSignatureData, signature: stri
         // 使用 timingSafeEqual 进行安全比较，防止时序攻击
         const calcBuf = Buffer.from(calcSignature, 'hex')
         const recvBuf = Buffer.from(signature, 'hex')
-        if (calcBuf.length !== recvBuf.length) return structuredReturn(false, 400, 'Invalid signature')
+        if (calcBuf.length !== recvBuf.length) return structuredReturn(false, 401, 'Invalid signature')
         const safetyCheck = timingSafeEqual(calcBuf, recvBuf)
-        if (!safetyCheck) return structuredReturn(false, 400, 'Invalid signature')
+        if (!safetyCheck) return structuredReturn(false, 401, 'Invalid signature')
 
         const nonceResult = await cache.lockNonce(nonceKey, data.expiredAt - current + 15)
         if (!nonceResult) return structuredReturn(false, 400, 'Signature nonce has already been used')
