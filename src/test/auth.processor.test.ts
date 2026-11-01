@@ -282,7 +282,12 @@ describe('auth.processor', () => {
         })
 
         it('returns error when session creation fails', async () => {
-            const fullUser = { id: 'user-1', username: 'testuser', email: 'user@example.com' } as any
+            const fullUser = {
+                id: 'user-1',
+                username: 'testuser',
+                email: 'user@example.com',
+                status: 'ACTIVE'
+            } as any
             ;(PassportGuard.evaluateAction as jest.Mock).mockResolvedValue({ allowed: true })
             mockVerifyPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', { compare: true }))
             mockFindUser.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', fullUser))
@@ -295,7 +300,12 @@ describe('auth.processor', () => {
         })
 
         it('logs in successfully', async () => {
-            const fullUser = { id: 'user-1', username: 'testuser', email: 'user@example.com' } as any
+            const fullUser = {
+                id: 'user-1',
+                username: 'testuser',
+                email: 'user@example.com',
+                status: 'ACTIVE'
+            } as any
             ;(PassportGuard.evaluateAction as jest.Mock).mockResolvedValue({ allowed: true })
             mockVerifyPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', { compare: true }))
             mockFindUser.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', fullUser))
@@ -309,6 +319,24 @@ describe('auth.processor', () => {
             expect(result.code).toBe(200)
             expect(result.message).toBe('User logged in successfully')
             expect(mockRecordUserLastLogin).toHaveBeenCalledWith('user-1')
+        })
+
+        it('returns 403 when user is not active', async () => {
+            const bannedUser = {
+                id: 'user-1',
+                username: 'testuser',
+                email: 'user@example.com',
+                status: 'BANNED'
+            } as any
+            mockVerifyPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', { compare: true }))
+            mockFindUser.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', bannedUser))
+
+            const result = await processUserLogin('email', 'user@example.com', 'pass')
+
+            expect(result.status).toBe(false)
+            expect(result.code).toBe(403)
+            expect(mockCreateSession).not.toHaveBeenCalled()
+            expect(mockRecordUserLastLogin).not.toHaveBeenCalled()
         })
 
         it('handles unexpected errors', async () => {

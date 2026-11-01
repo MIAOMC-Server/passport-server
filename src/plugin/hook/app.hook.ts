@@ -1,7 +1,9 @@
+import { appAuthHeaderSchema } from '@schema/app.schema'
 import { verifyAppSignature } from '@service/apps.service'
 import { convertToNumber, currentTimestamp, structuredResponse } from '@util/common.util'
 import { logger } from '@util/logger.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
+import z from 'zod'
 
 interface RequestHeader {
     'x-miaomc-app-id': string
@@ -16,7 +18,7 @@ interface RequestHeader {
  * - **职责**: 验证接入应用（App）的 HMAC-SHA256 签名与防重放有效性
  * - **输入来源**: Headers (`x-miaomc-app-id`, `x-miaomc-app-nonce`, `x-miaomc-signature-expired-at`, `x-miaomc-signature`) + `req.rawBody`
  * - **挂载属性**: `req.app = { id: appId }`
- * - **拦截响应**: 头信息缺失/格式非法/时间偏差超限中断返回 `400`，签名无效中断返回 `401`
+ * - **拦截响应**: 头信息缺失/格式非法/时间偏差超限中断返回 `400`；签名校验失败按 `verifyAppSignature` 的返回码透传（签名无效 `401`、过期或 nonce 重放 `400`、App 不存在 `404`、内部错误 `500`）
  */
 export const appHook = async (req: FastifyRequest<{ Headers: RequestHeader }>, reply: FastifyReply) => {
     logger.debug('hook/app', 'app hook triggered', { url: req.url, method: req.method })
@@ -30,6 +32,21 @@ export const appHook = async (req: FastifyRequest<{ Headers: RequestHeader }>, r
 
     if (!appId || !appNonce || !expiredAt || !signature) {
         return reply.code(400).send(structuredResponse(false, 400, 'Missing required app authentication headers'))
+    }
+
+    // 验证请求头格式是否符合预期
+    const validateHeader = appAuthHeaderSchema.safeParse({
+        appId,
+        nonce: appNonce,
+        expiredAt,
+        signature
+    })
+
+    if (!validateHeader.success) {
+        const errorMessages = z.prettifyError(validateHeader.error)
+        return reply
+            .code(400)
+            .send(structuredResponse(false, 400, `Invalid app authentication headers: ${errorMessages}`))
     }
 
     const current = currentTimestamp()
@@ -55,7 +72,8 @@ export const appHook = async (req: FastifyRequest<{ Headers: RequestHeader }>, r
         { appId, appNonce, expiredAt: expiredAtNum, body: rawBody },
         signature
     )
-    if (!verifyResult.status) return reply.code(401).send(structuredResponse(false, 401, 'Invalid Signature'))
+    if (!verifyResult.status)
+        return reply.code(verifyResult.code).send(structuredResponse(false, verifyResult.code, verifyResult.message))
 
     req.app = { id: appId }
 }

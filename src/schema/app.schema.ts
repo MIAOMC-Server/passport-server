@@ -78,3 +78,17 @@ export const appDeleteRequestSchema = z.object({
 })
 
 export type AppDeleteRequest = z.infer<typeof appDeleteRequestSchema>
+
+// App Header 校验Zod
+export const appAuthHeaderSchema = z.object({
+    appId: z.uuid({ error: 'must be a valid UUID' }),
+    nonce: z
+        .string({ error: 'required' })
+        .min(8, 'must be at least 8 characters')
+        .max(256, 'must be at most 256 characters')
+        .regex(/^[A-Za-z0-9_-]+$/, 'may only contain letters, digits, "_" and "-"'),
+    expiredAt: z.string({ error: 'required' }).regex(/^\d{10}$/, 'must be a 10-digit unix timestamp in seconds'),
+    signature: z
+        .string({ error: 'required' })
+        .regex(/^[a-f0-9]{64}$/i, 'must be a 64-character hex HMAC-SHA256 signature')
+})

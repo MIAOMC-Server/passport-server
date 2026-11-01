@@ -191,6 +191,13 @@ export const processUserLogin = async (identifier: 'email' | 'username', value: 
         }
         const userData = findUserResult.data
 
+        if (userData.status !== 'ACTIVE')
+            return structuredReturn(
+                false,
+                403,
+                `Your account is currently inactive or banned, please contact admin, current status: ${userData.status}`
+            )
+
         const sessionResult = await createSession('id', userData.id, true)
         if (!sessionResult.status || !sessionResult.data) {
             AuditService.recordAudit({

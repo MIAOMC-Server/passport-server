@@ -2,7 +2,7 @@ import { Player } from '@generated/prisma/browser'
 import { cache } from '@repo/cache.repo'
 import { AuditService } from '@service/audit.service'
 import { ensurePairwiseIdentifier } from '@service/pairwise.service'
-import { findProfileWithPlayer } from '@service/profile.service'
+import { findProfile, findProfileWithPlayer } from '@service/profile.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { appConfig } from '@util/getConfig.util'
@@ -57,6 +57,15 @@ export const createIntrospect = async (appId: string, profileId: string) => {
         const findProfileResult = await findProfileWithPlayer(profileId)
         if (!findProfileResult.status || !findProfileResult.data)
             return structuredReturn(false, findProfileResult.code, findProfileResult.message)
+
+        // 检查 Profile 是否被禁用
+        if (findProfileResult.data.status !== 'ACTIVE')
+            return structuredReturn(
+                false,
+                403,
+                'Profile is not active and cannot generate introspect token, please contact support, current status: ' +
+                    findProfileResult.data.status
+            )
 
         const profile = findProfileResult.data
         if (!profile.player) {
@@ -305,6 +314,21 @@ export const rotateIntrospect = async (introspectToken: string) => {
         }
 
         // 轮换逻辑开始
+        // 检查 Profile 是否被禁用
+        const currentProfileStatus = await findProfile(findResult.internalData.originalProfileId)
+        if (!currentProfileStatus.status || !currentProfileStatus.data)
+            return structuredReturn(
+                false,
+                currentProfileStatus.code || 404,
+                currentProfileStatus.message || 'Profile not found'
+            )
+        if (currentProfileStatus.data.status !== 'ACTIVE')
+            return structuredReturn(
+                false,
+                403,
+                'Profile is not active and cannot rotate introspect token, please contact support, current status: ' +
+                    currentProfileStatus.data.status
+            )
 
         // 第一步：生成一个新 token
         let newToken: string | undefined
