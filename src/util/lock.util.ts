@@ -1,8 +1,14 @@
+import { CacheRedisKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
 
-export const lockOperation = async (lockKey: string, lockToken: string, timeoutSeconds: number, message?: string) => {
+export const lockOperation = async (
+    lockKey: CacheRedisKey<'lock'>,
+    lockToken: string,
+    timeoutSeconds: number,
+    message?: string
+) => {
     const lockResult = await cache.lock(lockKey, lockToken, timeoutSeconds)
     if (!lockResult) {
         logger.debug('util/lock', 'Failed to acquire lock', { lockKey, timeoutSeconds })
@@ -16,7 +22,7 @@ export const lockOperation = async (lockKey: string, lockToken: string, timeoutS
     return structuredReturn(true, 200, 'Lock acquired successfully')
 }
 
-export const unlockOperation = async (lockKey: string, lockToken: string) => {
+export const unlockOperation = async (lockKey: CacheRedisKey<'lock'>, lockToken: string) => {
     const unlockResult = await cache.unlock(lockKey, lockToken)
     if (!unlockResult) {
         logger.warn('util/lock', 'Failed to release lock, token may have expired or been claimed by another process', {

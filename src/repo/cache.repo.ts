@@ -1,3 +1,4 @@
+import { CacheRedisKey } from '@passport-types/cache.type'
 import { appConfig } from '@util/getConfig.util'
 import { logger } from '@util/logger.util'
 import Redis from 'ioredis'
@@ -76,7 +77,7 @@ class Cache {
     }
 
     async insertCache(
-        key: string,
+        key: CacheRedisKey<'value'>,
         value: string | number | Buffer | object | boolean,
         expSeconds: number,
         notNull: boolean = false
@@ -96,7 +97,11 @@ class Cache {
         }
     }
 
-    async updateCache(key: string, value: string | number | Buffer | object, expSeconds: number): Promise<boolean> {
+    async updateCache(
+        key: CacheRedisKey<'value'>,
+        value: string | number | Buffer | object,
+        expSeconds: number
+    ): Promise<boolean> {
         try {
             const stringValue = this._serialize(value)
             // Use 'XX' option to ensure the key exists before updating
@@ -108,7 +113,7 @@ class Cache {
         }
     }
 
-    async checkKeyExpire(key: string): Promise<number | null> {
+    async checkKeyExpire(key: CacheRedisKey): Promise<number | null> {
         try {
             const ttl = await cacheInstance.ttl(key)
             return ttl >= 0 ? ttl : null
@@ -118,7 +123,7 @@ class Cache {
         }
     }
 
-    async isKeyExist(key: string): Promise<boolean> {
+    async isKeyExist(key: CacheRedisKey): Promise<boolean> {
         try {
             const exists = await cacheInstance.exists(key)
             return exists === 1
@@ -128,7 +133,7 @@ class Cache {
         }
     }
 
-    async readCache<T = string>(key: string): Promise<T | null> {
+    async readCache<T = string>(key: CacheRedisKey<'value'>): Promise<T | null> {
         try {
             const value = await cacheInstance.get(key)
             if (!value) return null
@@ -140,7 +145,7 @@ class Cache {
         }
     }
 
-    async resetExpire(key: string, expSeconds: number): Promise<boolean> {
+    async resetExpire(key: CacheRedisKey, expSeconds: number): Promise<boolean> {
         try {
             const result = await cacheInstance.expire(key, expSeconds)
             return result === 1
@@ -153,7 +158,7 @@ class Cache {
     // Increment uses raw Redis INCR — bypasses _serialize/_deserialize.
     // Only use on keys that were created via this method (plain integer strings in Redis).
     // Never mix with insertCache/updateCache on the same key.
-    async increment(key: string, expireSeconds?: number): Promise<number> {
+    async increment(key: CacheRedisKey<'counter'>, expireSeconds?: number): Promise<number> {
         try {
             if (expireSeconds) {
                 // 原子操作：用 pipeline 同时做 INCR 和 EXPIRE
@@ -174,7 +179,10 @@ class Cache {
         }
     }
 
-    async insertCachePermanently(key: string, value: string | number | Buffer | object): Promise<boolean> {
+    async insertCachePermanently(
+        key: CacheRedisKey<'value'>,
+        value: string | number | Buffer | object
+    ): Promise<boolean> {
         try {
             const stringValue = this._serialize(value)
             await cacheInstance.set(key, stringValue)
@@ -187,7 +195,7 @@ class Cache {
 
     // --- Redis Set Operations ---
 
-    async setAdd(key: string, value: string | number, expSeconds?: number): Promise<boolean> {
+    async setAdd(key: CacheRedisKey<'set'>, value: string | number, expSeconds?: number): Promise<boolean> {
         try {
             const stringValue = String(value)
             await cacheInstance.sadd(key, stringValue)
@@ -202,7 +210,7 @@ class Cache {
         }
     }
 
-    async setRemove(key: string, value: string | number): Promise<boolean> {
+    async setRemove(key: CacheRedisKey<'set'>, value: string | number): Promise<boolean> {
         try {
             const stringValue = String(value)
             await cacheInstance.srem(key, stringValue)
@@ -213,7 +221,7 @@ class Cache {
         }
     }
 
-    async setIsMember(key: string, value: string | number): Promise<boolean | number> {
+    async setIsMember(key: CacheRedisKey<'set'>, value: string | number): Promise<boolean | number> {
         try {
             const result = await cacheInstance.sismember(key, String(value))
             return result === 1
@@ -223,7 +231,7 @@ class Cache {
         }
     }
 
-    async setMembers(key: string): Promise<string[]> {
+    async setMembers(key: CacheRedisKey<'set'>): Promise<string[]> {
         try {
             return await cacheInstance.smembers(key)
         } catch (err) {
@@ -236,7 +244,7 @@ class Cache {
 
     // --- Redis Sorted Set Operations ---
 
-    async sortedSetAdd(key: string, score: number, member: string): Promise<boolean> {
+    async sortedSetAdd(key: CacheRedisKey<'zset'>, score: number, member: string): Promise<boolean> {
         try {
             await cacheInstance.zadd(key, score, member)
             return true
@@ -247,7 +255,7 @@ class Cache {
     }
 
     async sortedSetRangeByScore(
-        key: string,
+        key: CacheRedisKey<'zset'>,
         min: string | number,
         max: string | number,
         withScores: boolean = false
@@ -264,7 +272,11 @@ class Cache {
         }
     }
 
-    async sortedSetRemoveByScore(key: string, min: string | number, max: string | number): Promise<number> {
+    async sortedSetRemoveByScore(
+        key: CacheRedisKey<'zset'>,
+        min: string | number,
+        max: string | number
+    ): Promise<number> {
         try {
             return await cacheInstance.zremrangebyscore(key, min, max)
         } catch (err) {
@@ -275,7 +287,7 @@ class Cache {
 
     // --- End Redis Sorted Set Operations ---
 
-    async removeCache(key: string): Promise<boolean> {
+    async removeCache(key: CacheRedisKey): Promise<boolean> {
         try {
             await cacheInstance.del(key)
             return true
@@ -294,7 +306,7 @@ class Cache {
         }
     }
 
-    async lock(key: string, lockToken: string, expSeconds: number): Promise<boolean> {
+    async lock(key: CacheRedisKey<'lock'>, lockToken: string, expSeconds: number): Promise<boolean> {
         try {
             const result = await cacheInstance.set(key, lockToken, 'EX', expSeconds, 'NX')
             return result === 'OK'
@@ -304,7 +316,7 @@ class Cache {
         }
     }
 
-    async unlock(key: string, lockToken: string): Promise<boolean> {
+    async unlock(key: CacheRedisKey<'lock'>, lockToken: string): Promise<boolean> {
         const script = `
             if redis.call("get", KEYS[1]) == ARGV[1] then
                 return redis.call("del", KEYS[1])
@@ -322,7 +334,7 @@ class Cache {
         }
     }
 
-    async lockNonce(key: string, expSeconds: number): Promise<boolean> {
+    async lockNonce(key: CacheRedisKey<'lock'>, expSeconds: number): Promise<boolean> {
         try {
             const result = await cacheInstance.set(key, 'locked', 'EX', expSeconds, 'NX')
             return result === 'OK'

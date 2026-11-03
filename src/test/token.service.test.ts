@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import * as tokenService from '@service/token.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
@@ -49,7 +50,7 @@ describe('token.service', () => {
 
             expect(result).toEqual(structuredReturn(true, 200, 'Bind token generated successfully', 'abc123'))
             expect(mockedCache.insertCache).toHaveBeenCalledWith(
-                'bind:abc123',
+                buildCacheKey('bind.token', { token: 'abc123' }),
                 expect.objectContaining({ playerUUID: 'uuid-1', playerName: 'player-1' }),
                 300,
                 true

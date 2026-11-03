@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import * as ticketService from '@service/ticket.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
@@ -61,7 +62,12 @@ describe('ticket.service', () => {
             const result = await ticketService.generateTicket(baseTicketData)
 
             expect(result).toEqual(structuredReturn(true, 200, 'Ticket generated successfully', 'abc123'))
-            expect(mockedCache.insertCache).toHaveBeenCalledWith('ticket:abc123', baseTicketData, 300, true)
+            expect(mockedCache.insertCache).toHaveBeenCalledWith(
+                buildCacheKey('ticket.data', { ticket: 'abc123' }),
+                baseTicketData,
+                300,
+                true
+            )
         })
 
         it('returns error when hex generation fails', async () => {
@@ -83,7 +89,12 @@ describe('ticket.service', () => {
 
             expect(result).toEqual(structuredReturn(true, 200, 'Ticket generated successfully', 'unique'))
             expect(mockGenerateHex).toHaveBeenCalledTimes(2)
-            expect(mockedCache.insertCache).toHaveBeenCalledWith('ticket:unique', baseTicketData, 300, true)
+            expect(mockedCache.insertCache).toHaveBeenCalledWith(
+                buildCacheKey('ticket.data', { ticket: 'unique' }),
+                baseTicketData,
+                300,
+                true
+            )
         })
 
         it('fails after exhausting collision retries', async () => {
@@ -195,7 +206,7 @@ describe('ticket.service', () => {
             const result = await ticketService.updateTicketData('t1', { profileId: 'profile-2' })
 
             expect(mockedCache.updateCache).toHaveBeenCalledWith(
-                'ticket:t1',
+                buildCacheKey('ticket.data', { ticket: 't1' }),
                 { ...existingTicket, profileId: 'profile-2', expireAt: 1_800 },
                 300
             )
