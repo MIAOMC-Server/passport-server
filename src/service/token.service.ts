@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -15,7 +16,7 @@ export const generateBindToken = async (playerUUID: string, playerName: string) 
         if (!rawToken.status || !rawToken.data) return structuredReturn(false, 500, 'Error generating bind token')
 
         const currentTime = currentTimestamp()
-        const bindToken = `bind:${rawToken.data}`
+        const bindToken = buildCacheKey('bind.token', { token: rawToken.data })
 
         const insertResult = await cache.insertCache(
             bindToken,
@@ -37,7 +38,7 @@ export const readBindTokenData = async (bindToken: string) => {
     try {
         const currentTime = currentTimestamp()
 
-        const tokenData = await cache.readCache<BindTokenData>(`bind:${bindToken}`)
+        const tokenData = await cache.readCache<BindTokenData>(buildCacheKey('bind.token', { token: bindToken }))
 
         if (!tokenData || tokenData.expiredAt < currentTime)
             return structuredReturn(false, 404, 'Bind token not found or expired')
@@ -52,7 +53,9 @@ export const readBindTokenData = async (bindToken: string) => {
 export const verifyBindToken = async (bindToken: string, playerUUID: string, playerName: string) => {
     logger.debug('service/token', 'Verifying bind token', { bindToken, playerUUID, playerName })
     try {
-        const cachedPlayer = await cache.readCache<{ playerUUID: string; playerName: string }>(`bind:${bindToken}`)
+        const cachedPlayer = await cache.readCache<{ playerUUID: string; playerName: string }>(
+            buildCacheKey('bind.token', { token: bindToken })
+        )
         if (!cachedPlayer) return structuredReturn(false, 400, 'Invalid or expired bind token')
 
         if (cachedPlayer.playerUUID !== playerUUID || cachedPlayer.playerName !== playerName)
@@ -67,7 +70,7 @@ export const verifyBindToken = async (bindToken: string, playerUUID: string, pla
 
 export const revokeBindToken = async (bindToken: string) => {
     logger.debug('service/token', 'Revoking bind token', { bindToken })
-    const cacheKey = `bind:${bindToken}`
+    const cacheKey = buildCacheKey('bind.token', { token: bindToken })
 
     try {
         await cache.removeCache(cacheKey)

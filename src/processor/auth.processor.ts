@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { processIntrospectGeneration } from '@processor/introspect.processor'
 import { AuthRegistrationData } from '@schema/auth.schema'
 import { isProfileAuthorizedThisApp } from '@service/apps.service'
@@ -21,7 +22,7 @@ import { randomUUID } from 'crypto'
 export const processUserRegister = async (userData: AuthRegistrationData, OTP?: string) => {
     logger.debug('processor/auth', 'Processing user registration', omitDeepKeys(userData, ['password']))
 
-    const lockKey = `user:${userData.email.toLowerCase()}:lock:registering`
+    const lockKey = buildCacheKey('user.register.lock', { email: userData.email })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,

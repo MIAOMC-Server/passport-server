@@ -1,5 +1,6 @@
 import { Prisma } from '@generated/prisma/browser'
 import { AuditValue } from '@passport-types/audit.type'
+import { buildCacheKey } from '@passport-types/cache.type'
 import { runInTransaction } from '@repo/index.repo'
 import { batchDeleteProfileAuthorizedAppsByUser, batchDeleteProfilesByUser } from '@repo/profile.repo'
 import {
@@ -28,7 +29,7 @@ export const createUser = async (userData: AuthRegistrationData) => {
     logger.debug('service/user', 'Creating user', { email: userData.email, username: userData.username })
 
     const { password, email } = userData
-    const lockKey = `user:${userData.email.toLowerCase()}:lock:creating`
+    const lockKey = buildCacheKey('user.create.lock', { email: userData.email })
     const lockToken = randomUUID()
     let username = userData.username
 
@@ -96,7 +97,7 @@ export const createUser = async (userData: AuthRegistrationData) => {
 export const removeUser = async (userId: string, reason: string) => {
     logger.debug('service/user', 'Removing user', { userId })
 
-    const lockKey = `user:${userId}:lock:deleting`
+    const lockKey = buildCacheKey('user.delete.lock', { userId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -164,7 +165,7 @@ export const editUser = async (userId: string, patch: UpdateUserPatch) => {
         updateData: { ...patch, password: patch.password ? '******' : undefined }
     })
 
-    const lockKey = `user:${userId}:lock:editing`
+    const lockKey = buildCacheKey('user.update.lock', { userId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(lockKey, lockToken, 30, 'User update is already in progress. Please wait.')
     if (!lockResult.status) return lockResult
@@ -283,7 +284,7 @@ export const findUserPasswd = async (identifier: 'email' | 'username' | 'id', va
 export const suspendUser = async (userId: string, reason: string) => {
     logger.debug('service/user', 'Suspending user', { userId, reason })
 
-    const lockKey = `user:${userId}:lock:suspending`
+    const lockKey = buildCacheKey('user.suspend.lock', { userId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,

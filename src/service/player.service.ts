@@ -1,4 +1,5 @@
 import { Player, PlayerRole } from '@generated/prisma/client'
+import { buildCacheKey, CacheRedisKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { runInTransaction } from '@repo/index.repo'
 import { insertPlayer, readPlayer, readPlayerByProfile, readPlayerWithProfile, updatePlayer } from '@repo/player.repo'
@@ -15,7 +16,7 @@ import { randomUUID } from 'crypto'
 export const createPlayer = async (playerUUID: string, playerName: string) => {
     logger.debug('service/player', 'Creating player', { playerUUID, playerName })
 
-    const lockKey = `player:${playerUUID}:lock:creating`
+    const lockKey = buildCacheKey('player.create.lock', { playerUUID })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -87,12 +88,12 @@ export const syncPlayerNameWithMinecraft = async (
     const { forceSync = false, autoSync = false } = options ?? {}
     logger.debug('service/player', 'Syncing player name with Minecraft', { userId, forceSync, autoSync })
 
-    const syncedKey = `user:${userId}:player_name:synced`
-    const autoSyncedKey = `user:${userId}:player_name:auto-synced`
-    const syncingKey = `user:${userId}:player_name:syncing`
+    const syncedKey = buildCacheKey('user.playerName.syncCooldown.lock', { userId })
+    const autoSyncedKey = buildCacheKey('user.playerName.autoSyncCooldown.lock', { userId })
+    const syncingKey = buildCacheKey('user.playerName.sync.lock', { userId })
 
     const syncingLockToken = randomUUID()
-    let rateLimitKeyToCleanup: string | undefined
+    let rateLimitKeyToCleanup: CacheRedisKey<'lock'> | undefined
     let rateLimitTokenToCleanup: string | undefined
     let syncSucceeded = false
     let lockAcquired = false
@@ -360,8 +361,8 @@ export const syncPlayerGroupFromServer = async (playerUUID: string) => {
 
     let useLock = false
 
-    const lockKey = `player:${playerUUID}:lock:syncGroup`
-    const cacheKey = `player:${playerUUID}:group`
+    const lockKey = buildCacheKey('player.syncGroup.lock', { playerUUID })
+    const cacheKey = buildCacheKey('player.group', { playerUUID })
     let lockTokenSync = ''
     try {
         // findCache

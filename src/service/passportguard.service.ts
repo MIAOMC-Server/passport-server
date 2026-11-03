@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { ContextService } from '@service/context.service'
 import { logger } from '@util/logger.util'
@@ -316,7 +317,7 @@ class SecureGuardService {
     }
 
     private async getHistoricalIpRiskLevel(ip: string): Promise<RiskyLevel> {
-        const historyKey = `passport:guard:ip:${ip}:history`
+        const historyKey = buildCacheKey('guard.history', { ip })
         const now = Math.floor(Date.now() / 1000)
         const windowStart = now - HISTORY_WINDOW
 
@@ -347,7 +348,7 @@ class SecureGuardService {
     }
 
     private async recordBanHistory(ip: string, level: RiskyLevel): Promise<void> {
-        const historyKey = `passport:guard:ip:${ip}:history`
+        const historyKey = buildCacheKey('guard.history', { ip })
         const now = Math.floor(Date.now() / 1000)
         const member = `${level}:${now}:${Math.random().toString(36).slice(2, 10)}`
 
@@ -361,8 +362,8 @@ class SecureGuardService {
     }
 
     public async getGuardState(ip: string): Promise<GuardState> {
-        const banKey = `passport:guard:ip:${ip}:ban`
-        const challengeKey = `passport:guard:ip:${ip}:challenge`
+        const banKey = buildCacheKey('guard.ban', { ip })
+        const challengeKey = buildCacheKey('guard.challenge', { ip })
 
         try {
             const banLevel = await cache.readCache<string>(banKey)
@@ -382,7 +383,7 @@ class SecureGuardService {
     }
 
     public async clearChallengeRequirement(ip: string): Promise<void> {
-        const challengeKey = `passport:guard:ip:${ip}:challenge`
+        const challengeKey = buildCacheKey('guard.challenge', { ip })
         await cache.removeCache(challengeKey)
     }
 
@@ -412,12 +413,12 @@ class SecureGuardService {
                 return this.toDecision(riskyLevel.NONE)
             }
 
-            const actionKey = `passport:guard:ip:${ip}:${action}`
+            const actionKey = buildCacheKey('guard.action', { ip, action })
             const actionAttempts = await cache.increment(actionKey, WINDOW_TTL)
             const actionLevel = this.scoreFromPolicy(actionAttempts, actionPolicy)
 
             const dimension = this.getDimension(action)
-            const dimensionKey = `passport:guard:ip:${ip}:dim:${dimension}`
+            const dimensionKey = buildCacheKey('guard.dimension', { ip, dimension })
             const dimensionAttempts = await cache.increment(dimensionKey, WINDOW_TTL)
             const dimensionPolicy = dimensionPolicies[dimension]
             const dimensionLevel = dimensionPolicy
@@ -434,8 +435,8 @@ class SecureGuardService {
                 finalLevel = this.clampLevel(baseLevel * (1 + historicalLevel * 0.15))
             }
 
-            const banKey = `passport:guard:ip:${ip}:ban`
-            const challengeKey = `passport:guard:ip:${ip}:challenge`
+            const banKey = buildCacheKey('guard.ban', { ip })
+            const challengeKey = buildCacheKey('guard.challenge', { ip })
 
             if (finalLevel >= riskyLevel.HIGH) {
                 const ttl = banDurations[finalLevel] ?? banDurations[riskyLevel.HIGH] ?? 1800

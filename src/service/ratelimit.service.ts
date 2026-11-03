@@ -1,4 +1,5 @@
 // 1. 加上 <const T extends number> 让 payload 能够推断出具体数字字面量（如 1、10）
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { ContextService } from '@service/context.service'
 
@@ -80,7 +81,7 @@ export class RateLimiterService {
         // 3. 构建 Redis Key（基于固定时间窗口 Fixed Window，确保精准周期隔离）
         // 例如当 period 为 60 秒时，同一分钟内的并发请求都会落到同一个时间窗口内
         const timeWindow = Math.floor(Date.now() / 1000 / periodSeconds)
-        const cacheKey = `passport:rate_limiter:${ip}:action:${action}:${timeWindow}`
+        const cacheKey = buildCacheKey('rateLimit.action', { ip, action, timeWindow })
 
         // 4. 使用原子化自增操作 (Redis INCR) 来避免并发请求时的读写竞争 (Race Condition)
         const count = await cache.increment(cacheKey)

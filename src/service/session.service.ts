@@ -1,3 +1,4 @@
+import { buildCacheKey, CacheRedisKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { AuditService } from '@service/audit.service'
 import { revokeAllIntrospectsForUser } from '@service/introspect.service'
@@ -15,8 +16,8 @@ const SESSION_EXPIRE_SECONDS = (appConfig('SESSION_EXPIRE_DAYS', 'number', 30) a
 const SESSION_ROTATE_SECONDS = (appConfig('SESSION_ROTATE_DAYS', 'number', 14) as number) * 24 * 3600
 
 const SessionCacheKey = {
-    sessionToken: (token: string) => `session:${token}`,
-    userSessionMapping: (userId: string) => `user:${userId}:sessions`
+    sessionToken: (token: string) => buildCacheKey('session.data', { token }),
+    userSessionMapping: (userId: string) => buildCacheKey('user.sessions', { userId })
 }
 
 export interface SessionData {
@@ -46,7 +47,7 @@ export const createSession = async (
 ) => {
     logger.debug('service/session', 'Creating session', { identifier, value, isPrimary, profileId })
 
-    let lockKey: string | null = null
+    let lockKey: CacheRedisKey<'lock'> | null = null
     let lockToken: string | null = null
     let lockAcquired = false
 
@@ -61,7 +62,7 @@ export const createSession = async (
         }
 
         const userId = findUserResult.data.id
-        lockKey = `user:${userId}:session:lock:creating`
+        lockKey = buildCacheKey('session.create.lock', { userId })
         lockToken = randomUUID()
 
         const lockResult = await lockOperation(
@@ -269,7 +270,7 @@ export const revokeAllSessionsForUser = async (userId: string) => {
 export const rotateSession = async (sessionToken: string) => {
     logger.debug('service/session', 'Rotating session', { sessionToken })
 
-    const lockKey = `session:${sessionToken}:lock:rotating`
+    const lockKey = buildCacheKey('session.rotate.lock', { token: sessionToken })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -356,7 +357,7 @@ export const rotateSession = async (sessionToken: string) => {
 type EditSessionPatch = Pick<SessionData, 'isPrimary' | 'currentProfile' | 'expiredAt'>
 export const editSession = async (sessionToken: string, patch: Partial<EditSessionPatch>) => {
     logger.debug('service/session', 'Editing session', { sessionToken, patch })
-    const lockKey = `session:${sessionToken}:lock:editing`
+    const lockKey = buildCacheKey('session.edit.lock', { token: sessionToken })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(lockKey, lockToken, 30, 'Session edit is already in progress. Please wait.')
     if (!lockResult.status) return lockResult

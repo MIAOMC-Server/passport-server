@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { SiteOptions, SiteOptionValue } from '@passport-types/siteoptions.type'
 import { cache } from '@repo/cache.repo'
 import { deleteSiteOption, insertSiteOption, readSiteOption, updateSiteOption } from '@repo/siteoptions.repo'
@@ -6,7 +7,7 @@ import { serviceErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 
 const cacheKeys = {
-    siteOptions: (optionKey: string) => `site:options:${optionKey}`
+    siteOptions: (optionKey: string) => buildCacheKey('site.option', { optionKey })
 }
 
 export const createSiteOption = async <A extends SiteOptions>(optionKey: A, value: SiteOptionValue<A>) => {

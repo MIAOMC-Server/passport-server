@@ -1,4 +1,5 @@
 import { Pairwise } from '@generated/prisma/browser'
+import { buildCacheKey } from '@passport-types/cache.type'
 import { readApp } from '@repo/apps.repo'
 import { cache } from '@repo/cache.repo'
 import {
@@ -15,13 +16,13 @@ import { logger } from '@util/logger.util'
 import { randomUUID } from 'crypto'
 
 const cacheKeys = {
-    pairwiseIdentifier: (profileId: string, appId: string) => `pairwise:${profileId}:${appId}`
+    pairwiseIdentifier: (profileId: string, appId: string) => buildCacheKey('pairwise.identifier', { profileId, appId })
 }
 
 export const createPairwiseIdentifier = async (profileId: string, appId: string) => {
     logger.debug('service/pairwise', 'Creating pairwise identifier', { appId, profileId })
 
-    const lockKey = `app:${appId}:profile:${profileId}:pairwise:lock:creating`
+    const lockKey = buildCacheKey('app.profile.pairwise.create.lock', { appId, profileId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,

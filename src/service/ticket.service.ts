@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -21,7 +22,7 @@ export const generateTicket = async (data: TicketData) => {
             const { status, data: ticket } = generateHex(64)
             if (!status || !ticket) return structuredReturn(false, 500, 'Error generating ticket')
 
-            const structuredTicketKey = `ticket:${ticket}`
+            const structuredTicketKey = buildCacheKey('ticket.data', { ticket })
 
             const ttl = Math.max(data.expireAt - currentTimestamp(), 1)
             const insertResult = await cache.insertCache(structuredTicketKey, data as object, ttl, true)
@@ -41,7 +42,7 @@ export const findTicket = async (ticket: string) => {
     logger.debug('service/ticket', 'Finding ticket', { ticket: ticket.slice(0, 8) + '....' })
 
     try {
-        const ticketData = await cache.readCache<TicketData>(`ticket:${ticket}`)
+        const ticketData = await cache.readCache<TicketData>(buildCacheKey('ticket.data', { ticket }))
         if (!ticketData) return structuredReturn(false, 404, 'Ticket not found')
 
         if (ticketData.expireAt < currentTimestamp()) return structuredReturn(false, 410, 'Ticket has expired')
@@ -57,7 +58,7 @@ export const revokeTicket = async (ticket: string) => {
     logger.debug('service/ticket', 'Revoking ticket', { ticket: ticket.slice(0, 8) + '....' })
 
     try {
-        const deleteResult = await cache.removeCache(`ticket:${ticket}`)
+        const deleteResult = await cache.removeCache(buildCacheKey('ticket.data', { ticket }))
         if (!deleteResult) return structuredReturn(false, 404, 'Ticket not found or already revoked')
 
         return structuredReturn(true, 200, 'Ticket revoked successfully')
@@ -81,7 +82,11 @@ export const updateTicketData = async (ticket: string, newData: Partial<TicketDa
 
         const updatedData = { ...existingDataResult.data, ...newData, expireAt: currentTimestamp() + 300 }
 
-        const updateResult = await cache.updateCache(`ticket:${ticket}`, updatedData as object, 300)
+        const updateResult = await cache.updateCache(
+            buildCacheKey('ticket.data', { ticket }),
+            updatedData as object,
+            300
+        )
         if (!updateResult) return structuredReturn(false, 500, 'Error updating ticket data')
 
         return structuredReturn(true, 200, 'Ticket data updated successfully')

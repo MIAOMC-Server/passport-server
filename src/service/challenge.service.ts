@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { PassportGuard } from '@service/passportguard.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
@@ -20,8 +21,8 @@ interface ChallengePassData {
 }
 
 const REDIS_KEY = {
-    challenge: (challengeTicket: string) => `challenge:pow:${challengeTicket}`,
-    challengePassKey: (passKey: string) => `challenge:pass:${passKey}`
+    challenge: (challengeTicket: string) => buildCacheKey('challenge.pow', { ticket: challengeTicket }),
+    challengePassKey: (passKey: string) => buildCacheKey('challenge.pass', { passKey })
 }
 
 export const createChallenge = async (difficulty: number = 4, expiresInSeconds: number = 30) => {
@@ -96,7 +97,7 @@ export const createChallengePassKey = async (bindIp: string, expiresInSeconds: n
 export const verifyChallenge = async (challengeTicket: string, answer: number, bindIp: string) => {
     logger.debug('service/challenge', 'Verifying challenge answer', { challengeTicket })
 
-    const lockKey = `challenge:${challengeTicket}:lock:verifying`
+    const lockKey = buildCacheKey('challenge.verify.lock', { ticket: challengeTicket })
     const lockToken = randomUUID()
     const lockAcquireResult = await lockOperation(
         lockKey,

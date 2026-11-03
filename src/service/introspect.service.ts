@@ -1,4 +1,5 @@
 import { Player } from '@generated/prisma/browser'
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { AuditService } from '@service/audit.service'
 import { ensurePairwiseIdentifier } from '@service/pairwise.service'
@@ -14,8 +15,8 @@ const INTROSPECT_EXPIRE_SECONDS = (appConfig('INTROSPECT_EXPIRE_DAYS', 'number',
 const INTROSPECT_ROTATE_SECONDS = (appConfig('INTROSPECT_ROTATE_DAYS', 'number', 3) as number) * 24 * 3600
 
 const IntrospectCacheKey = {
-    introspectToken: (token: string) => `introspect:${token}`,
-    userIntrospectsMapping: (userId: string) => `user:${userId}:introspects`
+    introspectToken: (token: string) => buildCacheKey('introspect.data', { token }),
+    userIntrospectsMapping: (userId: string) => buildCacheKey('user.introspects', { userId })
 }
 
 export interface IntrospectTokenData {
@@ -42,7 +43,7 @@ export const createIntrospect = async (appId: string, profileId: string) => {
     logger.debug('service/introspect', 'Creating introspect token', { appId, profileId })
 
     // 操作上锁
-    const lockKey = `app:${appId}:profile:${profileId}:introspect:lock:creating`
+    const lockKey = buildCacheKey('app.profile.introspect.create.lock', { appId, profileId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -185,7 +186,7 @@ type EditIntrospectPatch = Pick<IntrospectTokenData, 'internalData' | 'expiredAt
 export const editIntrospect = async (introspectToken: string, patch: Partial<EditIntrospectPatch>) => {
     logger.debug('service/introspect', 'Editing introspect token', { introspectToken, patch })
 
-    const lockKey = `introspect:${introspectToken}:lock:editing`
+    const lockKey = buildCacheKey('introspect.update.lock', { token: introspectToken })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -265,7 +266,7 @@ export const revokeAllIntrospectsForUser = async (userId: string) => {
 export const rotateIntrospect = async (introspectToken: string) => {
     logger.debug('service/introspect', 'Rotating introspect token', { introspectToken })
 
-    const lockKey = `introspect:${introspectToken}:lock:rotating`
+    const lockKey = buildCacheKey('introspect.rotate.lock', { token: introspectToken })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,

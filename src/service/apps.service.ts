@@ -1,4 +1,5 @@
 import { App } from '@generated/prisma/browser'
+import { buildCacheKey } from '@passport-types/cache.type'
 import {
     deleteApp,
     insertApp,
@@ -26,13 +27,17 @@ import { createHmac, randomUUID, timingSafeEqual } from 'crypto'
 export const findAppSecret = async (appId: string) => {
     logger.debug('service/apps', 'getting app secret', { appId })
     try {
-        const cached = await cache.readCache<string>(`app:${appId}:secret`)
+        const cached = await cache.readCache<string>(buildCacheKey('app.secret', { appId }))
         if (cached) return structuredReturn(true, 200, 'App secret retrieved successfully', cached)
 
         const dbResult = await readApp(appId)
         if (!dbResult.status || !dbResult.data) return structuredReturn(false, dbResult.code, dbResult.message)
 
-        const cacheResult = await cache.insertCache(`app:${appId}:secret`, dbResult.data.secret, 30 * 60)
+        const cacheResult = await cache.insertCache(
+            buildCacheKey('app.secret', { appId }),
+            dbResult.data.secret,
+            30 * 60
+        )
         if (!cacheResult) logger.error('service/apps', 'failed to cache app secret', { appId })
 
         return structuredReturn(true, 200, 'App secret retrieved successfully', dbResult.data.secret)
@@ -56,7 +61,11 @@ export const verifyAppSignature = async (data: AppSignatureData, signature: stri
     if (data.expiredAt - current > 60 * 60)
         return structuredReturn(false, 400, 'ExpiredAt value is too far in the future')
 
-    const nonceKey = `app:${data.appId}:signature:${data.appNonce}_${signature}:lock`
+    const nonceKey = buildCacheKey('app.signatureNonce.lock', {
+        appId: data.appId,
+        appNonce: data.appNonce,
+        signature
+    })
     try {
         const appSecretResult = await findAppSecret(data.appId)
         if (!appSecretResult.status || !appSecretResult.data)
@@ -96,7 +105,7 @@ export interface CreateAppParams {
 export const createApp = async (Params: CreateAppParams, createdByUserId?: string) => {
     logger.debug('service/apps', 'creating app', { appName: Params.name, createdByUserId })
 
-    const lockKey = `app:${Params.name}:lock:creating`
+    const lockKey = buildCacheKey('app.create.lock', { name: Params.name })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -186,7 +195,7 @@ export const findAppList = async (offset: number = 0, limit: number = 10) => {
 export const editApp = async (appId: string, updateData: UpdateAppParams) => {
     logger.debug('service/apps', 'updating app info', { appId })
 
-    const lockKey = `app:${appId}:lock:updating`
+    const lockKey = buildCacheKey('app.update.lock', { appId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -263,7 +272,7 @@ export const rotateAppSecret = async (appId: string) => {
             return structuredReturn(false, 500, 'Failed to rotate app secret')
         }
 
-        const cacheDeleteResult = await cache.removeCache(`app:${appId}:secret`)
+        const cacheDeleteResult = await cache.removeCache(buildCacheKey('app.secret', { appId }))
         if (!cacheDeleteResult)
             logger.error('service/apps', 'failed to delete app secret cache after rotation', { appId })
 
@@ -289,7 +298,7 @@ export const isProfileAuthorizedThisApp = async (profileId: string, appId: strin
 
 export const removeApp = async (appId: string) => {
     logger.debug('service/apps', 'deleting app', { appId })
-    const lockKey = `app:${appId}:lock:deleting`
+    const lockKey = buildCacheKey('app.delete.lock', { appId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -319,7 +328,7 @@ export const removeApp = async (appId: string) => {
             details: { appId, reason: 'User requested app deletion' }
         })
 
-        const cacheDeleteResult = await cache.removeCache(`app:${appId}:secret`)
+        const cacheDeleteResult = await cache.removeCache(buildCacheKey('app.secret', { appId }))
         if (!cacheDeleteResult)
             logger.error('service/apps', 'failed to delete app secret cache after app deletion', { appId })
 

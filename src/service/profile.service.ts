@@ -1,4 +1,5 @@
 import { Profile } from '@generated/prisma/browser'
+import { buildCacheKey } from '@passport-types/cache.type'
 import { runInTransaction } from '@repo/index.repo'
 import { readProfileByPlayerUUID } from '@repo/player.repo'
 import {
@@ -23,7 +24,7 @@ import { randomUUID } from 'crypto'
 export const createProfile = async (userId: string, playerUUID: string, isPrimary: boolean) => {
     logger.debug('service/profile', 'Creating profile', { userId, playerUUID, isPrimary })
 
-    const lockKey = `profile:${playerUUID}:lock:creating`
+    const lockKey = buildCacheKey('profile.create.lock', { playerUUID })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -92,7 +93,7 @@ export const removeProfile = async (profileId: string) => {
 export const editProfile = async (profileId: string, patch: ProfileUpdatePatch) => {
     logger.debug('service/profile', 'Editing profile', { profileId, patch })
 
-    const lockKey = `profile:${profileId}:lock:editing`
+    const lockKey = buildCacheKey('profile.update.lock', { profileId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -180,7 +181,7 @@ export const findProfileList = async (offset: number, limit: number) => {
 
 export const transferPrimaryProfile = async (userId: string, pendingToSetPrimaryProfileId: string) => {
     logger.debug('service/profile', 'Transferring primary profile', { userId, pendingToSetPrimaryProfileId })
-    const lockKey = `user:${userId}:profile:lock:transferPrimary`
+    const lockKey = buildCacheKey('user.profile.transferPrimary.lock', { userId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,

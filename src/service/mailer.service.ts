@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import type { MailAction, MailPayload, NotificationMailAction, OTPMailAction } from '@passport-types/mail.type'
 import { MAIL_ACTIONS_CONFIG } from '@passport-types/mail.type'
 import { cache } from '@repo/cache.repo'
@@ -45,7 +46,7 @@ transporter.verify((error) => {
 
 export const sendEmail = async (to: string, subject: string, html: string, skipCooldown: boolean = false) => {
     try {
-        const sendCooldown = await cache.insertCache(`mail:cooldown:${to.toLowerCase()}`, true, 15, true)
+        const sendCooldown = await cache.insertCache(buildCacheKey('mail.cooldown', { email: to }), true, 15, true)
         if (!sendCooldown && !skipCooldown) return structuredReturn(false, 429, 'Too many requests')
 
         const result = await transporter.sendMail({
@@ -85,12 +86,12 @@ export const isEmailCanSend = async (email: string, action?: MailAction) => {
         if (action) {
             const config = getMailActionConfig(action)
             if (config?.useGlobalCooldown) {
-                const emailCoolingDown = await cache.readCache<boolean>(`mail:cooldown:${email.toLowerCase()}`)
+                const emailCoolingDown = await cache.readCache<boolean>(buildCacheKey('mail.cooldown', { email }))
                 if (emailCoolingDown) return structuredReturn(false, 429, 'Too many requests')
             }
         } else {
             // 默认检查全局冷却（向后兼容）
-            const emailCoolingDown = await cache.readCache<boolean>(`mail:cooldown:${email.toLowerCase()}`)
+            const emailCoolingDown = await cache.readCache<boolean>(buildCacheKey('mail.cooldown', { email }))
             if (emailCoolingDown) return structuredReturn(false, 429, 'Too many requests')
         }
 
@@ -116,7 +117,11 @@ export const sendOTPEmail = async (to: string, action: OTPMailAction, expireMinu
         const { status: otpStatus, data: OTP } = generateHex(OTPLength)
         if (!otpStatus || !OTP) return structuredReturn(false, 500, 'Failed to generate OTP')
 
-        const cacheResult = await cache.insertCache(`mail:otp:${action}:${to.toLowerCase()}`, OTP, expireMinute * 60)
+        const cacheResult = await cache.insertCache(
+            buildCacheKey('mail.otp', { email: to, action }),
+            OTP,
+            expireMinute * 60
+        )
         if (!cacheResult) return structuredReturn(false, 500, 'Failed to cache OTP')
 
         const sendResult = await sendEmail(
@@ -137,12 +142,12 @@ export const sendOTPEmail = async (to: string, action: OTPMailAction, expireMinu
 export const verifyOTP = async (to: string, action: OTPMailAction, OTP: string) => {
     logger.debug('util/mailer', 'Verifying OTP email', { to, action })
     try {
-        const cachedOTP = await cache.readCache<string>(`mail:otp:${action}:${to.toLowerCase()}`)
+        const cachedOTP = await cache.readCache<string>(buildCacheKey('mail.otp', { email: to, action }))
         if (!cachedOTP) return structuredReturn(false, 400, 'OTP is invalid or has expired, please request a new one')
 
         // 后期可以考虑使用 increment 来限制尝试次数，防止竟态
         if (cachedOTP !== OTP) {
-            const cacheAttemptsKey = `mail:otp_attempts:${action}:${to.toLowerCase()}`
+            const cacheAttemptsKey = buildCacheKey('mail.otpAttempts', { email: to, action })
             const current = await cache.readCache<number>(cacheAttemptsKey)
             if (!current) {
                 await cache.insertCache(cacheAttemptsKey, 1, 15 * 60)
@@ -150,7 +155,7 @@ export const verifyOTP = async (to: string, action: OTPMailAction, OTP: string) 
                 const attempts = current + 1
                 await cache.updateCache(cacheAttemptsKey, attempts, 15 * 60)
                 if (attempts >= 6) {
-                    await cache.removeCache(`mail:otp:${action}:${to.toLowerCase()}`)
+                    await cache.removeCache(buildCacheKey('mail.otp', { email: to, action }))
                     await cache.removeCache(cacheAttemptsKey)
                     return structuredReturn(false, 400, 'OTP is invalid or has expired, please request a new one')
                 }
@@ -158,8 +163,8 @@ export const verifyOTP = async (to: string, action: OTPMailAction, OTP: string) 
             return structuredReturn(false, 400, 'OTP is incorrect')
         }
 
-        await cache.removeCache(`mail:otp:${action}:${to.toLowerCase()}`)
-        await cache.removeCache(`mail:otp_attempts:${action}:${to.toLowerCase()}`)
+        await cache.removeCache(buildCacheKey('mail.otp', { email: to, action }))
+        await cache.removeCache(buildCacheKey('mail.otpAttempts', { email: to, action }))
 
         return structuredReturn(true, 200, 'OTP verified successfully')
     } catch (err) {

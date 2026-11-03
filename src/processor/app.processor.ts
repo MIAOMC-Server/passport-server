@@ -1,3 +1,4 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { countAppListByUser } from '@repo/apps.repo'
 import {
     createApp,
@@ -86,7 +87,7 @@ export const processAppTicketInitialization = async (appId: string, redirectUrl:
 export const processAppTicketRedemption = async (ticket: string, appId: string) => {
     logger.debug('processor/app', 'Redeeming app ticket', { appId, ticket })
     // 防止并发和重复兑换，锁定 Ticket Redemption 过程
-    const lockKey = `app:${appId}:ticket:${ticket}:lock`
+    const lockKey = buildCacheKey('app.ticket.redeem.lock', { appId, ticket })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -293,7 +294,7 @@ export const processAppTransfer = async (
 ) => {
     logger.debug('processor/app', 'Processing app transfer', { userId: sessionData.userId, appId, target })
 
-    const lockKey = `app:${appId}:lock:transferring`
+    const lockKey = buildCacheKey('app.transfer.lock', { appId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(lockKey, lockToken, 30, 'App transfer is already in progress.')
     if (!lockResult.status) return lockResult
