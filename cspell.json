@@ -42,6 +42,7 @@
         "wrongpass",
         "zadd",
         "zrangebyscore",
-        "zremrangebyscore"
+        "zremrangebyscore",
+        "zset"
     ]
 }
