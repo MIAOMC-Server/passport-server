@@ -8,7 +8,10 @@ import {
 } from '../types/cache.type'
 import { decodeCacheKey, defineCacheKey, explainCacheKey } from '../util/cacheKey.util'
 
-type AnyBuilder = ((params: Record<string, CacheParamValue>) => string) & { readonly template: string }
+type AnyBuilder = ((params: Record<string, CacheParamValue>) => string) & {
+    readonly template: string
+    readonly kind: string
+}
 
 const flattenKeyTree = (node: Record<string, unknown>, prefix = ''): Array<[string, AnyBuilder]> => {
     const entries: Array<[string, AnyBuilder]> = []
@@ -33,16 +36,22 @@ const sampleParams = (template: string): Record<string, string> =>
     Object.fromEntries(placeholdersOf(template).map((name) => [name, 'sample-value']))
 
 describe('Cache Key', () => {
-    it('应该注册了 48 条 key，其中 27 条 lock', () => {
-        const lockEntries = ALL_KEYS.filter(([, builder]) => builder.template.endsWith(':lock'))
-
-        expect(ALL_KEYS).toHaveLength(48)
-        expect(lockEntries).toHaveLength(27)
+    it('注册的 key 集合应该保持稳定（新增 key 时此快照会 diff）', () => {
+        expect(ALL_KEYS.map(([action]) => action).sort()).toMatchSnapshot('registered cache keys')
     })
 
-    it('后缀语义应该与 action 命名一致', () => {
+    it('应该同时注册 lock 与普通缓存 key', () => {
+        const lockEntries = ALL_KEYS.filter(([, builder]) => builder.kind === 'lock')
+        const otherEntries = ALL_KEYS.filter(([, builder]) => builder.kind !== 'lock')
+
+        expect(lockEntries.length).toBeGreaterThan(0)
+        expect(otherEntries.length).toBeGreaterThan(0)
+    })
+
+    it('后缀语义应该与 action 命名和 kind 都一致', () => {
         for (const [action, builder] of ALL_KEYS) {
             expect(builder.template.endsWith(':lock')).toBe(action.endsWith('.lock'))
+            expect(builder.kind === 'lock').toBe(builder.template.endsWith(':lock'))
         }
     })
 
@@ -125,6 +134,14 @@ describe('Cache Key', () => {
     it('registry 应该覆盖全部 action，且指向同一批生成器', () => {
         expect(Object.keys(CACHE_KEY_REGISTRY).sort()).toEqual(ALL_KEYS.map(([action]) => action).sort())
         expect(CACHE_KEY_REGISTRY['app.secret']).toBe(CacheKey.app.secret)
+    })
+
+    it(':lock 模板不允许声明为其它 kind', () => {
+        // @ts-expect-error :lock 模板只能声明为 lock
+        expect(() => defineCacheKey('user:id:{userId}:thing:lock', 'value')).toBeDefined()
+
+        const setKey = defineCacheKey('user:id:{userId}:things', 'set')
+        expect(setKey.kind).toBe('set')
     })
 
     it('lock action 联合应该排除 value action', () => {

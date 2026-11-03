@@ -19,7 +19,12 @@ import { CacheKeyBuilder, defineCacheKey } from '@util/cacheKey.util'
  *   - 顺带消除「用恶意参数伪造另一个逻辑 key」的 key 注入
  *   - 代价：膨胀 1.33x、不可读，用 explainCacheKey 反查
  *
- * 新增一条 key 只需要在这里加一行 defineKey(...)。
+ * 使用约定：
+ *   - CacheKey 树只作「定义源」，业务代码不要直接引用
+ *   - 生成 key 一律用 buildCacheKey('action', params)
+ *   - 只有测试 / 工具需要反查模板时才引用 CacheKey
+ *
+ * 新增一条 key 只需要在这里加一行 defineCacheKey(...)。
  */
 
 /** 允许出现在 key 变量段中的原始值类型。对象/数组不允许（JSON.stringify 键序不稳定，会生成不同 key） */

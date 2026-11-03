@@ -13,6 +13,9 @@ const PLACEHOLDER_PATTERN = /\{(\w+)\}/g
  *
  * 归一化必须发生在编码之前 —— base64url 结果大小写敏感，编码之后无法再纠正。
  * 未登记的占位符只做 trim。
+ *
+ * 注意：归一化按「占位符名」全局生效，任何叫 email 的参数都会被 trim + 小写。
+ * 若将来出现需要保留大小写的 email 参数，必须改名而不能依赖这里的特例。
  */
 const PARAM_NORMALIZERS: Record<string, (value: string) => string> = {
     // email 一律按小写参与 key，避免 A@X.com / a@x.com 产生两条不同的 key
@@ -72,10 +75,12 @@ export type CacheKeyBuilder<T extends string, K extends CacheKind = CacheKindOfT
  * kind 默认由模板后缀推导：':lock' → lock，其余 → value。
  * set / counter / zset 显式传入第二个参数，例如：
  *   defineCacheKey('user:id:{userId}:sessions', 'set')
+ *
+ * ':lock' 模板只允许声明为 lock —— 传其它 kind 会得到 never，编译期报错。
  */
 export const defineCacheKey = <T extends string, K extends CacheKind = CacheKindOfTemplate<T>>(
     template: T,
-    kind?: K
+    kind?: CacheKindOfTemplate<T> extends 'lock' ? 'lock' : K
 ): CacheKeyBuilder<T, K> => {
     const resolvedKind = (kind ?? (template.endsWith(':lock') ? 'lock' : 'value')) as K
 

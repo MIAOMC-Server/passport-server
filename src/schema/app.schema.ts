@@ -82,8 +82,8 @@ export type AppDeleteRequest = z.infer<typeof appDeleteRequestSchema>
 /**
  * App HMAC 认证请求头格式校验
  *
- * 这些值会被拼进 Redis key（`app:${appId}:signature:${nonce}_${sig}:lock`），
- * 必须在边界处限制字符集，避免外部输入影响 key 结构。
+ * 这里的字符集 / 长度限制属于协议层约束。
+ * Redis key 的变量段已统一走 base64url 编码，不再依赖输入字符集来保证 key 结构安全。
  */
 export const appAuthHeaderSchema = z.object({
     appId: z.uuid({ error: 'must be a valid UUID' }),

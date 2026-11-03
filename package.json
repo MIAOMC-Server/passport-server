@@ -11,6 +11,7 @@
         "migrate": "npx prisma migrate deploy",
         "dev": "bun ./src/app.ts",
         "validate:i18n": "tsx scripts/validate-i18n.ts",
+        "explain:key": "tsx scripts/explain-cache-key.ts",
         "prepare": "husky"
     },
     "type": "module",
