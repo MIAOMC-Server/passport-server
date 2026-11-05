@@ -7,6 +7,7 @@ import { mainRouter } from '@plugin/router/main.router'
 import { structuredResponse } from '@util/common.util'
 import { corsResolver } from '@util/corsResolver.util'
 import { appConfig, verifyCriticalConfigs } from '@util/getConfig.util'
+import { ipSubject } from '@util/ip.util'
 import Fastify from 'fastify'
 import fastifyRawBody from 'fastify-raw-body'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
@@ -39,6 +40,11 @@ export const bootstrapPassport = async () => {
         global: true,
         max: 256,
         timeWindow: '1 minute',
+
+        keyGenerator: (req) => {
+            const subject = ipSubject(req.ip)
+            return subject.status && subject.subject ? subject.subject : req.ip
+        },
 
         errorResponseBuilder: (_req, _context) => {
             return structuredResponse(false, 429, 'Too many requests, please try again later')

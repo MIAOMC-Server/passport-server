@@ -31,7 +31,7 @@ export const globalHook = async (req: FastifyRequest, reply: FastifyReply) => {
                 scope: 'hook/globalHook.globalHook',
                 errorMessage: 'unable to resolve usr ip',
                 context: {
-                    path: 'req.path'
+                    path: req.url
                 }
             },
             requestId: requestId

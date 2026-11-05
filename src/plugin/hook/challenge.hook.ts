@@ -31,11 +31,6 @@ const sendChallenge999 = (reply: FastifyReply) => {
  * - **拦截响应**: 需质询但 Cookie 缺失或校验失败时，直接接管底层响应发送自定义 `999 CHALLENGE REQUIRED` 状态码
  */
 export const challengeHook = async (req: FastifyRequest, reply: FastifyReply) => {
-    const normalizeResult = normalizeIp(req.ip)
-    if (!normalizeResult.status || !normalizeResult.data)
-        return reply.status(500).send(structuredResponse(false, 500, 'internal error'))
-    const normalizedIp = normalizeResult.data
-
     // 子路由可通过 addHook('onRequest', (req) => { req.challenge = { enabled: false } }) 关闭
     const challengeEnabled = req.challenge?.enabled !== false
     ContextService.setGlobalContext({ challengeEnabled })
@@ -43,6 +38,12 @@ export const challengeHook = async (req: FastifyRequest, reply: FastifyReply) =>
     if (!challengeEnabled) {
         return
     }
+
+    // 先检查是否启用挑战，否则直接 规格化 IP 地址
+    const normalizeResult = normalizeIp(req.ip)
+    if (!normalizeResult.status || !normalizeResult.data)
+        return reply.status(500).send(structuredResponse(false, 500, 'internal error'))
+    const normalizedIp = normalizeResult.data
 
     const guardState = req.passportGuard
 
