@@ -4,6 +4,7 @@ import { PassportGuard, RiskyLevel, riskyLevel } from '@service/passportguard.se
 import { currentTimestamp, structuredResponse } from '@util/common.util'
 import { clearSecureCookie, readSecureCookie, setSecureCookie, SetSecureCookieConfig } from '@util/cookie.util'
 import { controllerErrorHandler } from '@util/errorHandler'
+import { normalizeIp } from '@util/ip.util'
 import { logger } from '@util/logger.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
 
@@ -71,6 +72,11 @@ export const verifyChallengeHandler = async (
     req: FastifyRequest<{ Body: ChallengeAnswerRequest }>,
     reply: FastifyReply
 ) => {
+    const normalizeResult = normalizeIp(req.ip)
+    if (!normalizeResult.status || !normalizeResult.data)
+        return reply.send(500).send(structuredResponse(false, 500, 'internal error'))
+    const normalizedIp = normalizeResult.data
+
     if (!req.body || req.body.answer === undefined || req.body.answer === null)
         return reply.status(400).send(structuredResponse(false, 400, 'Challenge answer is required'))
 
@@ -83,7 +89,7 @@ export const verifyChallengeHandler = async (
         if (isNaN(answer))
             return reply.status(400).send(structuredResponse(false, 400, 'Challenge answer must be a number'))
 
-        const verifyResult = await verifyChallengeAnswer(challengeTicket, answer, req.ip)
+        const verifyResult = await verifyChallengeAnswer(challengeTicket, answer, normalizedIp)
         if (!verifyResult.status || !verifyResult.data) {
             logger.warn('controller/challenge', 'Challenge verification failed', {
                 code: verifyResult.code,
@@ -106,7 +112,7 @@ export const verifyChallengeHandler = async (
         clearSecureCookie(reply, { name: 'passport-challenge-ticket' })
 
         // 清除当前 IP 的 challenge 要求，避免 passKey 过期前后重复质询
-        await PassportGuard.clearChallengeRequirement(req.ip)
+        await PassportGuard.clearChallengeRequirement(normalizedIp)
 
         return reply.send(
             structuredResponse(true, 200, 'Challenge verified successfully', {

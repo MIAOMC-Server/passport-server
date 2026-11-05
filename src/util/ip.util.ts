@@ -10,6 +10,7 @@ import ipaddr from 'ipaddr.js'
  * @returns 去装饰后的 IP 字符串
  */
 const stripIpDecorations = (raw: string): string => {
+    if (!raw || typeof raw !== 'string') return ''
     const value = raw.trim()
 
     // [IPv6] 或 [IPv6]:port
@@ -92,6 +93,8 @@ export const ipSubject = (
     ipAddress: string,
     lengthConfig: { v4: number; v6: number } = { v4: 32, v6: 64 }
 ): { status: boolean; subject?: string } => {
+    if (!ipAddress || typeof ipAddress !== 'string') return { status: false }
+
     // 允许传入 `地址/前缀` 形式：只取地址部分，前缀按 lengthConfig 重新计算
     const normalizedResult = normalizeIp(ipAddress.split('/')[0])
     if (!normalizedResult.status || !normalizedResult.data) return { status: false }

@@ -470,7 +470,6 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **Session Cookie**: `passport-session`，通过 `@fastify/cookie` 签名，HttpOnly + Secure，支持自动轮换
 - **Bind Session Cookie**: `bind-session`，绑定流程临时凭证，30 分钟有效期
 - **密码加密**: bcrypt
-- **速率限制**: `ratelimit.service.ts`
 - **安全审计**: `AuditLog` + `SecurityAuditLog` 记录操作与异常请求（如跨应用 Introspect 访问）
 - **PassportGuard**: 安全计数器与评估系统，追踪可疑行为，支持 IP 封禁与 Challenge 质询
 - **Pairwise**: 用户在不同应用中使用不同的匿名标识（Profile ID 一对一映射），保护隐私
