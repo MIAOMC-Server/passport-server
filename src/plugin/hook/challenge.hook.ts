@@ -39,7 +39,7 @@ export const challengeHook = async (req: FastifyRequest, reply: FastifyReply) =>
         return
     }
 
-    // 先检查是否启用挑战，否则直接 规格化 IP 地址
+    // 先检查是否启用挑战，启用后再规格化 IP 地址
     const normalizeResult = normalizeIp(req.ip)
     if (!normalizeResult.status || !normalizeResult.data)
         return reply.status(500).send(structuredResponse(false, 500, 'internal error'))
