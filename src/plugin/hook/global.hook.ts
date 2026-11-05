@@ -45,7 +45,7 @@ export const globalHook = async (req: FastifyRequest, reply: FastifyReply) => {
     // （onRequest → preHandler → route handler → onSend）
     // 每个 HTTP 请求来自独立的 I/O 事件，拥有独立的异步上下文，不会产生并发污染
     ContextService.enterWith({
-        ipAddress: normalizedIp || req.ip,
+        ipAddress: normalizedIp,
         userAgent: userAgent ?? '',
         operatorId: undefined,
         userId: undefined,
