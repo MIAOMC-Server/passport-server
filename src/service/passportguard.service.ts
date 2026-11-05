@@ -1,6 +1,7 @@
 import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { ContextService } from '@service/context.service'
+import { ipSubject } from '@util/ip.util'
 import { logger } from '@util/logger.util'
 
 export const riskyLevel = {
@@ -259,6 +260,22 @@ export interface GuardDecision extends GuardState {
 
 // 主要逻辑实现
 class SecureGuardService {
+    /**
+     * 把单个地址归并成缓存 key 使用的 subject
+     *
+     * IPv4 为地址本身，IPv6 global unicast 为 /64，其余地址族保持单地址。
+     * 解析失败时返回 undefined（调用方按「无状态」处理，绝不拿 undefined 拼 key）。
+     */
+    private getGuardSubject(ipAddress: string): string | undefined {
+        const subjectResult = ipSubject(ipAddress)
+        if (!subjectResult.status || !subjectResult.subject) {
+            logger.warn('passportguard', 'Failed to derive IP subject from address', { ip: ipAddress })
+            return undefined
+        }
+
+        return subjectResult.subject
+    }
+
     private resolveActionPolicy(action: GuardAction): Record<number, RiskyLevel> | null {
         const parts = action.split('.')
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -362,8 +379,11 @@ class SecureGuardService {
     }
 
     public async getGuardState(ip: string): Promise<GuardState> {
-        const banKey = buildCacheKey('guard.ban', { ip })
-        const challengeKey = buildCacheKey('guard.challenge', { ip })
+        const subject = this.getGuardSubject(ip)
+        if (!subject) return this.toState(riskyLevel.NONE)
+
+        const banKey = buildCacheKey('guard.ban', { ip: subject })
+        const challengeKey = buildCacheKey('guard.challenge', { ip: subject })
 
         try {
             const banLevel = await cache.readCache<string>(banKey)
@@ -376,24 +396,31 @@ class SecureGuardService {
                 return this.toState(Number(challengeLevel))
             }
         } catch (err) {
-            logger.warn('passportguard', 'Failed to read current guard state', { ip, err })
+            logger.warn('passportguard', 'Failed to read current guard state', { ip: subject, err })
         }
 
         return this.toState(riskyLevel.NONE)
     }
 
     public async clearChallengeRequirement(ip: string): Promise<void> {
-        const challengeKey = buildCacheKey('guard.challenge', { ip })
+        const subject = this.getGuardSubject(ip)
+        if (!subject) return
+
+        const challengeKey = buildCacheKey('guard.challenge', { ip: subject })
         await cache.removeCache(challengeKey)
     }
 
     public async evaluateAction(action: GuardAction): Promise<GuardDecision> {
         try {
             const context = ContextService.getGlobalContext()
-            const ip = context?.ipAddress
+            const rawIp = context?.ipAddress
             const challengeEnabled = context?.challengeEnabled !== false
             const challengeVerified = context?.challengeVerified === true
 
+            if (!rawIp) return this.toDecision(riskyLevel.NONE)
+
+            // 统一归并成 subject：后续所有 key 都基于它，读写口径不会漂移
+            const ip = this.getGuardSubject(rawIp)
             if (!ip) return this.toDecision(riskyLevel.NONE)
 
             const currentState = await this.getGuardState(ip)

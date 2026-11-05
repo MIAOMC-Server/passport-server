@@ -2,6 +2,7 @@ import { AuditService } from '@service/audit.service'
 import { ContextService } from '@service/context.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { structuredResponse } from '@util/common.util'
+import { normalizeIp } from '@util/ip.util'
 import { logger } from '@util/logger.util'
 import { randomUUID } from 'crypto'
 import { FastifyReply, FastifyRequest } from 'fastify'
@@ -20,11 +21,18 @@ export const globalHook = async (req: FastifyRequest, reply: FastifyReply) => {
     const requestId = randomUUID()
     reply.header('X-MIAOMC-Passport-Request', requestId)
 
+    const ipNormalizeResult = normalizeIp(req.ip)
+    if (!ipNormalizeResult.status || !ipNormalizeResult.data) {
+        logger.warn('hook/global', 'Invalid IP address format', { ip: req.ip, requestId })
+        return reply.code(400).send(structuredResponse(false, 400, 'Invalid IP address format', { requestId }))
+    }
+    const normalizedIp = ipNormalizeResult.data
+
     // 使用 enterWith 而非 run，让 ALS 上下文覆盖整个请求生命周期
     // （onRequest → preHandler → route handler → onSend）
     // 每个 HTTP 请求来自独立的 I/O 事件，拥有独立的异步上下文，不会产生并发污染
     ContextService.enterWith({
-        ipAddress: req.ip,
+        ipAddress: normalizedIp,
         userAgent: userAgent ?? '',
         operatorId: undefined,
         userId: undefined,
@@ -35,17 +43,18 @@ export const globalHook = async (req: FastifyRequest, reply: FastifyReply) => {
         requestId
     })
 
-    const guardState = await PassportGuard.getGuardState(req.ip)
+    const guardState = await PassportGuard.getGuardState(normalizedIp)
     req.passportGuard = guardState
 
     if (guardState.banned) {
-        logger.warn('hook/global', 'Blocked request from banned IP', { ip: req.ip, requestId })
+        logger.warn('hook/global', 'Blocked request from banned IP', { ip: normalizedIp, requestId })
 
         AuditService.recordSecurityLog({
             action: 'security.passportGuard.request.blockedByIp',
-            details: { ipAddress: req.ip, userAgent: userAgent ?? '', level: guardState.level },
+            details: { ipAddress: normalizedIp, userAgent: userAgent ?? '', level: guardState.level },
             requestId
         })
+
         return reply
             .status(429)
             .send(
