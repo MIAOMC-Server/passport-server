@@ -37,6 +37,7 @@
         "srem",
         "testuser",
         "unsign",
+        "uuidv",
         "weakpass",
         "WITHSCORES",
         "wrongpass",
