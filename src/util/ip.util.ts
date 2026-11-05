@@ -91,7 +91,7 @@ export const ipPrefix = (ipAddress: string, prefixLength: number): { status: boo
  */
 export const ipSubject = (
     ipAddress: string,
-    lengthConfig: { v4: number; v6: number } = { v4: 32, v6: 64 }
+    lengthConfig?: { v4?: number; v6?: number }
 ): { status: boolean; subject?: string } => {
     if (!ipAddress || typeof ipAddress !== 'string') return { status: false }
 
@@ -107,7 +107,7 @@ export const ipSubject = (
 
     const isIpv4 = ip.kind() === 'ipv4'
     const fullLength = isIpv4 ? 32 : 128
-    const prefixLength = isIpv4 ? lengthConfig.v4 : lengthConfig.v6
+    const prefixLength = isIpv4 ? (lengthConfig?.v4 ?? 32) : (lengthConfig?.v6 ?? 64)
 
     if (!Number.isInteger(prefixLength) || prefixLength < 0 || prefixLength > fullLength) return { status: false }
 
