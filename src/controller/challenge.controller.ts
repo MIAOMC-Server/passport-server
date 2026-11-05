@@ -74,7 +74,8 @@ export const verifyChallengeHandler = async (
 ) => {
     const normalizeResult = normalizeIp(req.ip)
     if (!normalizeResult.status || !normalizeResult.data)
-        return reply.send(500).send(structuredResponse(false, 500, 'internal error'))
+        return reply.status(500).send(structuredResponse(false, 500, 'internal error'))
+
     const normalizedIp = normalizeResult.data
 
     if (!req.body || req.body.answer === undefined || req.body.answer === null)
