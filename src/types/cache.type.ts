@@ -180,6 +180,10 @@ export const CacheKey = {
         action: defineCacheKey('passport:rateLimit:ip:{ip}:action:{action}:window:{timeWindow}', 'counter')
     },
 
+    /**
+     * PassportGuard 相关缓存 Key
+     * 注意：{ip} 参数传入规范化后的单 IP 或 IPv6 全球单播归并后的 /64 网段 subject
+     */
     guard: {
         action: defineCacheKey('passport:guard:ip:{ip}:action:{action}', 'counter'),
         dimension: defineCacheKey('passport:guard:ip:{ip}:dim:{dimension}', 'counter'),

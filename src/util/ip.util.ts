@@ -11,17 +11,19 @@ import ipaddr from 'ipaddr.js'
  */
 const stripIpDecorations = (raw: string): string => {
     if (!raw || typeof raw !== 'string') return ''
-    const value = raw.trim()
+    let value = raw.trim()
 
     // [IPv6] 或 [IPv6]:port
     const bracketed = /^\[([^\]]+)\](?::\d{1,5})?$/.exec(value)
-    if (bracketed) return bracketed[1]
+    if (bracketed) {
+        value = bracketed[1]
+    } else {
+        // IPv4:port（纯 IPv6 冒号不止一个，不会被这里误伤）
+        const withPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/.exec(value)
+        if (withPort) value = withPort[1]
+    }
 
-    // IPv4:port（纯 IPv6 冒号不止一个，不会被这里误伤）
-    const withPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/.exec(value)
-    if (withPort) return withPort[1]
-
-    return value
+    return value.split('%')[0]
 }
 
 /**

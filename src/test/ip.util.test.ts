@@ -53,6 +53,14 @@ describe('IP Util', () => {
             expect(bracketedWithPort).toEqual({ status: true, data: '240e:abcd:1234:5678:0:0:0:1' })
         })
 
+        it('应该剥离 IPv6 的 zone index 网卡后缀（如 %eth0、%12）', () => {
+            const bareZone = normalizeIp('fe80::1%eth0')
+            expect(bareZone).toEqual({ status: true, data: 'fe80:0:0:0:0:0:0:1' })
+
+            const bracketedZone = normalizeIp('[fe80::1%eth0]:443')
+            expect(bracketedZone).toEqual({ status: true, data: 'fe80:0:0:0:0:0:0:1' })
+        })
+
         it('应该解包 IPv4-mapped IPv6 地址（::ffff:a.b.c.d -> a.b.c.d）', () => {
             const mapped = normalizeIp('::ffff:192.168.1.1')
             expect(mapped).toEqual({ status: true, data: '192.168.1.1' })

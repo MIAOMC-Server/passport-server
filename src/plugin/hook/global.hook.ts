@@ -24,19 +24,9 @@ export const globalHook = async (req: FastifyRequest, reply: FastifyReply) => {
     const ipNormalizeResult = normalizeIp(req.ip)
     if (!ipNormalizeResult.status || !ipNormalizeResult.data) {
         logger.warn('hook/global', 'Invalid IP address format', { ip: req.ip, requestId })
-        AuditService.recordAudit({
-            action: 'system.process.error',
-            details: {
-                type: 'processError',
-                scope: 'hook/globalHook.globalHook',
-                errorMessage: 'unable to resolve usr ip',
-                context: {
-                    path: req.url
-                }
-            },
-            requestId: requestId
-        })
-        return reply.code(500).send(structuredResponse(false, 500, 'internal error', { requestId }))
+
+        // 可能造成垃圾审计，取消审计入库
+        return reply.code(400).send(structuredResponse(false, 400, 'invalid request (0x9E009FC7)', { requestId }))
     }
 
     const normalizedIp = ipNormalizeResult.data
