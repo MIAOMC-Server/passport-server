@@ -85,3 +85,35 @@ const userSettingsOTPSchema = z.object({
 export const userSettingsResponseSchema = z.union([userSettingsUpdatedSchema, userSettingsOTPSchema])
 
 export type UserSettingsResponse = z.infer<typeof userSettingsResponseSchema>
+
+// ============================================================
+// GET /api/v1/user/me/authorized-apps
+// ============================================================
+
+const authorizedAppItemSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().nullable(),
+    app_icon: z.string().nullable(),
+    app_url: z.string().nullable(),
+    authorized_at: z.date()
+})
+
+const profileSubjectAuthorizationsSchema = z.object({
+    subject_type: z.literal('profile'),
+    subject_id: z.string(),
+    profile: z.object({
+        id: z.string(),
+        status: z.string(),
+        player_name: z.string().optional(),
+        player_role: z.string().optional(),
+        is_primary: z.boolean()
+    }),
+    authorized_apps: z.array(authorizedAppItemSchema)
+})
+
+export const userAuthorizedAppsResponseSchema = z.array(profileSubjectAuthorizationsSchema)
+
+export type UserAuthorizedAppsResponse = z.infer<typeof userAuthorizedAppsResponseSchema>
+export type AuthorizedAppItem = z.infer<typeof authorizedAppItemSchema>
+export type ProfileSubjectAuthorizations = z.infer<typeof profileSubjectAuthorizationsSchema>

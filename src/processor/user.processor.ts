@@ -254,7 +254,8 @@ export const processReadUserAuthorizations = async (userId: string) => {
     try {
         // 先获取 用户的 Profile
         const listResult = await findProfileListByUser(userId)
-        if (!listResult.status || !listResult.data) return listResult
+        if (!listResult.status || !listResult.data)
+            return structuredReturn(false, listResult.code, listResult.message, [])
 
         if (listResult.data.length === 0) return structuredReturn(true, 200, 'No profile found', [])
         const profiles = listResult.data

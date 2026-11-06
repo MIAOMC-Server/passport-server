@@ -1,4 +1,9 @@
-import { processReadCurrent, processUserUpdate, ProcessUserUpdatePatch } from '@processor/user.processor'
+import {
+    processReadCurrent,
+    processReadUserAuthorizations,
+    processUserUpdate,
+    ProcessUserUpdatePatch
+} from '@processor/user.processor'
 import { UserSettingsRequest } from '@schema/user.schema'
 import { structuredResponse } from '@util/common.util'
 import { controllerErrorHandler } from '@util/errorHandler'
@@ -69,5 +74,23 @@ export const updateUserHandler = async (req: FastifyRequest<{ Body: UserSettings
         return reply.status(200).send(structuredResponse(true, 200, 'User updated successfully', processResult.data))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/user', 'Error processing user update request', reply)
+    }
+}
+
+export const listUserAuthorizedAppsHandler = async (req: FastifyRequest, reply: FastifyReply) => {
+    logger.debug('controller/user', 'List user authorized apps handler triggered', { url: req.url, method: req.method })
+
+    const { session } = req
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
+
+    try {
+        const result = await processReadUserAuthorizations(sessionData.userId)
+
+        return reply
+            .status(result.code)
+            .send(structuredResponse(result.status, result.code, result.message, result.data))
+    } catch (error) {
+        return controllerErrorHandler(error, 'controller/user', 'Error listing your authorized apps', reply)
     }
 }
