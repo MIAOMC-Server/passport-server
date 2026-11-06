@@ -1,11 +1,12 @@
 import { Player } from '@generated/prisma/browser'
 import { Profile, User } from '@generated/prisma/client'
-import { findProfileAuthorizedList } from '@service/apps.service'
+import { findProfileAuthorizedList, revokeAppAuthorization } from '@service/apps.service'
+import { AuditService } from '@service/audit.service'
 import { verifyPasswd } from '@service/auth.service'
 import { isEmailCanSend, sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { checkPasswd } from '@service/passwd.service'
-import { findProfileListByUser, findProfileWithPlayer } from '@service/profile.service'
+import { findProfile, findProfileListByUser, findProfileWithPlayer } from '@service/profile.service'
 import { revokeAllSessionsForUser, SessionData } from '@service/session.service'
 import { editUser, findUser, isDataUnique } from '@service/user.service'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
@@ -299,5 +300,98 @@ export const processReadUserAuthorizations = async (userId: string) => {
         return structuredReturn(true, 200, 'Successfully fetched records', finalData)
     } catch (error) {
         return serviceErrorHandler(error, 'processor/user', 'Error processing read user authorizations')
+    }
+}
+
+export const processUserRevokeAuthorizedApp = async (
+    subjectType: 'profile' | 'user',
+    subjectId: string,
+    appId: string,
+    sessionData: SessionData
+) => {
+    logger.debug('processor/user', 'Starting revoke user authorization', { subjectId, subjectType, appId })
+
+    // 检查 Session 类型是否为 Primary
+    if (!sessionData.isPrimary)
+        return structuredReturn(false, 403, 'Only primary session can do this, please elevate session first')
+
+    // 用户 ProfileRevoke 函数
+    const revokeProfileAuthorization = async (userId: string, profileId: string, appId: string) => {
+        // 检查归属是否一致
+        const profileFindResult = await findProfile(profileId)
+        const resultCode = profileFindResult.code === 200 ? 500 : profileFindResult.code
+        if (!profileFindResult.status || !profileFindResult.data)
+            return structuredReturn(false, resultCode, profileFindResult.message)
+
+        if (profileFindResult.data.userId !== userId) {
+            // 攻击行为，必须审计
+            PassportGuard.count('user.profile.revokeAuthThatNotBelongToUser')
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.revokeProfileAuthThatNotBelongToUser',
+                details: {
+                    userId,
+                    profileId,
+                    appId
+                }
+            })
+            return structuredReturn(false, 403, 'You can only revoke profile that belong to your account')
+        }
+
+        const revokeResult = await revokeAppAuthorization('profile', profileId, appId)
+        if (!revokeResult.status)
+            return structuredReturn(
+                false,
+                revokeResult.code || 500,
+                revokeResult.message || 'Failed to revoke your authorizations at this time, please try again later'
+            )
+
+        // 审计操作
+        AuditService.recordAudit({
+            action: 'user.profile.oauth.app.revokeAuthorize',
+            details: { profileId, appId }
+        })
+
+        return structuredReturn(true, 200, 'Successfully revoked your authorization')
+    }
+
+    // 用户授权 Revoke 函数
+    const revokeUserAuthorization = async (userId: string, subjectUserId: string, appId: string) => {
+        if (userId !== subjectUserId) {
+            PassportGuard.count('user.revokeOtherUserAuth')
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.revokeOtherUserAuth',
+                details: {
+                    userId,
+                    targetUserId: subjectUserId,
+                    appId
+                }
+            })
+            return structuredReturn(false, 403, 'You can only revoke your own authorization')
+        }
+        const revokeResult = await revokeAppAuthorization('user', subjectUserId, appId)
+        if (!revokeResult.status)
+            return structuredReturn(
+                false,
+                revokeResult.code || 500,
+                revokeResult.message || 'Failed to revoke your authorizations at this time, please try again later'
+            )
+
+        // 审计操作
+        AuditService.recordAudit({
+            action: 'user.oauth.app.revokeAuthorize',
+            details: { appId }
+        })
+        return structuredReturn(true, 200, 'Successfully revoked your authorization')
+    }
+
+    try {
+        switch (subjectType) {
+            case 'profile':
+                return await revokeProfileAuthorization(sessionData.userId, subjectId, appId)
+            case 'user':
+                return await revokeUserAuthorization(sessionData.userId, subjectId, appId)
+        }
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/user', 'Error processing revoke user authorization')
     }
 }

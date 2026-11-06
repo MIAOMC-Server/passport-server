@@ -300,6 +300,16 @@ export interface SecurityAuditActionTypes {
                 profileId: string
                 appId: string
             }>
+            revokeProfileAuthThatNotBelongToUser: Detail<{
+                userId: string
+                profileId: string
+                appId: string
+            }>
+            revokeOtherUserAuth: Detail<{
+                userId: string
+                targetUserId: string
+                appId: string
+            }>
             app: {
                 introspectNotGenerateByThisApp: Detail<{ appId: string }>
             }

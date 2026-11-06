@@ -87,7 +87,7 @@ export const userSettingsResponseSchema = z.union([userSettingsUpdatedSchema, us
 export type UserSettingsResponse = z.infer<typeof userSettingsResponseSchema>
 
 // ============================================================
-// GET /api/v1/user/me/authorized-apps
+// GET /api/v1/user/me/authorization
 // ============================================================
 
 const authorizedAppItemSchema = z.object({
@@ -117,3 +117,13 @@ export const userAuthorizedAppsResponseSchema = z.array(profileSubjectAuthorizat
 export type UserAuthorizedAppsResponse = z.infer<typeof userAuthorizedAppsResponseSchema>
 export type AuthorizedAppItem = z.infer<typeof authorizedAppItemSchema>
 export type ProfileSubjectAuthorizations = z.infer<typeof profileSubjectAuthorizationsSchema>
+
+// ============================================================
+// POST /api/v1/user/me/authorization/revoke
+// ============================================================
+
+export const userRevokeAuthorizedAppResponseSchema = z.object({
+    revoked: z.boolean()
+})
+
+export type UserRevokeAuthorizedAppResponse = z.infer<typeof userRevokeAuthorizedAppResponseSchema>

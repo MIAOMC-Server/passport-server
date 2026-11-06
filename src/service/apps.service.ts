@@ -439,7 +439,7 @@ export const findProfileAuthorizedList = async <IsBatch extends boolean>(
     }
 }
 
-export const revokeProfileAuthorization = async (identifierType: 'profile' | 'user', value: string, appId: string) => {
+export const revokeAppAuthorization = async (identifierType: 'profile' | 'user', value: string, appId: string) => {
     logger.debug('service/apps', 'Revoking profile authorization for app', {
         payload: `${identifierType}${value}`,
         appId

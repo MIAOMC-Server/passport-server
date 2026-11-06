@@ -1,10 +1,11 @@
 import {
     processReadCurrent,
     processReadUserAuthorizations,
+    processUserRevokeAuthorizedApp,
     processUserUpdate,
     ProcessUserUpdatePatch
 } from '@processor/user.processor'
-import { UserSettingsRequest } from '@schema/user.schema'
+import { UserRevokeAuthorizedAppRequest, UserSettingsRequest } from '@schema/user.schema'
 import { structuredResponse } from '@util/common.util'
 import { controllerErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
@@ -92,5 +93,37 @@ export const listUserAuthorizedAppsHandler = async (req: FastifyRequest, reply: 
             .send(structuredResponse(result.status, result.code, result.message, result.data))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/user', 'Error listing your authorized apps', reply)
+    }
+}
+
+export const revokeUserAuthorizedAppHandler = async (
+    req: FastifyRequest<{ Body: UserRevokeAuthorizedAppRequest }>,
+    reply: FastifyReply
+) => {
+    logger.debug('controller/user', 'Revoking user authorized app handler triggered', {
+        url: req.url,
+        method: req.method
+    })
+
+    const { session, body } = req
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
+
+    const { subject_type, subject_id, app_id } = body
+    try {
+        const result = await processUserRevokeAuthorizedApp(subject_type, subject_id, app_id, sessionData)
+
+        return reply
+            .status(result.code)
+            .send(
+                structuredResponse(
+                    result.status,
+                    result.code,
+                    result.message,
+                    result.status ? { revoked: true } : { revoked: false }
+                )
+            )
+    } catch (error) {
+        return controllerErrorHandler(error, 'controller/user', 'Error revoking your authorized app', reply)
     }
 }
