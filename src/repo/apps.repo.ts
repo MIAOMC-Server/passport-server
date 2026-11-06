@@ -293,3 +293,124 @@ export const deleteProfileAuthorizations = async (profileId: string, appId: stri
         return repoErrorHandler(error, 'repo/apps', 'Error deleting profile authorizations for profile')
     }
 }
+
+export const readProfileAuthorizedAppsList = async (profileId: string) => {
+    logger.debug('repo/apps', 'Listing apps that profile authorized', { profileId })
+
+    try {
+        const result = await db.profileAuthorizedApp.findMany({
+            where: {
+                profileId,
+                app: {
+                    deletedAt: null // 过滤已软删除的 App
+                }
+            },
+            include: {
+                app: {
+                    select: {
+                        id: true,
+                        name: true,
+                        description: true,
+                        appIcon: true,
+                        appUrl: true
+                    }
+                }
+            }
+        })
+
+        return structuredReturn(true, 200, 'Profile authorizations listing successfully', result)
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/apps', 'Error listing apps that profile authorized')
+    }
+}
+
+export const batchReadProfileAuthorizedAppsList = async (profileId: string[]) => {
+    logger.debug('repo/apps', 'Listing apps that profile authorized', { profileId })
+
+    try {
+        const result = await db.profileAuthorizedApp.findMany({
+            where: {
+                profileId: {
+                    in: profileId
+                },
+                app: {
+                    deletedAt: null // 过滤已软删除的 App
+                }
+            },
+            include: {
+                app: {
+                    select: {
+                        id: true,
+                        name: true,
+                        description: true,
+                        appIcon: true,
+                        appUrl: true
+                    }
+                }
+            }
+        })
+
+        return structuredReturn(true, 200, 'Profile authorizations listing successfully', result)
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/apps', 'Error listing apps that profile authorized')
+    }
+}
+
+// BatchDelete
+// Profile Operations
+
+type ProfileAuthorizedAppBatchDeleteParams =
+    | [userId: string, deleteType: 'delAll']
+    | [userId: string, deleteType: 'delMany', appIds: [string, ...string[]]]
+
+export const batchDeleteProfileAuthorizedAppsByUser = async (
+    ...[userId, deleteType, appIds]: ProfileAuthorizedAppBatchDeleteParams
+) => {
+    logger.debug('repo/apps', 'Batch deleting authorized apps by user', { userId, deleteType, appIds })
+
+    if (deleteType === 'delMany' && (!appIds || appIds.length === 0))
+        return structuredReturn(false, 400, 'App IDs must be provided for delMany type')
+
+    const whereField = deleteType === 'delMany' ? { appId: { in: appIds } } : {}
+
+    try {
+        const deleteResult = await db.profileAuthorizedApp.deleteMany({
+            where: {
+                profile: { userId, deletedAt: null },
+                ...whereField
+            }
+        })
+
+        logger.debug('repo/apps', 'Authorized apps batch deleted successfully', { deleteResult })
+        return structuredReturn(true, 200, 'Authorized apps batch deleted successfully')
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/apps', 'Error batch deleting authorized apps by user')
+    }
+}
+
+// User
+type BatchDeleteParams =
+    | [userId: string, deleteType: 'delAll']
+    | [userId: string, deleteType: 'delMany', appIds: [string, ...string[]]]
+
+export const batchDeleteUserAuthorizedApps = async (...[userId, deleteType, appIds]: BatchDeleteParams) => {
+    logger.debug('repo/apps', 'Batch deleting user authorized apps', { userId, appIds })
+
+    if (deleteType === 'delMany' && appIds.length === 0)
+        return structuredReturn(false, 400, 'No app IDs provided for batch deletion')
+
+    const whereField = deleteType === 'delMany' ? { appId: { in: appIds } } : {}
+
+    try {
+        const deleteResult = await db.userAuthorizedApp.deleteMany({
+            where: {
+                userId,
+                ...whereField
+            }
+        })
+        logger.debug('repo/apps', 'User authorized apps batch deleted successfully', { deleteResult })
+        return structuredReturn(true, 200, 'User authorized apps batch deleted successfully')
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/apps', 'Error when batch deleting user authorized apps')
+    }
+}

@@ -1,5 +1,6 @@
 import { Player } from '@generated/prisma/browser'
 import { Profile, User } from '@generated/prisma/client'
+import { findProfileAuthorizedList } from '@service/apps.service'
 import { verifyPasswd } from '@service/auth.service'
 import { isEmailCanSend, sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { PassportGuard } from '@service/passportguard.service'
@@ -222,5 +223,80 @@ export const processUserUpdate = async (
         return structuredReturn(true, 200, 'User updated successfully', { updated: true })
     } catch (error) {
         return serviceErrorHandler(error, 'processor/user', 'Error processing user update')
+    }
+}
+
+export interface AuthorizedAppInfo {
+    id: string
+    name: string
+    description: string | null
+    appIcon: string | null
+    appUrl: string | null
+    authorizedAt: Date
+}
+
+export interface ProfileSubjectAuthorizations {
+    subjectType: 'profile'
+    subjectId: string
+    profile: {
+        id: string
+        status: Profile['status']
+        playerName?: string
+        playerRole?: Player['role']
+        isPrimary: boolean
+    }
+    authorizedApps: AuthorizedAppInfo[]
+}
+
+export const processReadUserAuthorizations = async (userId: string) => {
+    logger.debug('processor/user', 'Start processing read user authorizations')
+
+    try {
+        // 先获取 用户的 Profile
+        const listResult = await findProfileListByUser(userId)
+        if (!listResult.status || !listResult.data) return listResult
+
+        if (listResult.data.length === 0) return structuredReturn(true, 200, 'No profile found', [])
+        const profiles = listResult.data
+
+        // 获取 ProfileId Array
+        const profileId = []
+        for (const profile of profiles) {
+            profileId.push(profile.id)
+        }
+
+        // 批量查询
+        const findResult = await findProfileAuthorizedList(true, profileId)
+        if (!findResult.status || !findResult.data)
+            return structuredReturn(false, 500, 'Failed to get profile authorized app list')
+
+        // 生成 Map
+        const profileAppsMap: Record<string, AuthorizedAppInfo[]> = {}
+        for (const record of findResult.data) {
+            const list = (profileAppsMap[record.profileId] ??= [])
+            list.push({ ...record.app, authorizedAt: record.createdAt })
+        }
+
+        const finalData: ProfileSubjectAuthorizations[] = []
+        for (const profile of profiles) {
+            const finalProfileAuthorizedList: ProfileSubjectAuthorizations = {
+                subjectType: 'profile',
+                subjectId: profile.id,
+                profile: {
+                    id: profile.id,
+                    status: profile.status,
+                    playerName: profile.player?.playerName,
+                    playerRole: profile.player?.role,
+                    isPrimary: profile.isPrimary
+                },
+                authorizedApps: profileAppsMap[profile.id] || []
+            }
+
+            finalData.push(finalProfileAuthorizedList)
+        }
+
+        return structuredReturn(true, 200, 'Successfully fetched records', finalData)
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/user', 'Error processing read user authorizations')
     }
 }

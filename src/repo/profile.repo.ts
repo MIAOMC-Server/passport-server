@@ -236,6 +236,24 @@ export const readProfileWithUserAndPlayer = async (profileId: string) => {
     }
 }
 
+export const isPlayerBelongsToUser = async (userId: string, playerId: string) => {
+    logger.debug('repo/profile', 'Checking if player belongs to user', { userId, playerId })
+
+    try {
+        const profile = await db.profile.findFirst({
+            where: {
+                userId,
+                playerId,
+                deletedAt: null
+            }
+        })
+
+        return structuredReturn(true, 200, 'Player ownership check completed successfully', !!profile)
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/profile', 'Error checking if player belongs to user')
+    }
+}
+
 type ProfileBatchDeleteParams =
     | [userId: string, deleteType: 'delAll']
     | [userId: string, deleteType: 'delMany', profileIds: [string, ...string[]]]
@@ -266,52 +284,5 @@ export const batchDeleteProfilesByUser = async (...[userId, deleteType, profileI
         return structuredReturn(true, 200, 'Profiles batch deleted successfully')
     } catch (error) {
         return repoErrorHandler(error, 'repo/profile', 'Error batch deleting profiles by user')
-    }
-}
-
-type ProfileAuthorizedAppBatchDeleteParams =
-    | [userId: string, deleteType: 'delAll']
-    | [userId: string, deleteType: 'delMany', appIds: [string, ...string[]]]
-
-export const batchDeleteProfileAuthorizedAppsByUser = async (
-    ...[userId, deleteType, appIds]: ProfileAuthorizedAppBatchDeleteParams
-) => {
-    logger.debug('repo/profile', 'Batch deleting authorized apps by user', { userId, deleteType, appIds })
-
-    if (deleteType === 'delMany' && (!appIds || appIds.length === 0))
-        return structuredReturn(false, 400, 'App IDs must be provided for delMany type')
-
-    const whereField = deleteType === 'delMany' ? { appId: { in: appIds } } : {}
-
-    try {
-        const deleteResult = await db.profileAuthorizedApp.deleteMany({
-            where: {
-                profile: { userId, deletedAt: null },
-                ...whereField
-            }
-        })
-
-        logger.debug('repo/profile', 'Authorized apps batch deleted successfully', { deleteResult })
-        return structuredReturn(true, 200, 'Authorized apps batch deleted successfully')
-    } catch (error) {
-        return repoErrorHandler(error, 'repo/profile', 'Error batch deleting authorized apps by user')
-    }
-}
-
-export const isPlayerBelongsToUser = async (userId: string, playerId: string) => {
-    logger.debug('repo/profile', 'Checking if player belongs to user', { userId, playerId })
-
-    try {
-        const profile = await db.profile.findFirst({
-            where: {
-                userId,
-                playerId,
-                deletedAt: null
-            }
-        })
-
-        return structuredReturn(true, 200, 'Player ownership check completed successfully', !!profile)
-    } catch (error) {
-        return repoErrorHandler(error, 'repo/profile', 'Error checking if player belongs to user')
     }
 }

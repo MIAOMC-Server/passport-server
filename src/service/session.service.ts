@@ -143,6 +143,7 @@ export const createSession = async (
                 continue
             }
 
+            // TODO：异步清理老旧的 Session Token 还有别忘记 Introspect Token
             return structuredReturn(true, 200, 'Session created successfully', {
                 token,
                 tokenData: sessionData,

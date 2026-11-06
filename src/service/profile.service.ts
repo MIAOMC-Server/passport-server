@@ -76,6 +76,7 @@ export const createProfile = async (userId: string, playerUUID: string, isPrimar
     }
 }
 
+// 这个函数不太对劲，后期考虑添加 Profile -> introspectToken 的 redis set
 export const removeProfile = async (profileId: string) => {
     logger.debug('service/profile', 'Removing profile', { profileId })
 
