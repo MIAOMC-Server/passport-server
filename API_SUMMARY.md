@@ -62,10 +62,12 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 2. 用户模块 (`/user`)
 
-| 方法    | 路径                    | 说明                                              | 认证                   |
-| ------- | ----------------------- | ------------------------------------------------- | ---------------------- |
-| `GET`   | `/api/v1/user/me`       | 获取当前登录用户及 Profile 概要（非主会话沙盒化） | ✅ Session             |
-| `PATCH` | `/api/v1/user/settings` | 更新用户设置（邮箱/密码/显示名，支持 OTP 验证）   | ✅ **Primary Session** |
+| 方法    | 路径                                   | 说明                                              | 认证                   |
+| ------- | -------------------------------------- | ------------------------------------------------- | ---------------------- |
+| `GET`   | `/api/v1/user/me`                      | 获取当前登录用户及 Profile 概要（非主会话沙盒化） | ✅ Session             |
+| `PATCH` | `/api/v1/user/settings`                | 更新用户设置（邮箱/密码/显示名，支持 OTP 验证）   | ✅ **Primary Session** |
+| `GET`   | `/api/v1/user/me/authorization`        | 获取已授权应用列表（按主体分组）                  | ✅ **Primary Session** |
+| `POST`  | `/api/v1/user/me/authorization/revoke` | 撤销指定主体对应用的授权（支持 profile / user）   | ✅ **Primary Session** |
 
 ### 3. Profile 模块 (`/profile`)
 
@@ -183,6 +185,49 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **返回**:
     - OTP 已发送: `{ sentOTP: true }`（HTTP 202）
     - 更新成功: `{ updated: true }`（HTTP 200）
+
+### User — 获取已授权应用列表 `/api/v1/user/me/authorization`
+
+- **认证**: ✅ **Primary Session**（非 Primary 会话将被 `sessionPrimaryGuardHook` 拦截为 403）
+- **说明**: 获取当前用户下所有主体（各 Profile 等）已授权的应用列表，按主体聚合分组展示，已剔除应用密钥等敏感字段
+- **返回**: 数组，每个元素包含主体类型、主体 ID、Profile 概要以及该主体已授权的应用列表
+    ```json
+    [
+        {
+            "subject_type": "profile",
+            "subject_id": "profile-uuid",
+            "profile": {
+                "id": "profile-uuid",
+                "status": "ACTIVE",
+                "player_name": "Steve",
+                "player_role": "PLAYER",
+                "is_primary": true
+            },
+            "authorized_apps": [
+                {
+                    "id": "app-uuid",
+                    "name": "MIAOMC Forum",
+                    "description": "官方论坛",
+                    "app_icon": "https://example.com/icon.png",
+                    "app_url": "https://example.com",
+                    "authorized_at": "2026-11-06T12:00:00.000Z"
+                }
+            ]
+        }
+    ]
+    ```
+
+### User — 撤销应用授权 `/api/v1/user/me/authorization/revoke`
+
+- **Body**: `{ app_id: string, subject_type: "profile" | "user", subject_id: string }`
+- **认证**: ✅ **Primary Session**（非 Primary 会话将被 `sessionPrimaryGuardHook` 拦截为 403）
+- **限制**:
+    - 若 `subject_type === 'profile'`：必须为当前操作者名下的 Profile，越权操作将记录安全审计并触发风控计数；
+    - 若 `subject_type === 'user'`：必须为当前操作者自身；
+- **注意**:
+    - 撤销授权会删除对应的授权记录（`ProfileAuthorizedApp` 或 `UserAuthorizedApp`），使得第三方应用的 Introspect Token 立即失效；
+    - **不会删除 `Pairwise` 映射**（保留用户匿名标识，以便未来重新授权时保持一致）；
+- **返回**: `{ revoked: true }`（HTTP 200）
 
 ### Profile — Profile 列表 `/api/v1/profile/list`
 
@@ -411,7 +456,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `globalHook`              | 全局请求拦截，设置请求上下文（IP/UA/RequestID），PassportGuard IP 封禁检查                     | 所有请求                                                                                          |
 | `sessionHook`             | 从 Cookie 解析并验证 Session，挂载 `req.session`，支持自动轮换                                 | `/auth/*`, `/user/*`, `/profile/*`, `/bind/*` 等                                                  |
 | `sessionRequiredHook`     | 校验请求必须携带有效的已登录 Session，未登录返回 HTTP 401                                      | 所有需要登录态的路由                                                                              |
-| `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/profile/set-primary`, `/app/*` 管理路由                                       |
+| `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/user/me/authorization/*`, `/profile/set-primary`, `/app/*` 管理路由          |
 | `appHook`                 | 通过 HMAC-SHA256 签名验证 App 身份，挂载 `req.app`                                             | `/app/ticket/*`, `/app/introspect/*`, `/app/pairwise/*`                                           |
 | `introspectHook`          | 验证 Introspect Token，检查 App 归属与有效期，挂载 `req.introspect`                            | `/app/introspect/*`                                                                               |
 | `bindHook`                | 从 Cookie 读取并验证 Bind Session Token，挂载 `req.bind`                                       | `/bind/*`                                                                                         |
