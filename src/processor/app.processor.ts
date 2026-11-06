@@ -141,6 +141,11 @@ export const processAppTicketRedemption = async (ticket: string, appId: string) 
     }
 }
 
+/**
+ * @todo 这个函数可能存在性能问题，因为每一次都会查询 PGSQL，现阶段暂时不优化了
+ * 如果需要去除这个 isProfileAuthorizedThisApp 的话，就需要处理用户 撤销 App
+ * 授权后的现存 Introspect 逻辑，可能会增加复杂度
+ */
 export const processAppIntrospectRedeem = async (itToken: string, appId: string) => {
     logger.debug('processor/app', 'Redeeming app introspect token', { appId, itToken })
 
@@ -160,6 +165,9 @@ export const processAppIntrospectRedeem = async (itToken: string, appId: string)
         }
 
         // 检查用户是否授权了当前 App（使用原始 profileId 而非 pairwise ID）
+
+        // NOTE: 目前每次 redeem 都会实时查库确认授权关系，确保用户在撤销授权（Revoke）时秒级即时生效。
+        // 若未来第三方验证量激增遇到数据库读性能瓶颈，可在此处平滑演进为基于 Redis 的 Revocation 时间戳或 Token 映射集合做纯内存拦截。
         const isAuthorized = await isProfileAuthorizedThisApp(
             introspectData.internalData?.originalProfileId || introspectData.profileId,
             appId
