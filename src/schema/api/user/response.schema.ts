@@ -99,7 +99,7 @@ const authorizedAppItemSchema = z.object({
     authorized_at: z.date()
 })
 
-const SubjectAuthorizationsSchema = z.object({
+const profileSubjectAuthorizationsSchema = z.object({
     subject_type: z.literal('profile'),
     subject_id: z.string(),
     profile: z.object({
@@ -125,7 +125,7 @@ const userSubjectAuthorizationsSchema = z.object({
 })
 
 export const subjectAuthorizationsSchema = z.discriminatedUnion('subject_type', [
-    SubjectAuthorizationsSchema,
+    profileSubjectAuthorizationsSchema,
     userSubjectAuthorizationsSchema
 ])
 
