@@ -203,20 +203,6 @@ export const countUserProfiles = async (userId: string) => {
     }
 }
 
-export const readUserAuthorizedApps = async (userId: string) => {
-    logger.debug('repo/user', 'Reading user authorized apps', { userId })
-    try {
-        const apps = await db.userAuthorizedApp.findMany({
-            where: {
-                userId
-            }
-        })
-        return structuredReturn(true, 200, 'User authorized apps retrieved successfully', apps)
-    } catch (error) {
-        return repoErrorHandler(error, 'repo/user', 'Error when reading user authorized apps')
-    }
-}
-
 export const isUserAuthorizedForApp = async (userId: string, appId: string) => {
     logger.debug('repo/user', 'Checking if user is authorized for app', { userId, appId })
     try {

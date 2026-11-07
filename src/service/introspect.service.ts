@@ -263,6 +263,9 @@ export const revokeAllIntrospectsForUser = async (userId: string) => {
     }
 }
 
+/**
+ * @todo 当前 Rotate 不检查用户是否已经撤销授权，到时候改 Introspect 接口的时候再改动
+ */
 export const rotateIntrospect = async (introspectToken: string) => {
     logger.debug('service/introspect', 'Rotating introspect token', { introspectToken })
 
@@ -275,6 +278,7 @@ export const rotateIntrospect = async (introspectToken: string) => {
         'Too many introspect rotation attempts, please try again later'
     )
     if (!lockResult.status) return lockResult
+
     try {
         const current = currentTimestamp()
         const oldCacheKey = IntrospectCacheKey.introspectToken(introspectToken)

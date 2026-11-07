@@ -294,6 +294,31 @@ export const deleteProfileAuthorizations = async (profileId: string, appId: stri
     }
 }
 
+export const readUserAuthorizedApps = async (userId: string) => {
+    logger.debug('repo/user', 'Reading user authorized apps', { userId })
+    try {
+        const apps = await db.userAuthorizedApp.findMany({
+            where: {
+                userId
+            },
+            include: {
+                app: {
+                    select: {
+                        id: true,
+                        name: true,
+                        description: true,
+                        appIcon: true,
+                        appUrl: true
+                    }
+                }
+            }
+        })
+        return structuredReturn(true, 200, 'User authorized apps retrieved successfully', apps)
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/user', 'Error when reading user authorized apps')
+    }
+}
+
 export const readProfileAuthorizedAppsList = async (profileId: string) => {
     logger.debug('repo/apps', 'Listing apps that profile authorized', { profileId })
 

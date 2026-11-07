@@ -115,14 +115,7 @@ export const revokeUserAuthorizedAppHandler = async (
 
         return reply
             .status(result.code)
-            .send(
-                structuredResponse(
-                    result.status,
-                    result.code,
-                    result.message,
-                    result.status ? { revoked: true } : { revoked: false }
-                )
-            )
+            .send(structuredResponse(result.status, result.code, result.message, result.data))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/user', 'Error revoking your authorized app', reply)
     }

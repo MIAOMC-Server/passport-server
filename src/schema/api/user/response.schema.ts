@@ -112,18 +112,37 @@ const profileSubjectAuthorizationsSchema = z.object({
     authorized_apps: z.array(authorizedAppItemSchema)
 })
 
-export const userAuthorizedAppsResponseSchema = z.array(profileSubjectAuthorizationsSchema)
+const userSubjectAuthorizationsSchema = z.object({
+    subject_type: z.literal('user'),
+    subject_id: z.string(),
+    user: z.object({
+        id: z.string(),
+        status: z.string(),
+        username: z.string(),
+        global_role: z.string()
+    }),
+    authorized_apps: z.array(authorizedAppItemSchema)
+})
+
+export const subjectAuthorizationsSchema = z.discriminatedUnion('subject_type', [
+    profileSubjectAuthorizationsSchema,
+    userSubjectAuthorizationsSchema
+])
+
+export const userAuthorizedAppsResponseSchema = z.array(subjectAuthorizationsSchema)
 
 export type UserAuthorizedAppsResponse = z.infer<typeof userAuthorizedAppsResponseSchema>
 export type AuthorizedAppItem = z.infer<typeof authorizedAppItemSchema>
-export type ProfileSubjectAuthorizations = z.infer<typeof profileSubjectAuthorizationsSchema>
+export type SubjectAuthorizations = z.infer<typeof subjectAuthorizationsSchema>
+export type ProfileSubjectAuthorizations = SubjectAuthorizations
 
 // ============================================================
 // POST /api/v1/user/me/authorization/revoke
 // ============================================================
 
 export const userRevokeAuthorizedAppResponseSchema = z.object({
-    revoked: z.boolean()
+    revoked: z.boolean(),
+    is_record_exist: z.boolean()
 })
 
 export type UserRevokeAuthorizedAppResponse = z.infer<typeof userRevokeAuthorizedAppResponseSchema>

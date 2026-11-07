@@ -1,6 +1,6 @@
 import { Player } from '@generated/prisma/browser'
 import { Profile, User } from '@generated/prisma/client'
-import { findProfileAuthorizedList, revokeAppAuthorization } from '@service/apps.service'
+import { findProfileAuthorizedList, findUserAuthorizedList, revokeAppAuthorization } from '@service/apps.service'
 import { AuditService } from '@service/audit.service'
 import { verifyPasswd } from '@service/auth.service'
 import { isEmailCanSend, sendOTPEmail, verifyOTP } from '@service/mailer.service'
@@ -236,30 +236,89 @@ export interface AuthorizedAppInfo {
     authorizedAt: Date
 }
 
-export interface ProfileSubjectAuthorizations {
-    subjectType: 'profile'
+type ProfileDetail = {
+    id: string
+    status: Profile['status']
+    playerName?: string
+    playerRole?: Player['role']
+    isPrimary: boolean
+}
+
+type UserDetail = {
+    id: string
+    status: User['status']
+    username: User['username']
+    globalRole: User['globalRole']
+}
+
+interface BaseSubjectAuthorizations {
     subjectId: string
-    profile: {
-        id: string
-        status: Profile['status']
-        playerName?: string
-        playerRole?: Player['role']
-        isPrimary: boolean
-    }
     authorizedApps: AuthorizedAppInfo[]
 }
+
+export type SubjectAuthorizations =
+    | (BaseSubjectAuthorizations & {
+          subjectType: 'profile'
+          profile: ProfileDetail
+          user?: never // 严格禁止出现 user
+      })
+    | (BaseSubjectAuthorizations & {
+          subjectType: 'user'
+          user: UserDetail
+          profile?: never // 严格禁止出现 profile
+      })
 
 export const processReadUserAuthorizations = async (userId: string) => {
     logger.debug('processor/user', 'Start processing read user authorizations')
 
-    try {
-        // 先获取 用户的 Profile
-        const listResult = await findProfileListByUser(userId)
-        if (!listResult.status || !listResult.data)
-            return structuredReturn(false, listResult.code, listResult.message, [])
+    // 初始化遍历 Array
+    const finalResult: SubjectAuthorizations[] = []
 
-        if (listResult.data.length === 0) return structuredReturn(true, 200, 'No profile found', [])
-        const profiles = listResult.data
+    try {
+        const findUserResult = await findUser('id', userId)
+        if (!findUserResult.status || !findUserResult.data)
+            return structuredReturn(false, findUserResult.code, findUserResult.message)
+
+        const userInfo = findUserResult.data
+
+        // 查询 用户 授权 的 App
+        const userLevelRecordsResult = await findUserAuthorizedList(userId)
+        if (!userLevelRecordsResult.status || !userLevelRecordsResult.data)
+            return structuredReturn(false, userLevelRecordsResult.code, userLevelRecordsResult.message)
+
+        const userLevelRecords = []
+        for (const record of userLevelRecordsResult.data) {
+            const appInfo = record.app
+            const structuredInfo = {
+                ...appInfo,
+                authorizedAt: record.createdAt
+            } satisfies AuthorizedAppInfo
+
+            userLevelRecords.push(structuredInfo)
+        }
+        const finalUserLevelRecords = {
+            subjectType: 'user',
+            subjectId: userId,
+            user: {
+                id: userId,
+                status: userInfo.status,
+                username: userInfo.username,
+                globalRole: userInfo.globalRole
+            },
+            authorizedApps: userLevelRecords
+        } satisfies SubjectAuthorizations
+
+        finalResult.push(finalUserLevelRecords)
+
+        // 获取 用户的 Profile
+        const profileLevelRecordsResult = await findProfileListByUser(userId)
+        if (!profileLevelRecordsResult.status || !profileLevelRecordsResult.data)
+            return structuredReturn(false, profileLevelRecordsResult.code, profileLevelRecordsResult.message, [])
+
+        // 无 Profile 时提前返回来避免后续的流程
+        if (profileLevelRecordsResult.data.length === 0)
+            return structuredReturn(true, 200, 'Successfully fetched records', finalResult)
+        const profiles = profileLevelRecordsResult.data
 
         // 获取 ProfileId Array
         const profileId = []
@@ -279,9 +338,9 @@ export const processReadUserAuthorizations = async (userId: string) => {
             list.push({ ...record.app, authorizedAt: record.createdAt })
         }
 
-        const finalData: ProfileSubjectAuthorizations[] = []
+        const finalProfileRecords: SubjectAuthorizations[] = []
         for (const profile of profiles) {
-            const finalProfileAuthorizedList: ProfileSubjectAuthorizations = {
+            const finalProfileAuthorizedList: SubjectAuthorizations = {
                 subjectType: 'profile',
                 subjectId: profile.id,
                 profile: {
@@ -294,10 +353,11 @@ export const processReadUserAuthorizations = async (userId: string) => {
                 authorizedApps: profileAppsMap[profile.id] || []
             }
 
-            finalData.push(finalProfileAuthorizedList)
+            finalProfileRecords.push(finalProfileAuthorizedList)
         }
 
-        return structuredReturn(true, 200, 'Successfully fetched records', finalData)
+        finalResult.push(...finalProfileRecords)
+        return structuredReturn(true, 200, 'Successfully fetched records', finalResult)
     } catch (error) {
         return serviceErrorHandler(error, 'processor/user', 'Error processing read user authorizations')
     }
@@ -320,6 +380,7 @@ export const processUserRevokeAuthorizedApp = async (
         // 检查归属是否一致
         const profileFindResult = await findProfile(profileId)
         const resultCode = profileFindResult.code === 200 ? 500 : profileFindResult.code
+
         if (!profileFindResult.status || !profileFindResult.data)
             return structuredReturn(false, resultCode, profileFindResult.message)
 
@@ -338,6 +399,14 @@ export const processUserRevokeAuthorizedApp = async (
         }
 
         const revokeResult = await revokeAppAuthorization('profile', profileId, appId)
+
+        // 幂等性返回，通过 data 判断是否成功
+        if (revokeResult.code === 404)
+            return structuredReturn(true, 200, 'Successfully revoked your authorization', {
+                revoked: true,
+                isRecordExist: false
+            })
+
         if (!revokeResult.status)
             return structuredReturn(
                 false,
@@ -351,7 +420,10 @@ export const processUserRevokeAuthorizedApp = async (
             details: { profileId, appId }
         })
 
-        return structuredReturn(true, 200, 'Successfully revoked your authorization')
+        return structuredReturn(true, 200, 'Successfully revoked your authorization', {
+            revoked: true,
+            isRecordExist: true
+        })
     }
 
     // 用户授权 Revoke 函数
@@ -369,6 +441,13 @@ export const processUserRevokeAuthorizedApp = async (
             return structuredReturn(false, 403, 'You can only revoke your own authorization')
         }
         const revokeResult = await revokeAppAuthorization('user', subjectUserId, appId)
+        // 幂等性返回，通过 data 判断是否成功
+        if (revokeResult.code === 404)
+            return structuredReturn(true, 200, 'Successfully revoked your authorization', {
+                revoked: true,
+                isRecordExist: false
+            })
+
         if (!revokeResult.status)
             return structuredReturn(
                 false,
@@ -381,7 +460,10 @@ export const processUserRevokeAuthorizedApp = async (
             action: 'user.oauth.app.revokeAuthorize',
             details: { appId }
         })
-        return structuredReturn(true, 200, 'Successfully revoked your authorization')
+        return structuredReturn(true, 200, 'Successfully revoked your authorization', {
+            revoked: true,
+            isRecordExist: true
+        })
     }
 
     try {

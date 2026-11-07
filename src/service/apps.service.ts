@@ -15,6 +15,7 @@ import {
     readAppList,
     readAppListByUser,
     readProfileAuthorizedAppsList,
+    readUserAuthorizedApps,
     updateApp,
     UpdateAppParams
 } from '@repo/apps.repo'
@@ -436,6 +437,20 @@ export const findProfileAuthorizedList = async <IsBatch extends boolean>(
         return structuredReturn(true, 200, 'Profile authorized apps retrieved successfully', result.data)
     } catch (error) {
         return serviceErrorHandler(error, 'service/apps', 'Error finding profile authorized apps')
+    }
+}
+
+export const findUserAuthorizedList = async (userId: string) => {
+    logger.debug('service/apps', 'Finding authorized apps for user', { userId })
+
+    try {
+        const result = await readUserAuthorizedApps(userId)
+
+        if (!result.status || result.data === undefined) return structuredReturn(false, result.code, result.message)
+
+        return structuredReturn(true, 200, 'User authorized apps retrieved successfully', result.data)
+    } catch (error) {
+        return serviceErrorHandler(error, 'service/apps', 'Error finding user authorized apps')
     }
 }
 
