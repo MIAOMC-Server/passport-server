@@ -43,9 +43,9 @@ export const userSettingsRequestSchema = z
 export type UserSettingsRequest = z.infer<typeof userSettingsRequestSchema>
 
 export const userRevokeAuthorizedAppRequestSchema = z.object({
-    app_id: z.string().max(128),
+    app_id: z.string().min(1).max(128),
     subject_type: z.enum(['profile', 'user']),
-    subject_id: z.string().max(128)
+    subject_id: z.string().min(1).max(128)
 })
 
 export type UserRevokeAuthorizedAppRequest = z.infer<typeof userRevokeAuthorizedAppRequestSchema>

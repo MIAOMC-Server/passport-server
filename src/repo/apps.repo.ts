@@ -299,7 +299,10 @@ export const readUserAuthorizedApps = async (userId: string) => {
     try {
         const apps = await db.userAuthorizedApp.findMany({
             where: {
-                userId
+                userId,
+                app: {
+                    deletedAt: null // 过滤已软删除的 App
+                }
             },
             include: {
                 app: {

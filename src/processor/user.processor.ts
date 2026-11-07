@@ -440,6 +440,7 @@ export const processUserRevokeAuthorizedApp = async (
             })
             return structuredReturn(false, 403, 'You can only revoke your own authorization')
         }
+
         const revokeResult = await revokeAppAuthorization('user', subjectUserId, appId)
         // 幂等性返回，通过 data 判断是否成功
         if (revokeResult.code === 404)
