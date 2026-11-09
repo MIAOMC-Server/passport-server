@@ -1,10 +1,6 @@
 import { Profile } from '@generated/prisma/browser'
 import { processProfileSelect } from '@processor/auth.processor'
-import {
-    processProfileAuthorizeApp,
-    processProfileFetchList,
-    processProfileSelectFetchList
-} from '@processor/profile.processor'
+import { processProfileFetchList, processProfileSelectFetchList } from '@processor/profile.processor'
 import {
     ProfileAuthorizeAppRequest,
     ProfileChangePrimaryRequest,

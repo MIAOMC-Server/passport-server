@@ -418,6 +418,32 @@ export const batchDeleteProfileAuthorizedAppsByUser = async (
     }
 }
 
+export const areProfilesAuthorized = async (profileIds: string[], appId: string) => {
+    logger.debug('repo/apps', 'Checking batch profiles authorization for app', { count: profileIds.length, appId })
+
+    if (profileIds.length === 0) {
+        return structuredReturn(true, 200, 'Batch authorization check completed', {
+            authorizedProfileIds: [] as string[]
+        })
+    }
+
+    try {
+        const authorizedRecords = await db.profileAuthorizedApp.findMany({
+            where: {
+                appId,
+                profileId: { in: profileIds }
+            },
+            select: { profileId: true }
+        })
+
+        return structuredReturn(true, 200, 'Batch authorization check completed', {
+            authorizedProfileIds: authorizedRecords.map((item) => item.profileId)
+        })
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/apps', 'Error checking batch profile authorization for app')
+    }
+}
+
 // User
 type BatchDeleteParams =
     | [userId: string, deleteType: 'delAll']

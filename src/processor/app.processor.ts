@@ -56,6 +56,7 @@ export const processAppTicketInitialization = async (appId: string, redirectUrl:
 
         const ticketData = {
             appId,
+            subjectType: findAppResult.data.subjectType,
             expireAt,
             redirectUrl,
             isProcessed: false,

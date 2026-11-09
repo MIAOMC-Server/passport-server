@@ -131,40 +131,52 @@ const actionPolicies = {
             24: riskyLevel.CRITICAL
         },
         profile: {
-            // 越权选择Profile，攻击行为
-            selectThatNotBelongToUser: {
+            oauth: {
+                // 越权选择Profile，攻击行为
+                selectThatNotBelongToUser: {
+                    1: riskyLevel.LOW,
+                    3: riskyLevel.MEDIUM,
+                    6: riskyLevel.HIGH,
+                    12: riskyLevel.CRITICAL
+                },
+                // 越权选择Profile，攻击行为
+                authThatNotBelongToUser: {
+                    1: riskyLevel.LOW,
+                    3: riskyLevel.MEDIUM,
+                    6: riskyLevel.HIGH,
+                    12: riskyLevel.CRITICAL
+                },
+                // 越权选择Profile，攻击行为
+                readThatNotBelongToUser: {
+                    1: riskyLevel.LOW,
+                    3: riskyLevel.MEDIUM,
+                    6: riskyLevel.HIGH,
+                    12: riskyLevel.CRITICAL
+                },
+                // 越权撤销Profile授权，攻击行为
+                revokeAuthThatNotBelongToUser: {
+                    1: riskyLevel.LOW,
+                    3: riskyLevel.MEDIUM,
+                    6: riskyLevel.HIGH,
+                    12: riskyLevel.CRITICAL
+                }
+            }
+        },
+        oauth: {
+            authAppWithOtherUser: {
                 1: riskyLevel.LOW,
                 3: riskyLevel.MEDIUM,
                 6: riskyLevel.HIGH,
                 12: riskyLevel.CRITICAL
             },
-            // 越权选择Profile，攻击行为
-            authorizeThatNotBelongToUser: {
-                1: riskyLevel.LOW,
-                3: riskyLevel.MEDIUM,
-                6: riskyLevel.HIGH,
-                12: riskyLevel.CRITICAL
-            },
-            // 越权选择Profile，攻击行为
-            readThatNotBelongToUser: {
-                1: riskyLevel.LOW,
-                3: riskyLevel.MEDIUM,
-                6: riskyLevel.HIGH,
-                12: riskyLevel.CRITICAL
-            },
-            revokeAuthThatNotBelongToUser: {
+            revokeOtherUserAuth: {
                 1: riskyLevel.LOW,
                 3: riskyLevel.MEDIUM,
                 6: riskyLevel.HIGH,
                 12: riskyLevel.CRITICAL
             }
         },
-        revokeOtherUserAuth: {
-            1: riskyLevel.LOW,
-            3: riskyLevel.MEDIUM,
-            6: riskyLevel.HIGH,
-            12: riskyLevel.CRITICAL
-        },
+
         findPasswd: {
             attempt: {
                 8: riskyLevel.LOW,

@@ -15,12 +15,6 @@ export type AuditValue = string | number | boolean | Date | null
 type Detail<T> = { _passportIsDetail: true; payload: T }
 export type RecordChange = Record<string, { former: AuditValue; current: AuditValue }>
 
-// 通过字符串路径从 AuditActionTypes 自动提取 payload，例如 DetailPayload<'user.account.delete.success'>
-type CommonActionDetails<Path extends string> = DetailOf<CommonAuditActionTypes, Path>
-
-// 对于 admin 操作中与 user 操作共享的结构，使用此类型自动附加 operatorId
-type DetailWithOperator<T> = Detail<T & { operatorId: string }>
-
 interface CommonAuditActionTypes {
     user: {
         // OAuth 相关
@@ -215,67 +209,7 @@ interface CommonAuditActionTypes {
     }
 }
 
-interface AdminAuditActionTypes {
-    admin: {
-        user: {
-            account: {
-                // 仅管理员可执行的操作，operatorId 是必需的
-                suspend: {
-                    success: DetailWithOperator<{ userId: string; reason: string }>
-                    failed: DetailWithOperator<{ userId: string; reason: string; errorReason: string }>
-                }
-                unsuspend: {
-                    success: DetailWithOperator<{ userId: string }>
-                    failed: DetailWithOperator<{ userId: string; reason: string; errorReason: string }>
-                }
-
-                // 以下操作与 user.account 对齐，附加 operatorId
-                delete: {
-                    success: DetailWithOperator<CommonActionDetails<'user.account.delete.success'>>
-                    failed: DetailWithOperator<CommonActionDetails<'user.account.delete.failed'>>
-                }
-                update: {
-                    success: DetailWithOperator<CommonActionDetails<'user.account.update.success'>>
-                    failed: DetailWithOperator<CommonActionDetails<'user.account.update.failed'>>
-                }
-            }
-            profile: {
-                // 仅管理员可执行的操作，operatorId 是必需的
-                suspend: {
-                    success: DetailWithOperator<{ profileId: string; suspendReason: string }>
-                    failed: DetailWithOperator<{ profileId: string; reason: string }>
-                }
-                unsuspend: {
-                    success: DetailWithOperator<{ profileId: string }>
-                    failed: DetailWithOperator<{ profileId: string; reason: string }>
-                }
-
-                // 与 user.profile 对齐，附加 operatorId
-                delete: {
-                    success: DetailWithOperator<CommonActionDetails<'user.profile.delete.success'>>
-                    failed: DetailWithOperator<CommonActionDetails<'user.profile.delete.failed'>>
-                }
-                update: {
-                    success: DetailWithOperator<CommonActionDetails<'user.profile.update.success'>>
-                    failed: DetailWithOperator<CommonActionDetails<'user.profile.update.failed'>>
-                }
-            }
-        }
-        app: {
-            // 与 user.app 对齐，附加 operatorId
-            delete: {
-                success: DetailWithOperator<CommonActionDetails<'user.app.delete.success'>>
-                failed: DetailWithOperator<CommonActionDetails<'user.app.delete.failed'>>
-            }
-            update: {
-                success: DetailWithOperator<CommonActionDetails<'user.app.update.success'>>
-                failed: DetailWithOperator<CommonActionDetails<'user.app.update.failed'>>
-            }
-        }
-    }
-}
-
-interface FullAuditActionTypes extends CommonAuditActionTypes, AdminAuditActionTypes {}
+type FullAuditActionTypes = CommonAuditActionTypes
 
 export interface SecurityAuditActionTypes {
     security: {
@@ -293,28 +227,33 @@ export interface SecurityAuditActionTypes {
             }
         }
         dangerouslyRequest: {
-            rotateSessionRepeatedly: Detail<{ userId: string }>
-            rotateIntrospectRepeatedly: Detail<{ userId: string; appId: string; profileId: string }>
-            selectProfileThatNotBelongToUser: Detail<{
-                userId: string
-                profileId: string
-                appId: string
-            }>
-            revokeProfileAuthThatNotBelongToUser: Detail<{
-                userId: string
-                profileId: string
-                appId: string
-            }>
-            revokeOtherUserAuth: Detail<{
-                userId: string
-                targetUserId: string
-                appId: string
-            }>
             app: {
+                rotateIntrospectRepeatedly: Detail<{ userId: string; appId: string; profileId: string }>
                 introspectNotGenerateByThisApp: Detail<{ appId: string }>
             }
+            session: {
+                rotateSessionRepeatedly: Detail<{ userId: string }>
+            }
             user: {
-                profileThatNotBelongToUser: Detail<{ userId: string; profileId: string }>
+                profile: {
+                    profileThatNotBelongToUser: Detail<{ userId: string; profileId: string }>
+                    oauth: {
+                        authThatNotBelongToUser: Detail<{ userId: string; profileId: string; appId: string }>
+                        revokeProfileAuthThatNotBelongToUser: Detail<{
+                            userId: string
+                            profileId: string
+                            appId: string
+                        }>
+                    }
+                }
+                oauth: {
+                    authAppWithOtherUser: Detail<{ userId: string; targetUserId: string; appId: string }>
+                    revokeOtherUserAuth: Detail<{
+                        userId: string
+                        targetUserId: string
+                        appId: string
+                    }>
+                }
             }
         }
     }

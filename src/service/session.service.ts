@@ -300,7 +300,7 @@ export const rotateSession = async (sessionToken: string) => {
         if (sessionData.isRotate) {
             // 审计操作
             AuditService.recordSecurityLog({
-                action: 'security.dangerouslyRequest.rotateSessionRepeatedly',
+                action: 'security.dangerouslyRequest.session.rotateSessionRepeatedly',
                 details: { userId: sessionData.userId }
             })
 

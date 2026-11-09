@@ -15,7 +15,6 @@ import {
 } from '@repo/user.repo'
 import { AuthRegistrationData } from '@schema/auth.schema'
 import { AuditService } from '@service/audit.service'
-import { ContextService } from '@service/context.service'
 import { checkPasswd, hashPasswd } from '@service/passwd.service'
 import { revokeAllSessionsForUser } from '@service/session.service'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
@@ -278,64 +277,6 @@ export const findUserPasswd = async (identifier: 'email' | 'username' | 'id', va
         return structuredReturn(true, 200, 'User password retrieved successfully', findResult.data.password)
     } catch (err) {
         return serviceErrorHandler(err, 'service/user', 'Error finding user password')
-    }
-}
-
-export const suspendUser = async (userId: string, reason: string) => {
-    logger.debug('service/user', 'Suspending user', { userId, reason })
-
-    const lockKey = buildCacheKey('user.suspend.lock', { userId })
-    const lockToken = randomUUID()
-    const lockResult = await lockOperation(
-        lockKey,
-        lockToken,
-        60 * 60,
-        'User suspension is already in progress. Please wait.'
-    )
-    if (!lockResult.status) return lockResult
-
-    try {
-        const updateResult = await updateUser(userId, { status: 'SUSPENDED' })
-        if (!updateResult.status || !updateResult.data) {
-            AuditService.recordAudit({
-                action: 'admin.user.account.suspend.failed',
-                details: {
-                    operatorId: ContextService.getGlobalContext()?.operatorId || 'unknown',
-                    userId,
-                    reason,
-                    errorReason: updateResult.message || 'Failed to update user status'
-                },
-                userId
-            })
-            return structuredReturn(false, updateResult.code || 500, updateResult.message || 'Failed to suspend user')
-        }
-
-        // 审计操作 admin.account.suspend
-        AuditService.recordAudit({
-            action: 'admin.user.account.suspend.success',
-            details: {
-                operatorId: ContextService.getGlobalContext()?.operatorId || 'unknown',
-                userId,
-                reason
-            },
-            userId
-        })
-        return structuredReturn(true, 200, 'User suspended successfully', updateResult.data)
-    } catch (err) {
-        // 审计操作 admin.account.ban.failed
-        AuditService.recordAudit({
-            action: 'admin.user.account.suspend.failed',
-            details: {
-                operatorId: ContextService.getGlobalContext()?.operatorId || 'unknown',
-                userId,
-                reason,
-                errorReason: err instanceof Error ? err.message : 'Unknown error'
-            },
-            userId
-        })
-        return serviceErrorHandler(err, 'service/user', 'Error suspending user')
-    } finally {
-        await unlockOperation(lockKey, lockToken)
     }
 }
 

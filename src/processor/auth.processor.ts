@@ -1,15 +1,11 @@
 import { buildCacheKey } from '@passport-types/cache.type'
-import { processIntrospectGeneration } from '@processor/introspect.processor'
 import { AuthRegistrationData } from '@schema/auth.schema'
-import { isProfileAuthorizedThisApp } from '@service/apps.service'
 import { AuditService } from '@service/audit.service'
 import { verifyPasswd } from '@service/auth.service'
 import { isEmailCanSend, sendEmail, sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { checkPasswd } from '@service/passwd.service'
-import { findProfile } from '@service/profile.service'
-import { createSession, revokeAllSessionsForUser, SessionData } from '@service/session.service'
-import { findTicket, TicketData, updateTicketData } from '@service/ticket.service'
+import { createSession, revokeAllSessionsForUser } from '@service/session.service'
 import { editUser, isDataUnique, recordUserLastLogin } from '@service/user.service'
 import { createUser, findUser } from '@service/user.service'
 import emailTemplates from '@template/mailTemplates'
@@ -212,142 +208,6 @@ export const processUserLogin = async (identifier: 'email' | 'username', value: 
         return structuredReturn(true, 200, 'User logged in successfully', sessionResult.data)
     } catch (error) {
         return serviceErrorHandler(error, 'processor/auth', 'Error processing user login')
-    }
-}
-
-export const processProfileSelect = async (
-    sessionData: SessionData,
-    userId: string,
-    profileId: string,
-    ticket: string
-) => {
-    logger.debug('processor/auth', 'Processing profile selection', { profileId })
-
-    let appId: string | undefined = undefined
-    try {
-        const ticketData = await findTicket(ticket)
-        if (!ticketData.status || !ticketData.data)
-            return structuredReturn(false, ticketData.code || 400, ticketData.message || 'Invalid ticket')
-
-        // 如果 ticket 已经被处理过（已 select），不允许再次 select
-        if (ticketData.data.isProcessed)
-            return structuredReturn(false, 409, 'This ticket has already been used to select a profile')
-
-        appId = ticketData.data.appId
-
-        const profileData = await findProfile(profileId)
-        if (!profileData.status || !profileData.data)
-            return structuredReturn(false, profileData.code || 404, profileData.message || 'Profile not found')
-
-        if (profileData.data.userId !== userId) {
-            // 攻击行为：尝试选择不属于自己的 Profile
-            AuditService.recordSecurityLog({
-                action: 'security.dangerouslyRequest.selectProfileThatNotBelongToUser',
-                details: {
-                    userId,
-                    profileId,
-                    appId
-                }
-            })
-            PassportGuard.count('user.profile.selectThatNotBelongToUser')
-            return structuredReturn(false, 403, 'This profile does not belong to the user')
-        }
-
-        // 检查当前 session 是否是 Primary Session，如果不是 Primary Session，则只允许选择当前 session 的 Profile
-        if (!sessionData.isPrimary) {
-            // 检查数据不一致
-            if (!sessionData.currentProfile || !sessionData.currentProfile.profileId) {
-                // 审计数据不一致错误
-                AuditService.recordAudit({
-                    action: 'system.process.error',
-                    details: {
-                        type: 'dataInconsistency',
-                        scope: 'processor/auth.processProfileSelect',
-                        errorMessage:
-                            'Current session does not have an associated profile, but is not a Primary Session'
-                    },
-                    userId: sessionData.userId
-                })
-
-                return structuredReturn(
-                    false,
-                    500,
-                    'Data inconsistency: current session does not have an associated profile'
-                )
-            }
-            // 检查当前 session 的 Profile 是否与请求的 Profile 相同，如果不同，则拒绝选择
-            if (sessionData.currentProfile?.profileId !== profileId)
-                return structuredReturn(
-                    false,
-                    403,
-                    'Only current profile can be selected, if you want to select another profile, please elevate current session first'
-                )
-        }
-
-        // 这里不做 Guard 评估了，毕竟已经登录了，选个配置文件而已，过于严格反而不好
-        const isProfileAllowed = await isProfileAuthorizedThisApp(profileId, appId)
-        if (!isProfileAllowed.status)
-            return structuredReturn(
-                false,
-                isProfileAllowed.code || 500,
-                isProfileAllowed.message || 'Failed to check if profile is authorized for this app'
-            )
-
-        if (!isProfileAllowed.data?.authorized)
-            return structuredReturn(false, 403, 'This profile is not authorized to use this app', {
-                not_authorized: true
-            })
-
-        const createIntrospectResult = await processIntrospectGeneration(profileId, appId)
-        if (!createIntrospectResult.status || !createIntrospectResult.data)
-            return structuredReturn(
-                false,
-                createIntrospectResult.code || 500,
-                createIntrospectResult.message || 'Failed to generate introspect token'
-            )
-
-        const itData = createIntrospectResult.data.tokenData
-        const it = createIntrospectResult.data.token
-
-        const ticketDataToUpdate = {
-            userId: itData.internalData?.userId,
-            profileId: itData.profileId,
-            appId: itData.appId,
-            introspectToken: it,
-            allowRedeem: true,
-            isProcessed: true
-        } as Partial<TicketData>
-
-        // 跟新 Ticket 数据
-        const updateTicketResult = await updateTicketData(ticket, ticketDataToUpdate)
-        if (!updateTicketResult.status)
-            return structuredReturn(
-                false,
-                updateTicketResult.code || 500,
-                updateTicketResult.message || 'Failed to update ticket with introspect token'
-            )
-
-        AuditService.recordAudit({
-            action: 'client.introspect.generate.success',
-            details: {
-                profileId: itData.profileId,
-                appId: itData.appId,
-                introspectToken: it.slice(0, 8) + '....'
-            },
-            userId: itData.internalData?.userId,
-            profileId: itData.internalData?.originalProfileId ?? itData.profileId
-        })
-        return structuredReturn(true, 200, 'Profile selected successfully', { redirect: ticketData.data.redirectUrl })
-    } catch (error) {
-        AuditService.recordAudit({
-            action: 'client.introspect.generate.failed',
-            details: {
-                profileId,
-                appId: appId || 'unknown',
-                errorReason: error instanceof Error ? error.message : 'Unknown error'
-            }
-        })
-        return serviceErrorHandler(error, 'processor/auth', 'Error processing profile selection')
     }
 }
 

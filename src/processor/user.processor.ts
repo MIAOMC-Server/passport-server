@@ -386,9 +386,9 @@ export const processUserRevokeAuthorizedApp = async (
 
         if (profileFindResult.data.userId !== userId) {
             // 攻击行为，必须审计
-            PassportGuard.count('user.profile.revokeAuthThatNotBelongToUser')
+            PassportGuard.count('user.profile.oauth.revokeAuthThatNotBelongToUser')
             AuditService.recordSecurityLog({
-                action: 'security.dangerouslyRequest.revokeProfileAuthThatNotBelongToUser',
+                action: 'security.dangerouslyRequest.user.profile.oauth.revokeProfileAuthThatNotBelongToUser',
                 details: {
                     userId,
                     profileId,
@@ -429,9 +429,9 @@ export const processUserRevokeAuthorizedApp = async (
     // 用户授权 Revoke 函数
     const revokeUserAuthorization = async (userId: string, subjectUserId: string, appId: string) => {
         if (userId !== subjectUserId) {
-            PassportGuard.count('user.revokeOtherUserAuth')
+            PassportGuard.count('user.oauth.revokeOtherUserAuth')
             AuditService.recordSecurityLog({
-                action: 'security.dangerouslyRequest.revokeOtherUserAuth',
+                action: 'security.dangerouslyRequest.user.oauth.revokeOtherUserAuth',
                 details: {
                     userId,
                     targetUserId: subjectUserId,

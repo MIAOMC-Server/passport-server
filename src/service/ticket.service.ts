@@ -5,6 +5,7 @@ import { logger } from '@util/logger.util'
 
 export interface TicketData {
     appId: string
+    subjectType: 'USER' | 'PROFILE'
     userId?: string
     profileId?: string
     introspectToken?: string

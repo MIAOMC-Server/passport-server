@@ -1,6 +1,7 @@
 import { App } from '@generated/prisma/browser'
 import { buildCacheKey } from '@passport-types/cache.type'
 import {
+    areProfilesAuthorized,
     batchReadProfileAuthorizedAppsList,
     deleteApp,
     deleteProfileAuthorizations,
@@ -297,6 +298,28 @@ export const isProfileAuthorizedThisApp = async (profileId: string, appId: strin
 
     try {
         const profileAuthorizedResult = await isProfileAuthorized(profileId, appId)
+        return profileAuthorizedResult
+    } catch (error) {
+        return serviceErrorHandler(error, 'service/apps', 'Error checking profile authorization for app')
+    }
+}
+
+export const areProfilesAuthorizedThisApp = async (profileId: string[], appId: string) => {
+    logger.debug('service/apps', 'checking if profile is authorized for app', { profileId, appId })
+
+    try {
+        const profileAuthorizedResult = await areProfilesAuthorized(profileId, appId)
+        return profileAuthorizedResult
+    } catch (error) {
+        return serviceErrorHandler(error, 'service/apps', 'Error checking profile authorization for app')
+    }
+}
+
+export const isUserAuthorizedThisApp = async (userId: string, appId: string) => {
+    logger.debug('service/apps', 'checking if profile is authorized for app', { userId, appId })
+
+    try {
+        const profileAuthorizedResult = await isUserAuthorized(userId, appId)
         return profileAuthorizedResult
     } catch (error) {
         return serviceErrorHandler(error, 'service/apps', 'Error checking profile authorization for app')
