@@ -13,6 +13,7 @@ export const appRedeemTicketRequestSchema = z.object({
 export type AppRedeemTicketRequest = z.infer<typeof appRedeemTicketRequestSchema>
 
 export const appCreateRequestSchema = z.object({
+    subject_type: z.enum(['USER', 'PROFILE']),
     name: z.string().min(1).max(100),
     description: z.string().min(1).max(500),
     url: z.url(),

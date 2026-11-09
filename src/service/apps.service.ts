@@ -105,6 +105,7 @@ export interface CreateAppParams {
     scopes?: AppScopes[]
     pairwise?: boolean
     callbackUrls?: string[]
+    subjectType: 'USER' | 'PROFILE'
 }
 
 export const createApp = async (Params: CreateAppParams, createdByUserId?: string) => {
@@ -147,6 +148,7 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
                 appURL: Params.url,
                 iconURL: Params.iconURL
             },
+            subjectType: Params.subjectType,
             secret: secretKeyResult.data,
             pairwise: Params.pairwise ?? true,
             scopes: Params.scopes ?? (['passport:profile:basic'] as AppScopes[]),

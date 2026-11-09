@@ -12,6 +12,7 @@ export interface InsertAppParams {
         iconURL?: string | null
         appURL: string
     }
+    subjectType: 'USER' | 'PROFILE'
     secret: string
     pairwise: boolean
     scopes: AppScopes[]
@@ -29,6 +30,7 @@ export const insertApp = async (params: InsertAppParams) => {
                 description: params.info.description,
                 appIcon: params.info.iconURL ?? null,
                 appUrl: params.info.appURL,
+                subjectType: params.subjectType,
                 secret: params.secret,
                 pairwise: params.pairwise,
                 scopes: params.scopes,
