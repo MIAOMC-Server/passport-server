@@ -183,13 +183,13 @@ describe('ticket.service', () => {
         })
     })
 
-    describe('updateTicketData', () => {
+    describe('editTicketData', () => {
         it('passes through when ticket cannot be found', async () => {
             jest.spyOn(ticketService, 'findTicket').mockResolvedValueOnce(
                 structuredReturn(false, 404, 'Ticket not found')
             )
 
-            const result = await ticketService.updateTicketData('missing', { userId: 'user-2' })
+            const result = await ticketService.editTicketData('missing', { userId: 'user-2' })
 
             expect(result).toEqual(structuredReturn(false, 404, 'Ticket not found'))
             expect(mockedCache.updateCache).not.toHaveBeenCalled()
@@ -203,7 +203,7 @@ describe('ticket.service', () => {
             mockCurrentTimestamp.mockReturnValue(1_500)
             mockedCache.updateCache.mockResolvedValueOnce(true)
 
-            const result = await ticketService.updateTicketData('t1', { profileId: 'profile-2' })
+            const result = await ticketService.editTicketData('t1', { profileId: 'profile-2' })
 
             expect(mockedCache.updateCache).toHaveBeenCalledWith(
                 buildCacheKey('ticket.data', { ticket: 't1' }),
@@ -221,7 +221,7 @@ describe('ticket.service', () => {
             mockCurrentTimestamp.mockReturnValue(2_000)
             mockedCache.updateCache.mockResolvedValueOnce(false)
 
-            const result = await ticketService.updateTicketData('t2', { userId: 'user-3' })
+            const result = await ticketService.editTicketData('t2', { userId: 'user-3' })
 
             expect(result).toEqual(structuredReturn(false, 500, 'Error updating ticket data'))
         })
@@ -234,7 +234,7 @@ describe('ticket.service', () => {
             mockCurrentTimestamp.mockReturnValue(2_000)
             mockedCache.updateCache.mockRejectedValueOnce(new Error('redis down'))
 
-            const result = await ticketService.updateTicketData('t3', { userId: 'user-4' })
+            const result = await ticketService.editTicketData('t3', { userId: 'user-4' })
 
             expect(result).toEqual(structuredReturn(false, 500, 'Error updating ticket data'))
         })

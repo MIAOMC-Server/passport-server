@@ -37,6 +37,7 @@
         "smembers",
         "srem",
         "testuser",
+        "ultravires",
         "unsign",
         "uuidv",
         "weakpass",

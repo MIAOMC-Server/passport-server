@@ -6,8 +6,7 @@ import { logger } from '@util/logger.util'
 export interface TicketData {
     appId: string
     subjectType: 'USER' | 'PROFILE'
-    userId?: string
-    profileId?: string
+    subjectId?: string
     introspectToken?: string
     redirectUrl?: string
     expireAt: number
@@ -69,7 +68,7 @@ export const revokeTicket = async (ticket: string) => {
     }
 }
 
-export const updateTicketData = async (ticket: string, newData: Partial<TicketData>) => {
+export const editTicketData = async (ticket: string, newData: Partial<TicketData>) => {
     logger.debug('service/ticket', 'Updating ticket data', { ticket: ticket.slice(0, 8) + '....' })
 
     try {

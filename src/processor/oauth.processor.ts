@@ -1,4 +1,5 @@
 import { PlayerRole } from '@generated/prisma/enums'
+import { processListAvailableProfiles, processProfileAvailabilityCheck } from '@processor/profile.processor'
 import {
     areProfilesAuthorizedThisApp,
     authorizeApp,
@@ -9,9 +10,8 @@ import {
 import { AuditService } from '@service/audit.service'
 import { ContextService } from '@service/context.service'
 import { PassportGuard } from '@service/passportguard.service'
-import { findProfile, findProfileListByUser, findProfileWithPlayer } from '@service/profile.service'
 import { SessionData } from '@service/session.service'
-import { findTicket } from '@service/ticket.service'
+import { editTicketData, findTicket, TicketData } from '@service/ticket.service'
 import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
@@ -22,128 +22,87 @@ import { logger } from '@util/logger.util'
 export const processSubjectConsent = async (ticket: string, subjectId: string, sessionData: SessionData) => {
     logger.debug('processor/oauth', 'Processing subject OAuth', { ticket, subjectId, sessionData })
 
+    // 添加全局上下文，方便后续的审计记录
     ContextService.setGlobalContext({ userId: sessionData.userId })
 
-    try {
-        // =======================
-        // User Consent 逻辑
-        // =======================
-        const processUserConsent = async (subjectId: string, userId: string, appId: string) => {
-            if (subjectId !== userId) {
-                PassportGuard.count('user.oauth.authAppWithOtherUser')
-                // 审计行为
-                AuditService.recordSecurityLog({
-                    action: 'security.dangerouslyRequest.user.oauth.authAppWithOtherUser',
-                    details: { userId, targetUserId: subjectId, appId }
-                })
-                return structuredReturn(false, 403, 'You can only authorize apps for your own user account')
-            }
-
-            // 先检查是否已经授权过
-            const isAlreadyAuthorized = await isUserAuthorizedThisApp(userId, appId)
-            if (!isAlreadyAuthorized.status || isAlreadyAuthorized.data === undefined)
-                return structuredReturn(false, 500, 'Error checking user authorization status')
-
-            // 如果已经授权过，幂等返回成功
-            if (isAlreadyAuthorized.data?.authorized)
-                return structuredReturn(true, 200, 'User already authorized this app', { consent: true })
-
-            // 这里 User 没有别的检查逻辑了，可执行授权
-            const authorizeResult = await authorizeApp('user', userId, appId)
-            if (!authorizeResult.status) return structuredReturn(false, 500, 'Error authorizing app for user')
-
-            AuditService.recordAudit({ action: 'user.oauth.app.authorized', details: { appId } })
-            return structuredReturn(true, 200, 'Authorized successfully', { consent: true })
-        }
-
-        // =======================
-        // Profile Consent 逻辑
-        // =======================
-        const processProfileConsent = async (profileId: string, appId: string, sessionData: SessionData) => {
-            // Profile 授权通用前置检查：Profile 是否属于当前用户
-            const belongCheckResult = await findProfile(profileId)
-            if (!belongCheckResult.status || !belongCheckResult.data)
-                return structuredReturn(false, 500, 'Error checking profile ownership')
-
-            if (belongCheckResult.data.userId !== sessionData.userId) {
-                PassportGuard.count('user.profile.oauth.authThatNotBelongToUser')
-                // 审计行为
-                AuditService.recordSecurityLog({
-                    action: 'security.dangerouslyRequest.user.profile.oauth.authThatNotBelongToUser',
-                    details: { userId: sessionData.userId, profileId: profileId, appId }
-                })
-                return structuredReturn(false, 403, 'You can only authorize apps for your own profiles')
-            }
-
-            // 检查是否已经授权过
-            const isAlreadyAuthorized = await isProfileAuthorizedThisApp(profileId, appId)
-            if (!isAlreadyAuthorized.status || isAlreadyAuthorized.data === undefined)
-                return structuredReturn(false, 500, 'Error checking profile authorization status')
-
-            // 如果已经授权过，幂等返回成功
-            if (isAlreadyAuthorized.data?.authorized)
-                return structuredReturn(true, 200, 'Profile already authorized this app', { consent: true })
-
-            // ===================================================
-            // 关键分支：Primary Session vs Non-Primary Session
-            // ===================================================
-            if (sessionData.isPrimary) {
-                // =========================
-                // Primary Session 逻辑
-                // =========================
-
-                // 如果是 Primary Session，无需检查可直接继续完成授权
-                const authorizeResult = await authorizeApp('profile', profileId, appId)
-                if (!authorizeResult.status) return structuredReturn(false, 500, 'Error authorizing app for profile')
-
-                AuditService.recordAudit({
-                    action: 'user.profile.oauth.app.authorized',
-                    details: { appId, profileId }
-                })
-
-                return structuredReturn(true, 200, 'Authorized successfully', { consent: true })
-            }
-
-            // =========================
-            // Non-Primary Session 逻辑
-            // =========================
-
-            // 如果是 Non-Primary Session，则 sessionData 应当有 currentProfileId
-            if (!sessionData.currentProfile?.profileId) {
-                AuditService.recordAudit({
-                    action: 'system.process.error',
-                    details: {
-                        type: 'dataInconsistency',
-                        scope: 'processor/oauth.processProfileOAuth',
-                        errorMessage:
-                            'Current session does not have an associated profile, but is not a Primary Session'
-                    },
-                    userId: sessionData.userId
-                })
-                return structuredReturn(false, 500, 'Data inconsistency: Non-primary session without a current profile')
-            }
-
-            // 继续流程，检查 Non-Primary Session 的 currentProfileId 是否与 subjectId 相同
-            if (sessionData.currentProfile.profileId !== profileId) {
-                return structuredReturn(
-                    false,
-                    403,
-                    'You can only authorize apps for the profile associated with this session'
-                )
-            }
-
-            // 继续完成授权
-            const authorizeResult = await authorizeApp('profile', profileId, appId)
-            if (!authorizeResult.status) return structuredReturn(false, 500, 'Error authorizing app for profile')
-
-            AuditService.recordAudit({
-                action: 'user.profile.oauth.app.authorized',
-                details: { appId, profileId },
-                profileId: profileId
+    // 先定义两个函数，分别处理 User Consent 和 Profile Consent 的逻辑
+    // =======================
+    // User Consent 逻辑
+    // =======================
+    const processUserConsent = async (subjectId: string, userId: string, appId: string) => {
+        if (subjectId !== userId) {
+            PassportGuard.count('user.oauth.authAppWithOtherUser')
+            // 审计行为
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.user.oauth.authAppWithOtherUser',
+                details: { userId, targetUserId: subjectId, appId }
             })
-            return structuredReturn(true, 200, 'Authorized successfully', { consent: true })
+            return structuredReturn(false, 403, 'You can only authorize apps for your own user account')
         }
 
+        // 先检查是否已经授权过
+        const isAlreadyAuthorized = await isUserAuthorizedThisApp(userId, appId)
+        if (!isAlreadyAuthorized.status || isAlreadyAuthorized.data === undefined)
+            return structuredReturn(false, 500, 'Error checking user authorization status')
+
+        // 如果已经授权过，幂等返回成功
+        if (isAlreadyAuthorized.data?.authorized)
+            return structuredReturn(true, 200, 'User already authorized this app', { consent: true })
+
+        // 这里 User 没有别的检查逻辑了，可执行授权
+        const authorizeResult = await authorizeApp('user', userId, appId)
+        if (!authorizeResult.status) return structuredReturn(false, 500, 'Error authorizing app for user')
+
+        AuditService.recordAudit({ action: 'user.oauth.app.authorized', details: { appId } })
+        return structuredReturn(true, 200, 'Authorized successfully', { consent: true })
+    }
+
+    // =======================
+    // Profile Consent 逻辑
+    // =======================
+    const processProfileConsent = async (profileId: string, appId: string, sessionData: SessionData) => {
+        // Profile 授权通用前置检查：Profile 是否属于当前用户
+        const belongingCheckResult = await processProfileAvailabilityCheck(sessionData, profileId)
+        if (!belongingCheckResult.status || !belongingCheckResult.data)
+            return structuredReturn(
+                false,
+                belongingCheckResult.code || 500,
+                belongingCheckResult.message || 'Error checking profile availability'
+            )
+
+        if (belongingCheckResult.data.ultraVires) {
+            PassportGuard.count('user.profile.oauth.authThatNotBelongToUser')
+            // 审计行为
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.user.profile.oauth.authThatNotBelongToUser',
+                details: { userId: sessionData.userId, profileId: profileId, appId }
+            })
+            return structuredReturn(false, 403, 'You can only authorize apps for your own profiles')
+        }
+
+        // 检查是否已经授权过
+        const isAlreadyAuthorized = await isProfileAuthorizedThisApp(profileId, appId)
+        if (!isAlreadyAuthorized.status || isAlreadyAuthorized.data === undefined)
+            return structuredReturn(false, 500, 'Error checking profile authorization status')
+
+        // 如果已经授权过，幂等返回成功
+        if (isAlreadyAuthorized.data?.authorized)
+            return structuredReturn(true, 200, 'Profile already authorized this app', { consent: true })
+
+        // 继续完成授权
+        const authorizeResult = await authorizeApp('profile', profileId, appId)
+        if (!authorizeResult.status) return structuredReturn(false, 500, 'Error authorizing app for profile')
+
+        AuditService.recordAudit({
+            action: 'user.profile.oauth.app.authorized',
+            details: { appId, profileId },
+            profileId: profileId
+        })
+        return structuredReturn(true, 200, 'Authorized successfully', { consent: true })
+    }
+
+    // 开始 处理 Subject Consent 逻辑
+    try {
         const ticketData = await findTicket(ticket)
         if (!ticketData.status || !ticketData.data)
             return structuredReturn(false, ticketData.code || 500, ticketData.message || 'Error finding ticket')
@@ -199,140 +158,113 @@ type SubjectFetchSchema =
 
 export const processSubjectFetch = async (ticket: string, sessionData: SessionData) => {
     logger.debug('processor/oauth', 'Processing subject fetch', { ticket: ticket.slice(0, 10) + '...' })
+    ContextService.setGlobalContext({ userId: sessionData.userId })
 
-    try {
-        const fetchUserSubject = async (appId: string, sessionData: SessionData) => {
-            const userId = sessionData.userId
+    // 先定义两个函数，分别处理 User Subject 和 Profile Subject 的获取逻辑
+    const fetchUserSubject = async (appId: string, sessionData: SessionData) => {
+        const userId = sessionData.userId
 
-            const isAlreadyConsented = await isUserAuthorizedThisApp(userId, appId)
-            if (!isAlreadyConsented.status || isAlreadyConsented.data === undefined)
-                return structuredReturn(false, 500, 'Error checking user authorization status')
+        const isAlreadyConsented = await isUserAuthorizedThisApp(userId, appId)
+        if (!isAlreadyConsented.status || isAlreadyConsented.data === undefined)
+            return structuredReturn(false, 500, 'Error checking user authorization status')
 
-            const userSubject: UserSubjectItemSchema = {
-                subjectId: userId,
-                subjectName: sessionData.username,
-                alreadyConsented: isAlreadyConsented.data?.authorized || false
-            }
-
-            return structuredReturn(true, 200, 'Subject fetched successfully', userSubject)
+        const userSubject: UserSubjectItemSchema = {
+            subjectId: userId,
+            subjectName: sessionData.username,
+            alreadyConsented: isAlreadyConsented.data?.authorized || false
         }
 
-        const fetchProfileSubjects = async (appId: string, sessionData: SessionData) => {
-            const userId = sessionData.userId
-            const isPrimarySession = sessionData.isPrimary
+        return structuredReturn(true, 200, 'Subject fetched successfully', userSubject)
+    }
 
-            if (isPrimarySession) {
-                // 如果是 Primary Session 可以获取所有 Profile
-                const findProfileListResult = await findProfileListByUser(userId)
-                if (
-                    !findProfileListResult.status ||
-                    !findProfileListResult.data ||
-                    findProfileListResult.data?.length === 0
-                ) {
-                    // 用户在现有逻辑下至少应该有一个 Profile
-                    if (findProfileListResult.data?.length === 0)
-                        AuditService.recordAudit({
-                            action: 'system.process.error',
-                            details: {
-                                type: 'dataInconsistency',
-                                scope: 'processor/oauth.processProfileFetch',
-                                errorMessage: 'User has no profiles'
-                            },
-                            userId
-                        })
+    const fetchProfileSubjects = async (appId: string, sessionData: SessionData) => {
+        const isPrimarySession = sessionData.isPrimary
 
-                    return structuredReturn(false, 500, 'Error fetching profile list for user')
-                }
+        if (isPrimarySession) {
+            // 如果是 Primary Session 可以获取所有 Profile
+            const findAvailableProfileResult = await processListAvailableProfiles(sessionData)
+            if (!findAvailableProfileResult.status || !findAvailableProfileResult.data)
+                return structuredReturn(
+                    false,
+                    findAvailableProfileResult.code || 500,
+                    findAvailableProfileResult.message || 'Error fetching available profiles'
+                )
 
-                // 先获取 Profile Id 列表
-                const profileList = findProfileListResult.data.map((p) => p.id)
+            if (findAvailableProfileResult.data.isPrimary === false)
+                return structuredReturn(false, 500, 'Data inconsistency: Primary session returned non-primary profiles')
 
-                const areConsentedQuery = await areProfilesAuthorizedThisApp(profileList, appId)
-                if (!areConsentedQuery.status || !areConsentedQuery.data)
-                    // 这里不可能 404
-                    return structuredReturn(false, 500, 'Error checking profile authorization status')
+            const profileList = findAvailableProfileResult.data.profiles
+            // 先获取 Profile Id 列表
+            const profileIds = profileList.map((p) => p.id)
 
-                // 创建 Profile Id 集合
-                const consentedSet = new Set(areConsentedQuery.data.authorizedProfileIds)
-
-                // 开始构建 ProfileSubjectItemSchema 列表
-                const profileSubjects: ProfileSubjectItemSchema[] = []
-                for (const profile of findProfileListResult.data) {
-                    const alreadyConsented = consentedSet.has(profile.id)
-
-                    profileSubjects.push({
-                        subjectId: profile.id,
-                        subjectName: profile.player?.playerName || 'Unknown Player',
-                        alreadyConsented,
-                        profile: {
-                            playerRole: profile.player?.role || PlayerRole.MEMBER,
-                            isPrimary: profile.isPrimary
-                        }
-                    } satisfies ProfileSubjectItemSchema)
-                }
-                return structuredReturn(true, 200, 'Subjects fetched successfully', profileSubjects)
-            }
-
-            // =========================
-            // Non-Primary Session 逻辑
-            // =========================
-
-            // 如果是 Non-Primary Session，则 sessionData 应当有 currentProfileId
-            if (!sessionData.currentProfile?.profileId) {
-                AuditService.recordAudit({
-                    action: 'system.process.error',
-                    details: {
-                        type: 'dataInconsistency',
-                        scope: 'processor/oauth.processProfileFetch',
-                        errorMessage:
-                            'Current session does not have an associated profile, but is not a Primary Session'
-                    },
-                    userId
-                })
-                return structuredReturn(false, 500, 'Data inconsistency: Non-primary session without a current profile')
-            }
-
-            const currentProfileId = sessionData.currentProfile.profileId
-
-            const findProfileResult = await findProfileWithPlayer(currentProfileId)
-            if (!findProfileResult.status || !findProfileResult.data)
-                return structuredReturn(false, 500, 'Error fetching current profile')
-
-            if (findProfileResult.data.userId !== userId) {
-                // 理论上不可能发生，因为 Non-Primary Session 的 currentProfileId 应该是属于当前用户的
-                AuditService.recordAudit({
-                    action: 'system.process.error',
-                    details: {
-                        type: 'dataInconsistency',
-                        scope: 'processor/oauth.processProfileFetch',
-                        errorMessage:
-                            'Current session profile does not belong to the user, but is not a Primary Session'
-                    },
-                    userId
-                })
-                return structuredReturn(false, 500, 'Data inconsistency: Current profile does not belong to user')
-            }
-
-            // 继续检查当前 Profile 是否已经授权过
-            const isAlreadyConsented = await isProfileAuthorizedThisApp(currentProfileId, appId)
-            if (!isAlreadyConsented.status || isAlreadyConsented.data === undefined)
+            const areConsentedQuery = await areProfilesAuthorizedThisApp(profileIds, appId)
+            if (!areConsentedQuery.status || !areConsentedQuery.data)
+                // 这里不可能 404
                 return structuredReturn(false, 500, 'Error checking profile authorization status')
+
+            // 创建 Profile Id 集合
+            const consentedSet = new Set(areConsentedQuery.data.authorizedProfileIds)
 
             // 开始构建 ProfileSubjectItemSchema 列表
             const profileSubjects: ProfileSubjectItemSchema[] = []
-            profileSubjects.push({
-                subjectId: findProfileResult.data.id,
-                subjectName: findProfileResult.data.player?.playerName || 'Unknown Player',
-                alreadyConsented: isAlreadyConsented.data?.authorized || false,
-                profile: {
-                    playerRole: findProfileResult.data.player?.role || PlayerRole.MEMBER,
-                    isPrimary: findProfileResult.data.isPrimary
-                }
-            } satisfies ProfileSubjectItemSchema)
+            for (const profile of profileList) {
+                const alreadyConsented = consentedSet.has(profile.id)
 
+                profileSubjects.push({
+                    subjectId: profile.id,
+                    subjectName: profile.player?.playerName || 'Unknown Player',
+                    alreadyConsented,
+                    profile: {
+                        playerRole: profile.player?.role || PlayerRole.MEMBER,
+                        isPrimary: profile.isPrimary
+                    }
+                } satisfies ProfileSubjectItemSchema)
+            }
             return structuredReturn(true, 200, 'Subjects fetched successfully', profileSubjects)
         }
 
+        // =========================
+        // Non-Primary Session 逻辑
+        // =========================
+
+        // 如果是 Non-Primary Session，则 sessionData 应当有 currentProfileId
+        const findAvailableProfileResult = await processListAvailableProfiles(sessionData)
+        if (!findAvailableProfileResult.status || !findAvailableProfileResult.data)
+            return structuredReturn(
+                false,
+                findAvailableProfileResult.code || 500,
+                findAvailableProfileResult.message || 'Error fetching available profiles'
+            )
+
+        if (findAvailableProfileResult.data.isPrimary === true)
+            return structuredReturn(false, 500, 'Data inconsistency: Non-primary session returned primary profiles')
+
+        // processListAvailableProfiles 理论上只会返回一个 Profile
+        const availableProfile = findAvailableProfileResult.data.profile
+        const currentProfile = availableProfile
+
+        // 继续检查当前 Profile 是否已经授权过
+        const isAlreadyConsented = await isProfileAuthorizedThisApp(currentProfile.id, appId)
+        if (!isAlreadyConsented.status || isAlreadyConsented.data === undefined)
+            return structuredReturn(false, 500, 'Error checking profile authorization status')
+
+        // 开始构建 ProfileSubjectItemSchema 列表
+        const profileSubjects: ProfileSubjectItemSchema[] = []
+        profileSubjects.push({
+            subjectId: currentProfile.id,
+            subjectName: currentProfile.player?.playerName || 'Unknown Player',
+            alreadyConsented: isAlreadyConsented.data?.authorized || false,
+            profile: {
+                playerRole: currentProfile.player?.role || PlayerRole.MEMBER,
+                isPrimary: currentProfile.isPrimary
+            }
+        } satisfies ProfileSubjectItemSchema)
+
+        return structuredReturn(true, 200, 'Subjects fetched successfully', profileSubjects)
+    }
+
+    // 开始处理 Subject Fetch 逻辑
+    try {
         const findTicketResult = await findTicket(ticket)
         if (!findTicketResult.status || !findTicketResult.data)
             return structuredReturn(
@@ -368,7 +300,6 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
                 break
             }
             case 'PROFILE': {
-                // 构建最终返回的 SubjectFetchSchema
                 const result = await fetchProfileSubjects(ticketData.appId, sessionData)
                 if (!result.status || !result.data) return result
 
@@ -386,5 +317,91 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
         return structuredReturn(true, 200, 'Subjects fetched successfully', finalResult)
     } catch (error) {
         return serviceErrorHandler(error, 'processor/oauth', 'Error processing subject fetch')
+    }
+}
+
+/**
+ * @todo 这里应该同步生成 Introspect Token 的，但是 Introspect 还不支持 User Subject，改完 Introspect 逻辑后再回来修改
+ */
+export const processSubjectAuthorize = async (ticket: string, subjectId: string, sessionData: SessionData) => {
+    logger.debug('processor/oauth', 'Processing subject select', { ticket: ticket.slice(0, 10) + '...', subjectId })
+    ContextService.setGlobalContext({ userId: sessionData.userId })
+
+    const processUserAuthorize = async (ticketData: TicketData, sessionData: SessionData, subjectId: string) => {
+        // 检查 subjectId 是否与 sessionData.userId 一致
+        if (subjectId !== sessionData.userId) {
+            PassportGuard.count('user.oauth.authAppWithOtherUser')
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.user.oauth.authAppWithOtherUser',
+                details: {
+                    userId: sessionData.userId,
+                    targetUserId: subjectId,
+                    appId: ticketData.appId
+                }
+            })
+            return structuredReturn(false, 403, 'You can only authorize apps for your own user account')
+        }
+
+        // 修改 Ticket 数据，标记为已授权
+        const editResult = await editTicketData(ticket, { subjectId, isProcessed: true, allowRedeem: true })
+        if (!editResult.status) return structuredReturn(false, 500, 'Error updating ticket data')
+
+        return structuredReturn(true, 200, 'Authorized successfully', { authorized: true })
+    }
+
+    const processProfileAuthorize = async (ticketData: TicketData, sessionData: SessionData, subjectId: string) => {
+        // 检查 当前 Profile 是否允许被授权
+        const profileCheckResult = await processProfileAvailabilityCheck(sessionData, subjectId)
+        if (!profileCheckResult.status || !profileCheckResult.data)
+            return structuredReturn(
+                false,
+                profileCheckResult.code || 500,
+                profileCheckResult.message || 'Error checking profile availability'
+            )
+
+        if (profileCheckResult.data.ultraVires) {
+            PassportGuard.count('user.profile.oauth.authThatNotBelongToUser')
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.user.profile.oauth.authThatNotBelongToUser',
+                details: {
+                    userId: sessionData.userId,
+                    profileId: subjectId,
+                    appId: ticketData.appId
+                }
+            })
+            return structuredReturn(false, 403, 'You can only authorize apps for your own profiles')
+        }
+
+        // 修改 Ticket 数据，标记为已授权
+        const editResult = await editTicketData(ticket, { subjectId, isProcessed: true, allowRedeem: true })
+        if (!editResult.status) return structuredReturn(false, 500, 'Error updating ticket data')
+
+        return structuredReturn(true, 200, 'Profile authorized successfully', { authorized: true })
+    }
+
+    try {
+        // 先获取 ticket 数据
+        const findTicketResult = await findTicket(ticket)
+        if (!findTicketResult.status || !findTicketResult.data)
+            return structuredReturn(
+                false,
+                findTicketResult.code || 500,
+                findTicketResult.message || 'Error finding ticket'
+            )
+
+        const ticketData = findTicketResult.data
+
+        if (ticketData.isProcessed) return structuredReturn(false, 410, 'Ticket has already been processed')
+
+        switch (ticketData.subjectType) {
+            case 'USER':
+                return await processUserAuthorize(ticketData, sessionData, subjectId)
+            case 'PROFILE':
+                return await processProfileAuthorize(ticketData, sessionData, subjectId)
+            default:
+                return structuredReturn(false, 400, 'Invalid subject type in ticket data')
+        }
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/oauth', 'Error processing subject select')
     }
 }
