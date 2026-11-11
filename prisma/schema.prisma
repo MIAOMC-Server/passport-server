@@ -14,17 +14,17 @@ datasource db {
 }
 
 enum UserStatus {
-  ACTIVE
-  INACTIVE
-  SUSPENDED
-  BANNED
+  active
+  inactive
+  suspended
+  banned
 }
 
 enum UserGlobalRole {
-  MEMBER
-  MODERATOR
-  STAFF
-  OWNER
+  member
+  moderator
+  staff
+  owner
 }
 
 // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -34,19 +34,19 @@ enum UserGlobalRole {
 model User {
   id String @id @default(uuid())
 
-  status       UserStatus @default(ACTIVE)
+  status       UserStatus @default(active)
   statusReason String?    @map("status_reason")
 
   email       String @unique
   username    String @unique
   displayName String @map("display_name")
 
-  globalRole UserGlobalRole @default(MEMBER) @map("global_role")
+  globalRole UserGlobalRole @default(member) @map("global_role")
 
   password String
 
   userOptions Json @default("{}") @map("user_options")
-  
+
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
   lastLoginAt DateTime? @map("last_login_at")
@@ -64,10 +64,10 @@ model User {
 }
 
 enum PlayerRole {
-  MEMBER
-  MODERATOR
-  STAFF
-  OWNER
+  member
+  moderator
+  staff
+  owner
 }
 
 model Player {
@@ -76,7 +76,7 @@ model Player {
   uuid       String @unique
   playerName String @map("player_name")
 
-  role PlayerRole @default(MEMBER)
+  role PlayerRole @default(member)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -124,20 +124,20 @@ model SecurityAuditLog {
 }
 
 enum AppStatus {
-  ACTIVE
-  INACTIVE
-  SUSPENDED
-  DELETED
+  active
+  inactive
+  suspended
+  deleted
 }
 
 enum SubjectType {
-  USER
-  PROFILE
+  user
+  profile
 }
 
 model App {
-  status      AppStatus   @default(ACTIVE)
-  subjectType SubjectType @default(PROFILE) @map("subject_type")
+  status      AppStatus   @default(active)
+  subjectType SubjectType @map("subject_type")
 
   id     String @id @default(uuid())
   secret String @unique
@@ -168,16 +168,16 @@ model App {
 }
 
 enum ProfileStatus {
-  ACTIVE
-  INACTIVE
-  SUSPENDED
-  BANNED
+  active
+  inactive
+  suspended
+  banned
 }
 
 model Profile {
   id String @id @default(uuid())
 
-  status       ProfileStatus @default(ACTIVE)
+  status       ProfileStatus @default(active)
   statusReason String?       @map("status_reason")
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -239,6 +239,8 @@ model ProfileAuthorizedApp {
 
 model Pairwise {
   id String @id @default(uuid())
+
+  subjectType SubjectType @map("subject_type")
 
   app   App    @relation(fields: [appId], references: [id], onDelete: Restrict)
   appId String @map("app_id")
