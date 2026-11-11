@@ -228,7 +228,7 @@ export interface SecurityAuditActionTypes {
         }
         dangerouslyRequest: {
             app: {
-                rotateIntrospectRepeatedly: Detail<{ userId: string; appId: string; profileId: string }>
+                rotateIntrospectRepeatedly: Detail<{ appId: string }>
                 introspectNotGenerateByThisApp: Detail<{ appId: string }>
             }
             session: {

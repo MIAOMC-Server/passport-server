@@ -108,9 +108,9 @@ export const processSubjectConsent = async (ticket: string, subjectId: string, s
             return structuredReturn(false, ticketData.code || 500, ticketData.message || 'Error finding ticket')
 
         switch (ticketData.data.subjectType) {
-            case 'USER':
+            case 'user':
                 return await processUserConsent(subjectId, sessionData.userId, ticketData.data.appId)
-            case 'PROFILE':
+            case 'profile':
                 return await processProfileConsent(subjectId, ticketData.data.appId, sessionData)
             default:
                 return structuredReturn(false, 400, 'Invalid subject type in ticket data')
@@ -215,7 +215,7 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
                     subjectName: profile.player?.playerName || 'Unknown Player',
                     alreadyConsented,
                     profile: {
-                        playerRole: profile.player?.role || PlayerRole.MEMBER,
+                        playerRole: profile.player?.role || PlayerRole.member,
                         isPrimary: profile.isPrimary
                     }
                 } satisfies ProfileSubjectItemSchema)
@@ -255,7 +255,7 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
             subjectName: currentProfile.player?.playerName || 'Unknown Player',
             alreadyConsented: isAlreadyConsented.data?.authorized || false,
             profile: {
-                playerRole: currentProfile.player?.role || PlayerRole.MEMBER,
+                playerRole: currentProfile.player?.role || PlayerRole.member,
                 isPrimary: currentProfile.isPrimary
             }
         } satisfies ProfileSubjectItemSchema)
@@ -289,7 +289,7 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
 
         let finalResult: SubjectFetchSchema
         switch (ticketData.subjectType) {
-            case 'USER': {
+            case 'user': {
                 const result = await fetchUserSubject(ticketData.appId, sessionData)
                 if (!result.status || !result.data) return result
                 finalResult = {
@@ -299,7 +299,7 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
                 }
                 break
             }
-            case 'PROFILE': {
+            case 'profile': {
                 const result = await fetchProfileSubjects(ticketData.appId, sessionData)
                 if (!result.status || !result.data) return result
 
@@ -394,9 +394,9 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
         if (ticketData.isProcessed) return structuredReturn(false, 410, 'Ticket has already been processed')
 
         switch (ticketData.subjectType) {
-            case 'USER':
+            case 'user':
                 return await processUserAuthorize(ticketData, sessionData, subjectId)
-            case 'PROFILE':
+            case 'profile':
                 return await processProfileAuthorize(ticketData, sessionData, subjectId)
             default:
                 return structuredReturn(false, 400, 'Invalid subject type in ticket data')

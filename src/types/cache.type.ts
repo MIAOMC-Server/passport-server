@@ -126,16 +126,16 @@ export const CacheKey = {
         },
         profile: {
             pairwise: {
-                create: { lock: defineCacheKey('app:id:{appId}:profile:id:{profileId}:pairwise:create:lock') }
+                create: { lock: defineCacheKey('app:id:{appId}:{subjectType}:id:{subjectId}:pairwise:create:lock') }
             },
             introspect: {
-                create: { lock: defineCacheKey('app:id:{appId}:profile:id:{profileId}:introspect:create:lock') }
+                create: { lock: defineCacheKey('app:id:{appId}:{subjectType}:id:{subjectId}:introspect:create:lock') }
             }
         }
     },
 
     pairwise: {
-        identifier: defineCacheKey('pairwise:profile:{profileId}:app:{appId}')
+        identifier: defineCacheKey('pairwise:{subjectType}:{subjectId}:app:{appId}')
     },
 
     challenge: {

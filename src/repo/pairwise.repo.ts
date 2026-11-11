@@ -1,16 +1,28 @@
+import { SubjectType } from '@generated/prisma/enums'
+import { PairwiseCreateInput, PairwiseFindUniqueArgs, UserSelect } from '@generated/prisma/models'
 import { db } from '@repo/index.repo'
 import { structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 
-export const insertPairwise = async (profileId: string, appId: string) => {
-    logger.debug('repo/pairwise', 'Inserting pairwise', { profileId, appId })
+export const insertPairwise = async (appId: string, subjectType: SubjectType, subjectId: string) => {
+    logger.debug('repo/pairwise', 'Inserting pairwise', { appId, subjectType, subjectId })
+
+    const insertData: PairwiseCreateInput =
+        subjectType === 'user'
+            ? { app: { connect: { id: appId } }, subjectType, user: { connect: { id: subjectId } } }
+            : { app: { connect: { id: appId } }, subjectType, profile: { connect: { id: subjectId } } }
+
+    const whereClause: PairwiseFindUniqueArgs['where'] =
+        subjectType === 'user'
+            ? { uniq_user_app: { userId: subjectId, appId } }
+            : { uniq_profile_app: { profileId: subjectId, appId } }
+
     try {
-        const insertResult = await db.pairwise.create({
-            data: {
-                profile: { connect: { id: profileId } },
-                app: { connect: { id: appId } }
-            }
+        const insertResult = await db.pairwise.upsert({
+            create: insertData,
+            where: whereClause,
+            update: {}
         })
 
         return structuredReturn(true, 200, 'Pairwise inserted successfully', insertResult)
@@ -19,16 +31,17 @@ export const insertPairwise = async (profileId: string, appId: string) => {
     }
 }
 
-export const readPairwiseByProfileAndApp = async (profileId: string, appId: string) => {
-    logger.debug('repo/pairwise', 'Reading pairwise by profile and app', { profileId, appId })
+export const readPairwise = async (appId: string, subjectType: SubjectType, subjectId: string) => {
+    logger.debug('repo/pairwise', 'Reading pairwise by profile and app', { appId, subjectType, subjectId })
+
+    const whereClause: PairwiseFindUniqueArgs['where'] =
+        subjectType === 'user'
+            ? { uniq_user_app: { appId, userId: subjectId } }
+            : { uniq_profile_app: { appId, profileId: subjectId } }
+
     try {
         const pairwise = await db.pairwise.findUnique({
-            where: {
-                uniq_profile_app: {
-                    profileId,
-                    appId
-                }
-            }
+            where: whereClause
         })
 
         if (!pairwise) return structuredReturn(true, 404, 'Pairwise not found for the given profile and app')
@@ -55,25 +68,18 @@ export const batchDeletePairwiseByApp = async (appId: string) => {
     }
 }
 
-export const readPairwiseById = async (pairwiseId: string) => {
-    logger.debug('repo/pairwise', 'Reading pairwise by ID', { pairwiseId })
-    try {
-        const pairwise = await db.pairwise.findUnique({
-            where: {
-                id: pairwiseId
-            }
-        })
+export const readPairwisedSubject = async (pairwiseId: string) => {
+    logger.debug('repo/pairwise', 'Reading pairwise subject by ID', { pairwiseId })
 
-        if (!pairwise) return structuredReturn(true, 404, 'Pairwise not found for the given ID')
-
-        return structuredReturn(true, 200, 'Pairwise found', pairwise)
-    } catch (error) {
-        return repoErrorHandler(error, 'repo/pairwise', 'Error reading pairwise by ID')
-    }
-}
-
-export const readProfileByPairwiseId = async (pairwiseId: string) => {
-    logger.debug('repo/pairwise', 'Reading profile by pairwise ID', { pairwiseId })
+    const userFields = {
+        id: true,
+        username: true,
+        displayName: true,
+        globalRole: true,
+        email: true,
+        status: true,
+        statusReason: true
+    } satisfies UserSelect
 
     try {
         const pairwise = await db.pairwise.findUnique({
@@ -81,9 +87,24 @@ export const readProfileByPairwiseId = async (pairwiseId: string) => {
                 id: pairwiseId
             },
             include: {
+                user: {
+                    select: userFields
+                },
                 profile: {
-                    include: {
-                        player: true
+                    select: {
+                        id: true,
+                        status: true,
+                        statusReason: true,
+                        player: {
+                            select: {
+                                uuid: true,
+                                playerName: true,
+                                role: true
+                            }
+                        },
+                        user: {
+                            select: userFields
+                        }
                     }
                 }
             }
@@ -91,8 +112,8 @@ export const readProfileByPairwiseId = async (pairwiseId: string) => {
 
         if (!pairwise) return structuredReturn(true, 404, 'Pairwise not found for the given ID')
 
-        return structuredReturn(true, 200, 'Profile found for pairwise ID', pairwise.profile)
+        return structuredReturn(true, 200, 'Pairwise found', pairwise)
     } catch (error) {
-        return repoErrorHandler(error, 'repo/pairwise', 'Error reading profile by pairwise ID')
+        return repoErrorHandler(error, 'repo/pairwise', 'Error reading pairwise subject')
     }
 }

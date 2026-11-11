@@ -1,3 +1,4 @@
+import { SubjectType } from '@generated/prisma/enums'
 import { db } from '@repo/index.repo'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
@@ -12,7 +13,7 @@ export interface InsertAppParams {
         iconURL?: string | null
         appURL: string
     }
-    subjectType: 'USER' | 'PROFILE'
+    subjectType: SubjectType
     secret: string
     pairwise: boolean
     scopes: AppScopes[]
@@ -175,7 +176,7 @@ export const deleteApp = async (identifier: 'id', value: string) => {
                 deletedAt: null
             },
             data: {
-                status: 'DELETED',
+                status: 'deleted',
                 deletedAt: new Date()
             }
         })

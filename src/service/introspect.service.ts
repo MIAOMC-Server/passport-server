@@ -1,14 +1,17 @@
-import { Player } from '@generated/prisma/browser'
+import { Player, SubjectType } from '@generated/prisma/browser'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
+import { findApp } from '@service/apps.service'
 import { AuditService } from '@service/audit.service'
 import { ensurePairwiseIdentifier } from '@service/pairwise.service'
 import { findProfileWithPlayer } from '@service/profile.service'
+import { findUser } from '@service/user.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { appConfig } from '@util/getConfig.util'
 import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
+import { AppScopes } from '@util/scope.util'
 import { randomUUID } from 'crypto'
 
 const INTROSPECT_EXPIRE_SECONDS = (appConfig('INTROSPECT_EXPIRE_DAYS', 'number', 7) as number) * 24 * 3600
@@ -21,29 +24,36 @@ const IntrospectCacheKey = {
 
 export interface IntrospectTokenData {
     appId: string
+    appScope: AppScopes[]
 
-    profileId: string
-    pairwised: boolean
-    profileName: string
-    profileRole: string
+    subjectType: SubjectType
+    subjectId: string
+    subjectName: string
 
-    createdAt: number
-    expiredAt: number
-    isRotate: boolean
-    rotatedAt: number | null
+    requiredData?: object
+
+    metaData: {
+        pairwised: boolean
+        isRotate: boolean
+        rotatedAt: number | null
+        createdAt: number
+        expiredAt: number
+    }
 
     internalData: {
         userId: string
-        originalProfileId: string
-        profileAssociatedPlayer: Player
+        originalSubjectId: string
+        firstPartyApp: boolean
+
+        associatedPlayer?: Pick<Player, 'uuid' | 'playerName' | 'role'>
     }
 }
 
-export const createIntrospect = async (appId: string, profileId: string) => {
-    logger.debug('service/introspect', 'Creating introspect token', { appId, profileId })
+export const createIntrospect = async (appId: string, subjectType: SubjectType, subjectId: string) => {
+    logger.debug('service/introspect', 'Creating introspect token', { appId, subjectId })
 
     // 操作上锁
-    const lockKey = buildCacheKey('app.profile.introspect.create.lock', { appId, profileId })
+    const lockKey = buildCacheKey('app.profile.introspect.create.lock', { appId, subjectType, subjectId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -53,50 +63,145 @@ export const createIntrospect = async (appId: string, profileId: string) => {
     )
     if (!lockResult.status) return lockResult
 
-    try {
-        const current = currentTimestamp()
-        const findProfileResult = await findProfileWithPlayer(profileId)
-        if (!findProfileResult.status || !findProfileResult.data)
-            return structuredReturn(false, findProfileResult.code, findProfileResult.message)
+    const current = currentTimestamp()
+    let structuredIntrospectData: IntrospectTokenData
 
-        const profile = findProfileResult.data
-        if (!profile.player) {
-            // 理论上不应该出现 Profile 没有关联 Player 的情况，数据一致性检查已在 profile 侧统一处理，这里作为兜底保护
-            AuditService.recordAudit({
-                action: 'system.process.error',
-                details: {
-                    type: 'dataInconsistency',
-                    scope: 'service/introspect.createIntrospect',
-                    errorMessage: 'Profile is not associated with any player',
-                    context: { appId, profileId }
-                },
-                profileId
-            })
-            return structuredReturn(false, 500, 'Profile is not associated with any player, please contact support')
+    type PairwiseData = { enabled: true; identifier: string } | { enabled: false; identifier: null }
+    type AppMetaData = { isInternal: boolean; appScope: AppScopes[] }
+    // 用户级别 Introspect 生成逻辑
+    const constructUserIntrospect = async (pairwiseData: PairwiseData, appMetaData: AppMetaData) => {
+        // 获取用户信息
+        const findUserResult = await findUser('id', subjectId)
+        if (!findUserResult.status || !findUserResult.data || findUserResult.code !== 200)
+            return structuredReturn(
+                false,
+                findUserResult.code || 500,
+                findUserResult.message || 'Error finding user for introspect creation'
+            )
+
+        let finalSubjectId: string = subjectId
+        if (pairwiseData.enabled) {
+            finalSubjectId = pairwiseData.identifier
         }
-        const pairwiseResult = await ensurePairwiseIdentifier(profileId, appId)
-        if (!pairwiseResult.status)
-            return structuredReturn(false, pairwiseResult.code || 500, pairwiseResult.message || 'Pairwise error')
-        const pairwisedId = pairwiseResult.data?.id
 
-        const structuredData: IntrospectTokenData = {
+        // 开始构建 Introspect 数据
+        structuredIntrospectData = {
             appId,
-
-            profileId: pairwisedId ? pairwisedId : profile.id,
-            pairwised: !!pairwisedId,
-            profileName: profile.player.playerName,
-            profileRole: profile.player.role,
-
-            createdAt: current,
-            expiredAt: current + INTROSPECT_EXPIRE_SECONDS,
-            isRotate: false,
-            rotatedAt: null,
-
+            appScope: appMetaData.appScope || [],
+            subjectType,
+            subjectId: finalSubjectId,
+            subjectName: findUserResult.data.username,
+            metaData: {
+                pairwised: pairwiseData.enabled,
+                isRotate: false,
+                rotatedAt: null,
+                createdAt: current,
+                expiredAt: current + INTROSPECT_EXPIRE_SECONDS
+            },
             internalData: {
-                userId: profile.userId,
-                originalProfileId: profile.id,
-                profileAssociatedPlayer: profile.player
+                userId: findUserResult.data.id,
+                originalSubjectId: subjectId,
+                firstPartyApp: appMetaData.isInternal,
+                associatedPlayer: undefined
             }
+        }
+
+        return structuredReturn(true, 200, 'Introspect data constructed successfully', structuredIntrospectData)
+    }
+
+    const constructProfileIntrospect = async (pairwiseData: PairwiseData, appMetaData: AppMetaData) => {
+        // 获取 Profile 相关信息
+        const findProfileResult = await findProfileWithPlayer(subjectId)
+        if (
+            !findProfileResult.status ||
+            !findProfileResult.data ||
+            findProfileResult.code !== 200 ||
+            // 没有 Player 直接抛错 审计在 函数内 已经完成
+            !findProfileResult.data.player
+        )
+            return structuredReturn(
+                false,
+                findProfileResult.code || 500,
+                findProfileResult.message || 'Error finding profile for introspect creation'
+            )
+
+        const playerData = findProfileResult.data.player
+
+        let finalSubjectId: string = subjectId
+        if (pairwiseData.enabled) {
+            finalSubjectId = pairwiseData.identifier
+        }
+
+        // 开始构建 Introspect 数据
+        structuredIntrospectData = {
+            appId,
+            appScope: appMetaData.appScope || [],
+            subjectType,
+            subjectId: finalSubjectId,
+            subjectName: findProfileResult.data.player?.playerName,
+            metaData: {
+                pairwised: pairwiseData.enabled,
+                isRotate: false,
+                rotatedAt: null,
+                createdAt: current,
+                expiredAt: current + INTROSPECT_EXPIRE_SECONDS
+            },
+            internalData: {
+                userId: findProfileResult.data.userId,
+                originalSubjectId: subjectId,
+                firstPartyApp: appMetaData.isInternal,
+                associatedPlayer: {
+                    playerName: playerData.playerName,
+                    uuid: playerData.uuid,
+                    role: playerData.role
+                }
+            }
+        }
+
+        return structuredReturn(true, 200, 'Introspect data constructed successfully', structuredIntrospectData)
+    }
+
+    try {
+        // 先获取 App 信息
+        const appMetaDataResult = await findApp(appId)
+        if (!appMetaDataResult.status || !appMetaDataResult.data)
+            return structuredReturn(false, appMetaDataResult.code || 400, appMetaDataResult.message || 'App not found')
+
+        const appMetaData = {
+            isInternal: appMetaDataResult.data.isInternal,
+            appScope: appMetaDataResult.data.scopes as AppScopes[]
+        } satisfies AppMetaData
+
+        // 获取 Pairwise 信息
+        const pairwiseResult = await ensurePairwiseIdentifier(appId, subjectType, subjectId)
+        if (!pairwiseResult.status) return structuredReturn(false, pairwiseResult.code || 500, pairwiseResult.message)
+
+        const isEnabled = pairwiseResult.data ? true : false
+        let pairwiseData: PairwiseData = { enabled: false, identifier: null }
+
+        if (isEnabled && pairwiseResult.data?.id) {
+            pairwiseData = { enabled: true, identifier: pairwiseResult.data.id }
+        }
+
+        // 根据 subjectType 构建 Introspect 数据
+        let constructedData: IntrospectTokenData
+        switch (subjectType) {
+            case 'user': {
+                const constructionResult = await constructUserIntrospect(pairwiseData, appMetaData)
+                if (!constructionResult.status || !constructionResult.data)
+                    return structuredReturn(false, 500, 'Internal Error')
+                constructedData = constructionResult.data
+                break
+            }
+            case 'profile': {
+                const constructionResult = await constructProfileIntrospect(pairwiseData, appMetaData)
+                if (!constructionResult.status || !constructionResult.data)
+                    return structuredReturn(false, 500, 'Internal Error')
+                constructedData = constructionResult.data
+                break
+            }
+            default:
+                return structuredReturn(false, 400, 'Invalid subject type for introspect creation')
         }
 
         for (let attempt = 0; attempt < 32; attempt++) {
@@ -107,31 +212,22 @@ export const createIntrospect = async (appId: string, profileId: string) => {
 
             const insertResult = await cache.insertCache(
                 structuredKey,
-                structuredData,
-                structuredData.expiredAt - current,
+                constructedData,
+                constructedData.metaData.expiredAt - current,
                 true
             )
             if (!insertResult) continue
 
-            const userIntrospectsMappingKey = IntrospectCacheKey.userIntrospectsMapping(profile.userId)
+            const userIntrospectsMappingKey = IntrospectCacheKey.userIntrospectsMapping(
+                constructedData.internalData.userId
+            )
             await cache.setAdd(userIntrospectsMappingKey, token)
 
             return structuredReturn(true, 200, 'Introspect token created successfully', {
                 token,
-                tokenData: structuredData
+                tokenData: constructedData
             })
         }
-
-        AuditService.recordAudit({
-            action: 'system.process.error',
-            details: {
-                type: 'dataInconsistency',
-                scope: 'service/introspect.createIntrospect',
-                errorMessage: 'Failed to create unique introspect token after multiple attempts',
-                context: { appId, profileId }
-            },
-            profileId
-        })
 
         return structuredReturn(false, 500, 'Failed to create unique introspect token, please try again')
     } catch (error) {
@@ -150,8 +246,8 @@ export const findIntrospect = async (introspectToken: string) => {
         const findResult = await cache.readCache<IntrospectTokenData>(introspectCacheKey)
         if (!findResult) return structuredReturn(false, 404, 'Introspect token not found')
 
-        const needRotate: boolean = findResult.expiredAt - current <= INTROSPECT_ROTATE_SECONDS
-        if (findResult.expiredAt < current) return structuredReturn(false, 401, 'Introspect token has expired')
+        const needRotate: boolean = findResult.metaData.expiredAt - current <= INTROSPECT_ROTATE_SECONDS
+        if (findResult.metaData.expiredAt < current) return structuredReturn(false, 401, 'Introspect token has expired')
 
         return structuredReturn(true, 200, 'Introspect token found successfully', { ...findResult, needRotate })
     } catch (error) {
@@ -182,7 +278,7 @@ export const revokeIntrospect = async (introspectToken: string) => {
     }
 }
 
-type EditIntrospectPatch = Pick<IntrospectTokenData, 'internalData' | 'expiredAt' | 'profileName' | 'profileRole'>
+type EditIntrospectPatch = Pick<IntrospectTokenData, 'internalData' | 'metaData'>
 export const editIntrospect = async (introspectToken: string, patch: Partial<EditIntrospectPatch>) => {
     logger.debug('service/introspect', 'Editing introspect token', { introspectToken, patch })
 
@@ -201,12 +297,12 @@ export const editIntrospect = async (introspectToken: string, patch: Partial<Edi
         const findResult = await cache.readCache<IntrospectTokenData>(introspectCacheKey)
         if (!findResult) return structuredReturn(false, 404, 'Introspect token not found')
 
-        if (findResult.expiredAt < currentTimestamp() - 30)
+        if (findResult.metaData.expiredAt < currentTimestamp() - 30)
             return structuredReturn(false, 401, 'Introspect token has expired')
 
-        const newExpire = patch.expiredAt
-            ? patch.expiredAt - currentTimestamp()
-            : findResult.expiredAt - currentTimestamp()
+        const newExpire = patch.metaData?.expiredAt
+            ? patch.metaData.expiredAt - currentTimestamp()
+            : findResult.metaData.expiredAt - currentTimestamp()
 
         if (newExpire <= 10) return structuredReturn(false, 400, 'Invalid expiration time')
 
@@ -285,20 +381,18 @@ export const rotateIntrospect = async (introspectToken: string) => {
         const findResult = await cache.readCache<IntrospectTokenData>(oldCacheKey)
         if (!findResult) return structuredReturn(false, 404, 'Introspect token not found')
 
-        if (findResult.expiredAt < current) return structuredReturn(false, 401, 'Introspect token has expired')
+        if (findResult.metaData.expiredAt < current) return structuredReturn(false, 401, 'Introspect token has expired')
 
-        if (findResult.createdAt + INTROSPECT_ROTATE_SECONDS > current) {
+        if (findResult.metaData.createdAt + INTROSPECT_ROTATE_SECONDS > current) {
             return structuredReturn(false, 400, 'Introspect token does not meet rotation requirements')
         }
 
-        if (findResult.isRotate) {
+        if (findResult.metaData.isRotate) {
             // 审计操作
             AuditService.recordSecurityLog({
                 action: 'security.dangerouslyRequest.app.rotateIntrospectRepeatedly',
                 details: {
-                    userId: findResult.internalData?.userId || findResult.profileId,
-                    appId: findResult.appId,
-                    profileId: findResult.profileId
+                    appId: findResult.appId
                 }
             })
 
@@ -322,10 +416,13 @@ export const rotateIntrospect = async (introspectToken: string) => {
                 newCacheKey,
                 {
                     ...findResult,
-                    createdAt: current,
-                    expiredAt: current + INTROSPECT_EXPIRE_SECONDS,
-                    isRotate: false,
-                    rotatedAt: null
+                    metaData: {
+                        ...findResult.metaData,
+                        createdAt: current,
+                        expiredAt: current + INTROSPECT_EXPIRE_SECONDS,
+                        isRotate: false,
+                        rotatedAt: null
+                    }
                 } satisfies IntrospectTokenData,
                 INTROSPECT_EXPIRE_SECONDS,
                 true
@@ -341,9 +438,12 @@ export const rotateIntrospect = async (introspectToken: string) => {
         // 第二步：标记旧的 Introspect 已轮换（但不删除，保持旧 token 仍然有效直到过期，以避免用户体验上的突变）
         const updatedOldData: IntrospectTokenData = {
             ...findResult,
-            isRotate: true,
-            rotatedAt: current,
-            expiredAt: current + 10 // 旧 token 继续保持 10 秒的过期时间，给用户足够的时间完成新 token 的切换
+            metaData: {
+                ...findResult.metaData,
+                isRotate: true,
+                rotatedAt: current,
+                expiredAt: current + 10 // 旧 token 继续保持 10 秒的过期时间，给用户足够的时间完成新 token 的切换
+            }
         }
 
         await cache.updateCache(oldCacheKey, updatedOldData, 10)

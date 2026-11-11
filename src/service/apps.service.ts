@@ -1,4 +1,4 @@
-import { App } from '@generated/prisma/browser'
+import { App, SubjectType } from '@generated/prisma/browser'
 import { buildCacheKey } from '@passport-types/cache.type'
 import {
     areProfilesAuthorized,
@@ -106,7 +106,7 @@ export interface CreateAppParams {
     scopes?: AppScopes[]
     pairwise?: boolean
     callbackUrls?: string[]
-    subjectType: 'USER' | 'PROFILE'
+    subjectType: SubjectType
 }
 
 export const createApp = async (Params: CreateAppParams, createdByUserId?: string) => {

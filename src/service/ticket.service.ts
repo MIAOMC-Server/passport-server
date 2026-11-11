@@ -1,3 +1,4 @@
+import { SubjectType } from '@generated/prisma/enums'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
@@ -5,7 +6,7 @@ import { logger } from '@util/logger.util'
 
 export interface TicketData {
     appId: string
-    subjectType: 'USER' | 'PROFILE'
+    subjectType: SubjectType
     subjectId?: string
     introspectToken?: string
     redirectUrl?: string

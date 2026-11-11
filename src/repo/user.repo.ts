@@ -37,7 +37,7 @@ export const deleteUser = async (userId: string) => {
             data: {
                 deletedAt: new Date(),
                 email: `${userId}_deleted@passport.local`,
-                password: 'USER_DELETED',
+                password: '',
                 displayName: `Del_${userId}`
             }
         })
