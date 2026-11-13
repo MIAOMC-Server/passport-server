@@ -31,7 +31,7 @@ import { findTicket } from '@service/ticket.service'
 import { normalizeCallbackUrls, structuredResponse } from '@util/common.util'
 import { controllerErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
-import { AppScopes, verifyAppScopes } from '@util/scope.util'
+import { AppScopes, verifyAppScopes } from '@util/appScopeHelper.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
 
 export const InitializeAppTicketHandler = async (

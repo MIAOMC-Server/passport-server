@@ -1,4 +1,5 @@
 import { Player, SubjectType } from '@generated/prisma/browser'
+import { AppScope, RequiredIdentityDataShape } from '@passport-types/appScopes.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { findApp } from '@service/apps.service'
@@ -11,7 +12,6 @@ import { serviceErrorHandler } from '@util/errorHandler'
 import { appConfig } from '@util/getConfig.util'
 import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
-import { AppScopes } from '@util/scope.util'
 import { randomUUID } from 'crypto'
 
 const INTROSPECT_EXPIRE_SECONDS = (appConfig('INTROSPECT_EXPIRE_DAYS', 'number', 7) as number) * 24 * 3600
@@ -24,13 +24,13 @@ const IntrospectCacheKey = {
 
 export interface IntrospectTokenData {
     appId: string
-    appScope: AppScopes[]
+    appScope: AppScope[]
 
     subjectType: SubjectType
     subjectId: string
     subjectName: string
 
-    requiredData?: object
+    requiredData: RequiredIdentityDataShape
 
     metaData: {
         pairwised: boolean
@@ -46,6 +46,7 @@ export interface IntrospectTokenData {
         firstPartyApp: boolean
 
         associatedPlayer?: Pick<Player, 'uuid' | 'playerName' | 'role'>
+        requiredDataLastUpdatedAt?: Date
     }
 }
 
@@ -67,7 +68,7 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
     let structuredIntrospectData: IntrospectTokenData
 
     type PairwiseData = { enabled: true; identifier: string } | { enabled: false; identifier: null }
-    type AppMetaData = { isInternal: boolean; appScope: AppScopes[] }
+    type AppMetaData = { isInternal: boolean; appScope: AppScope[] }
     // 用户级别 Introspect 生成逻辑
     const constructUserIntrospect = async (pairwiseData: PairwiseData, appMetaData: AppMetaData) => {
         // 获取用户信息
@@ -91,6 +92,7 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
             subjectType,
             subjectId: finalSubjectId,
             subjectName: findUserResult.data.username,
+            requiredData: null,
             metaData: {
                 pairwised: pairwiseData.enabled,
                 isRotate: false,
@@ -139,6 +141,7 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
             subjectType,
             subjectId: finalSubjectId,
             subjectName: findProfileResult.data.player?.playerName,
+            requiredData: null,
             metaData: {
                 pairwised: pairwiseData.enabled,
                 isRotate: false,
@@ -169,7 +172,7 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
 
         const appMetaData = {
             isInternal: appMetaDataResult.data.isInternal,
-            appScope: appMetaDataResult.data.scopes as AppScopes[]
+            appScope: appMetaDataResult.data.scopes as AppScope[]
         } satisfies AppMetaData
 
         // 获取 Pairwise 信息
@@ -278,7 +281,7 @@ export const revokeIntrospect = async (introspectToken: string) => {
     }
 }
 
-type EditIntrospectPatch = Pick<IntrospectTokenData, 'internalData' | 'metaData'>
+type EditIntrospectPatch = Pick<IntrospectTokenData, 'internalData' | 'metaData' | 'requiredData'>
 export const editIntrospect = async (introspectToken: string, patch: Partial<EditIntrospectPatch>) => {
     logger.debug('service/introspect', 'Editing introspect token', { introspectToken, patch })
 

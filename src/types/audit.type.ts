@@ -230,6 +230,7 @@ export interface SecurityAuditActionTypes {
             app: {
                 rotateIntrospectRepeatedly: Detail<{ appId: string }>
                 introspectNotGenerateByThisApp: Detail<{ appId: string }>
+                redeemIntrospectNotBelongToThisApp: Detail<{ appId: string; targetAppId: string }>
             }
             session: {
                 rotateSessionRepeatedly: Detail<{ userId: string }>

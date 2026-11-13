@@ -1,4 +1,7 @@
 import { PlayerRole } from '@generated/prisma/enums'
+import { AppScope } from '@passport-types/appScopes.type'
+import { buildCacheKey } from '@passport-types/cache.type'
+import { processIntrospectGeneration } from '@processor/introspect.processor'
 import { processListAvailableProfiles, processProfileAvailabilityCheck } from '@processor/profile.processor'
 import {
     areProfilesAuthorizedThisApp,
@@ -9,12 +12,80 @@ import {
 } from '@service/apps.service'
 import { AuditService } from '@service/audit.service'
 import { ContextService } from '@service/context.service'
+import { IntrospectTokenData } from '@service/introspect.service'
 import { PassportGuard } from '@service/passportguard.service'
+import { findProfileListByUser, findProfileWithPlayer } from '@service/profile.service'
 import { SessionData } from '@service/session.service'
-import { editTicketData, findTicket, TicketData } from '@service/ticket.service'
-import { structuredReturn } from '@util/common.util'
+import { editTicketData, findTicket, generateTicket, revokeTicket, TicketData } from '@service/ticket.service'
+import { findUser } from '@service/user.service'
+import { AppIdentityScopeHelper, IdentityFullData } from '@util/appScopeHelper.util'
+import { currentTimestamp, normalizeSingleUrl, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { appConfig } from '@util/getConfig.util'
+import { lockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
+import { randomUUID } from 'crypto'
+
+const BASE_URL: string = appConfig('DOMAIN', 'string', 'https://passport.miaomc.cn') as string
+const PASSPORT_AUTHORIZE_URL = `${BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL}/authorize?ticket={ticket}`
+
+/**
+ * @description 处理 App Ticket 的初始化逻辑
+ */
+export const processAppTicketInitialization = async (appId: string, redirectUrl: string) => {
+    logger.debug('processor/app', 'Initializing app ticket', { appId })
+
+    try {
+        // 获取 App 信息
+        const findAppResult = await findApp(appId)
+        if (!findAppResult.status || !findAppResult.data) {
+            logger.warn('processor/app', 'App not found during ticket initialization', { appId })
+            return structuredReturn(false, findAppResult.code, findAppResult.message)
+        }
+
+        // 校验 redirectUrl 是否在 App 的 callbackUrls 中（callbackUrls 已在入库时 normalize）
+        const appCallbackUrls = findAppResult.data.callbackUrls
+        if (appCallbackUrls.length === 0) return structuredReturn(false, 400, 'App has no registered callback URLs')
+
+        const normalizedRedirectUrlResult = normalizeSingleUrl(redirectUrl)
+        if (!normalizedRedirectUrlResult.status) return structuredReturn(false, 400, 'Invalid redirect URL provided')
+
+        if (!appCallbackUrls.includes(normalizedRedirectUrlResult.data))
+            return structuredReturn(false, 400, 'Provided redirect URL is not registered for this app')
+
+        // 生成 Ticket
+        const expireAt = currentTimestamp() + 15 * 60 // Ticket 有效期为 15 分钟
+
+        const ticketData = {
+            appId,
+            subjectType: findAppResult.data.subjectType,
+            expireAt,
+            redirectUrl,
+            isProcessed: false,
+            allowRedeem: false
+        } satisfies TicketData
+
+        const ticketCreateResult = await generateTicket(ticketData)
+        if (!ticketCreateResult.status || !ticketCreateResult.data) {
+            logger.error('processor/app', 'Failed to generate ticket', { appId, error: ticketCreateResult })
+            return structuredReturn(false, ticketCreateResult.code, 'Failed to generate ticket')
+        }
+
+        const redirectTo = PASSPORT_AUTHORIZE_URL.replace('{ticket}', ticketCreateResult.data)
+
+        logger.info('processor/app', 'App ticket initialized successfully', {
+            appId,
+            ticket: '[REDACTED]'
+        })
+
+        return structuredReturn(true, 200, 'Ticket initialized successfully', {
+            ticket: ticketCreateResult.data,
+            redirectTo
+        })
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/app', 'Error initializing app ticket')
+    }
+}
 
 /**
  * @description 用于处理 Subject Consent 逻辑（标记用户授权 App 的信息获取权限），包括 User Consent 和 Profile Consent
@@ -320,9 +391,6 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
     }
 }
 
-/**
- * @todo 这里应该同步生成 Introspect Token 的，但是 Introspect 还不支持 User Subject，改完 Introspect 逻辑后再回来修改
- */
 export const processSubjectAuthorize = async (ticket: string, subjectId: string, sessionData: SessionData) => {
     logger.debug('processor/oauth', 'Processing subject select', { ticket: ticket.slice(0, 10) + '...', subjectId })
     ContextService.setGlobalContext({ userId: sessionData.userId })
@@ -341,10 +409,6 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
             })
             return structuredReturn(false, 403, 'You can only authorize apps for your own user account')
         }
-
-        // 修改 Ticket 数据，标记为已授权
-        const editResult = await editTicketData(ticket, { subjectId, isProcessed: true, allowRedeem: true })
-        if (!editResult.status) return structuredReturn(false, 500, 'Error updating ticket data')
 
         return structuredReturn(true, 200, 'Authorized successfully', { authorized: true })
     }
@@ -372,10 +436,6 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
             return structuredReturn(false, 403, 'You can only authorize apps for your own profiles')
         }
 
-        // 修改 Ticket 数据，标记为已授权
-        const editResult = await editTicketData(ticket, { subjectId, isProcessed: true, allowRedeem: true })
-        if (!editResult.status) return structuredReturn(false, 500, 'Error updating ticket data')
-
         return structuredReturn(true, 200, 'Profile authorized successfully', { authorized: true })
     }
 
@@ -393,15 +453,197 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
 
         if (ticketData.isProcessed) return structuredReturn(false, 410, 'Ticket has already been processed')
 
+        let processResult
         switch (ticketData.subjectType) {
             case 'user':
-                return await processUserAuthorize(ticketData, sessionData, subjectId)
+                processResult = await processUserAuthorize(ticketData, sessionData, subjectId)
+                break
             case 'profile':
-                return await processProfileAuthorize(ticketData, sessionData, subjectId)
+                processResult = await processProfileAuthorize(ticketData, sessionData, subjectId)
+                break
             default:
                 return structuredReturn(false, 400, 'Invalid subject type in ticket data')
         }
+
+        if (!processResult.status) return processResult
+
+        // 生成 introspectToken
+        const itGenerateResult = await processIntrospectGeneration(ticketData.appId, ticketData.subjectType, subjectId)
+        if (!itGenerateResult.status || !itGenerateResult.data)
+            return structuredReturn(
+                false,
+                itGenerateResult.code || 500,
+                itGenerateResult.message || 'Error generating introspect token'
+            )
+
+        const introspectToken = itGenerateResult.data.token
+
+        // 修改 Ticket 数据，标记为已授权 并附上 introspectToken
+        const editResult = await editTicketData(ticket, {
+            subjectId,
+            isProcessed: true,
+            allowRedeem: true,
+            introspectToken
+        } satisfies Partial<TicketData>)
+        if (!editResult.status) return structuredReturn(false, 500, 'Error updating ticket data')
+
+        return structuredReturn(true, 200, 'Subject authorized successfully', {
+            authorized: true,
+            redirect_to: ticketData.redirectUrl
+        })
     } catch (error) {
         return serviceErrorHandler(error, 'processor/oauth', 'Error processing subject select')
     }
 }
+
+export const processAppTicketRedemption = async (ticket: string, appId: string) => {
+    logger.debug('processor/app', 'Redeeming app ticket', { appId, ticket })
+    // 防止并发和重复兑换，锁定 Ticket Redemption 过程
+    const lockKey = buildCacheKey('app.ticket.redeem.lock', { appId, ticket })
+    const lockToken = randomUUID()
+    const lockResult = await lockOperation(
+        lockKey,
+        lockToken,
+        60,
+        'Ticket redemption is currently being processed. Please try again later.'
+    )
+    if (!lockResult.status) return lockResult
+
+    try {
+        // 先获取 Ticket 信息
+        const findTicketResult = await findTicket(ticket)
+        if (!findTicketResult.status || !findTicketResult.data)
+            return structuredReturn(
+                false,
+                findTicketResult.code || 500,
+                findTicketResult.message || 'Error finding ticket'
+            )
+
+        const ticketData = findTicketResult.data
+
+        // 检查 Ticket 是否已经被兑换 或 过期
+        if (ticketData.redeemedAt || ticketData.expireAt < currentTimestamp())
+            return structuredReturn(false, 410, 'This ticket has expired or has already been redeemed')
+
+        // 检查越权
+        if (ticketData.appId !== appId) {
+            PassportGuard.count('app.introspect.unmatchedAppId')
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.app.redeemIntrospectNotBelongToThisApp',
+                details: { appId, targetAppId: ticketData.appId }
+            })
+            return structuredReturn(false, 403, 'This ticket does not belong to the specified app')
+        }
+
+        // 检查 Ticket 是否已经被处理过
+        if (!ticketData.isProcessed || !ticketData.allowRedeem || !ticketData.introspectToken)
+            return structuredReturn(false, 400, 'This ticket is not eligible for redemption')
+
+        // 兑换 Ticket，返回 introspectToken
+        const redeemResult = await editTicketData(ticket, { redeemedAt: currentTimestamp() })
+        if (!redeemResult.status) return structuredReturn(false, 500, 'Error redeeming ticket')
+
+        // 异步 revoke Ticket
+        void revokeTicket(ticket)
+
+        return structuredReturn(true, 200, 'Ticket redeemed successfully', {
+            introspectToken: ticketData.introspectToken
+        })
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/app', 'Error redeeming app introspect token')
+    } finally {
+        await lockOperation(lockKey, lockToken, 0, 'Releasing lock after ticket redemption')
+    }
+}
+
+const processResolveRequiredData = async (introspectData: IntrospectTokenData) => {
+    logger.debug('processor/app', 'Resolving required data for introspect token')
+
+    try {
+        // 获取 App 申请的 Scope
+        const scopes =
+            (introspectData.appScope satisfies AppScope[]) || (['passport:identity:none'] satisfies AppScope[])
+
+        // 获取 App Required Data
+        let requiredData
+
+        switch (introspectData.subjectType) {
+            case 'user': {
+                const findUserResult = await findUser('id', introspectData.internalData.originalSubjectId)
+                if (!findUserResult.status || !findUserResult.data)
+                    return structuredReturn(
+                        false,
+                        findUserResult.code || 500,
+                        findUserResult.message || 'Error finding user'
+                    )
+                const findProfilesResult = await findProfileListByUser(introspectData.internalData.originalSubjectId)
+                if (!findProfilesResult.status || !findProfilesResult.data)
+                    return structuredReturn(
+                        false,
+                        findProfilesResult.code || 500,
+                        findProfilesResult.message || 'Error finding profiles for user'
+                    )
+
+                const userData = findUserResult.data
+                const userProfiles = findProfilesResult.data
+
+                const requiredProfiles = userProfiles.map((profile) => ({
+                    status: profile.status,
+                    isPrimary: profile.isPrimary,
+                    player: {
+                        name: profile.player?.playerName ? profile.player?.playerName : 'Unknown Player',
+                        role: profile.player?.role ? profile.player?.role : PlayerRole.member,
+                        uuid: profile.player?.uuid ? profile.player?.uuid : 'Unknown UUID'
+                    }
+                }))
+
+                const fullData = {
+                    status: userData.status,
+                    displayName: userData.displayName,
+                    role: userData.globalRole,
+                    username: userData.username,
+                    email: userData.email,
+                    profiles: requiredProfiles
+                } satisfies IdentityFullData<'user'>
+
+                requiredData = AppIdentityScopeHelper.buildRequiredData('user', scopes, fullData)
+                break
+            }
+            case 'profile': {
+                const findProfileResult = await findProfileWithPlayer(introspectData.internalData.originalSubjectId)
+                if (!findProfileResult.status || !findProfileResult.data)
+                    return structuredReturn(
+                        false,
+                        findProfileResult.code || 500,
+                        findProfileResult.message || 'Error finding profile'
+                    )
+
+                const profileData = findProfileResult.data
+
+                const fullData = {
+                    status: profileData.status,
+                    isPrimary: profileData.isPrimary,
+                    player: {
+                        name: profileData.player?.playerName ? profileData.player?.playerName : 'Unknown Player',
+                        role: profileData.player?.role ? profileData.player?.role : PlayerRole.member,
+                        uuid: profileData.player?.uuid ? profileData.player?.uuid : 'Unknown UUID'
+                    }
+                } satisfies IdentityFullData<'profile'>
+
+                requiredData = AppIdentityScopeHelper.buildRequiredData('profile', scopes, fullData)
+                break
+            }
+            default:
+                return structuredReturn(false, 400, 'Invalid subject type in introspect data')
+        }
+
+        // 跟新 introspectToken requiredData
+        return structuredReturn(true, 200, 'Required data resolved successfully', {
+            requiredData
+        })
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/app', 'Error resolving required data for introspect token')
+    }
+}
+
+export const processAppIntrospectRedeem = async (it: string) => {}

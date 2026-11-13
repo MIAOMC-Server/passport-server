@@ -3,7 +3,7 @@ import { db } from '@repo/index.repo'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
-import { AppScopes } from '@util/scope.util'
+import { AppScopes } from '@util/appScopeHelper.util'
 
 // 修改后 别忘记同步修改 app.service 里的 createApp 函数和 CreateAppParams 接口
 export interface InsertAppParams {

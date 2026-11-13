@@ -23,11 +23,11 @@ import {
 import { cache } from '@repo/cache.repo'
 import { batchDeletePairwiseByApp } from '@repo/pairwise.repo'
 import { AuditService } from '@service/audit.service'
+import { AppScopes, verifyAppScopes } from '@util/appScopeHelper.util'
 import { currentTimestamp, generateHex, normalizeCallbackUrls, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
-import { AppScopes, verifyAppScopes } from '@util/scope.util'
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto'
 
 export const findAppSecret = async (appId: string) => {
