@@ -149,7 +149,7 @@ model App {
   callbackUrls String[] @default([]) @map("callback_urls")
 
   pairwise   Boolean  @default(true)
-  scopes     String[] @default(["passport:profile:basic"])
+  scopes     String[] @default(["passport:identity:none"])
   isInternal Boolean  @default(false) @map("is_internal")
 
   createdAt DateTime  @default(now()) @map("created_at")

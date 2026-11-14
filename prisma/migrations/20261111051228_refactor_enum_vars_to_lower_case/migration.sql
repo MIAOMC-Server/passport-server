@@ -38,3 +38,6 @@ ALTER TABLE "pairwises" ADD COLUMN "subject_type" "SubjectType" NOT NULL DEFAULT
 -- 8. 修改 SubjectType 不设置默认值，避免在未来新增枚举值时出现问题
 ALTER TABLE "pairwises" ALTER COLUMN "subject_type" DROP DEFAULT;
 ALTER TABLE "apps" ALTER COLUMN "subject_type" DROP DEFAULT;
+
+ALTER TABLE "apps" ALTER COLUMN "scopes" SET DEFAULT ARRAY['passport:identity:none']::TEXT[];
+UPDATE "apps" SET "scopes" = ARRAY['passport:identity:none']::TEXT[];
