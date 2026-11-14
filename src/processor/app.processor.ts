@@ -1,3 +1,4 @@
+import { UserGlobalRole } from '@generated/prisma/enums'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { countAppListByUser } from '@repo/app.repo'
 import {
@@ -102,7 +103,7 @@ export const processAppTransfer = async (
         }
 
         if (!targetUserData) return structuredReturn(false, 404, 'Target user not found')
-        if (targetUserData.globalRole === 'MEMBER')
+        if (targetUserData.globalRole === UserGlobalRole.member)
             return structuredReturn(false, 403, 'Target user does not have permission to own apps')
 
         // 验证密码

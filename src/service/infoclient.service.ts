@@ -117,7 +117,7 @@ class InfoClientService {
             if (matchedKey) {
                 playerRole = playerRoleMap[matchedKey as keyof typeof playerRoleMap]
             } else {
-                playerRole = 'MEMBER' as PlayerRole
+                playerRole = PlayerRole.member
             }
         }
 

@@ -91,16 +91,16 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 5. OAuth 授权与凭证模块 (`/oauth`)
 
-| 方法   | 路径                                 | 说明                                             | 认证                |
-| ------ | ------------------------------------ | ------------------------------------------------ | ------------------- |
-| `GET`  | `/api/v1/oauth/subjects`             | 网页端：通过 Ticket 获取应用信息及可选主体列表   | ✅ Session          |
-| `POST` | `/api/v1/oauth/consent`              | 网页端：授权应用访问选定主体                     | ✅ Session          |
-| `POST` | `/api/v1/oauth/authorize`            | 网页端：最终确认主体并获取重定向跳转             | ✅ Session          |
-| `POST` | `/api/v1/oauth/ticket/generate`      | 服务端：生成临时 OAuth Ticket                    | ✅ App (HMAC)       |
-| `POST` | `/api/v1/oauth/ticket/redeem`        | 服务端：兑换 Ticket 为 Introspect Token          | ✅ App (HMAC)       |
-| `GET`  | `/api/v1/oauth/introspect/redeem`    | 服务端：验证 Introspect 并换取投影裁剪用户数据   | ✅ App + Introspect |
-| `POST` | `/api/v1/oauth/introspect/require`   | 服务端：按需提取敏感扩展声明（email、real_id 等） | ✅ App + Introspect |
-| `GET`  | `/api/v1/oauth/introspect/rotate`    | 服务端：轮换 Introspect Token                    | ✅ App + Introspect |
+| 方法   | 路径                               | 说明                                              | 认证                |
+| ------ | ---------------------------------- | ------------------------------------------------- | ------------------- |
+| `GET`  | `/api/v1/oauth/subjects`           | 网页端：通过 Ticket 获取应用信息及可选主体列表    | ✅ Session          |
+| `POST` | `/api/v1/oauth/consent`            | 网页端：授权应用访问选定主体                      | ✅ Session          |
+| `POST` | `/api/v1/oauth/authorize`          | 网页端：最终确认主体并获取重定向跳转              | ✅ Session          |
+| `POST` | `/api/v1/oauth/ticket/generate`    | 服务端：生成临时 OAuth Ticket                     | ✅ App (HMAC)       |
+| `POST` | `/api/v1/oauth/ticket/redeem`      | 服务端：兑换 Ticket 为 Introspect Token           | ✅ App (HMAC)       |
+| `GET`  | `/api/v1/oauth/introspect/redeem`  | 服务端：验证 Introspect 并换取投影裁剪用户数据    | ✅ App + Introspect |
+| `POST` | `/api/v1/oauth/introspect/require` | 服务端：按需提取敏感扩展声明（email、real_id 等） | ✅ App + Introspect |
+| `GET`  | `/api/v1/oauth/introspect/rotate`  | 服务端：轮换 Introspect Token                     | ✅ App + Introspect |
 
 ### 6. 玩家绑定模块 (`/bind`)
 
@@ -114,7 +114,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | ----- | ------------------ | ------------------------------------------------------- | ---- |
 | `GET` | `/api/v1/verifier` | 验证 Minecraft 服务端回调数据（自动登录或触发绑定流程） | ❌   |
 
-### 7. Challenge 模块 (`/challenge`)
+### 8. Challenge 模块 (`/challenge`)
 
 | 方法   | 路径                | 说明                                                 | 认证 |
 | ------ | ------------------- | ---------------------------------------------------- | ---- |
@@ -481,7 +481,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `globalHook`              | 全局请求拦截，设置请求上下文（IP/UA/RequestID），PassportGuard IP 封禁检查                     | 所有请求                                                                                          |
 | `sessionHook`             | 从 Cookie 解析并验证 Session，挂载 `req.session`，支持自动轮换                                 | `/auth/*`, `/user/*`, `/profile/*`, `/bind/*` 等                                                  |
 | `sessionRequiredHook`     | 校验请求必须携带有效的已登录 Session，未登录返回 HTTP 401                                      | 所有需要登录态的路由                                                                              |
-| `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/user/me/authorization/*`, `/profile/set-primary`, `/app/*` 管理路由          |
+| `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/user/me/authorization/*`, `/profile/set-primary`, `/app/*` 管理路由           |
 | `appHook`                 | 通过 HMAC-SHA256 签名验证 App 身份，挂载 `req.app`                                             | `/oauth/ticket/*`, `/oauth/introspect/*`                                                          |
 | `introspectHook`          | 验证 Introspect Token，检查 App 归属与有效期，挂载 `req.introspect`                            | `/oauth/introspect/*`                                                                             |
 | `bindHook`                | 从 Cookie 读取并验证 Bind Session Token，挂载 `req.bind`                                       | `/bind/*`                                                                                         |
