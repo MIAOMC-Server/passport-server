@@ -453,6 +453,7 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
         const ticketData = findTicketResult.data
 
         if (ticketData.isProcessed) return structuredReturn(false, 410, 'Ticket has already been processed')
+        if (!ticketData.redirectUrl) return structuredReturn(false, 400, 'Ticket has no redirect URL')
 
         let processResult
         switch (ticketData.subjectType) {
@@ -466,7 +467,7 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
                 return structuredReturn(false, 400, 'Invalid subject type in ticket data')
         }
 
-        if (!processResult.status) return processResult
+        if (!processResult.status) return structuredReturn(false, processResult.code, processResult.message)
 
         // 生成 introspectToken
         const itGenerateResult = await processIntrospectGeneration(ticketData.appId, ticketData.subjectType, subjectId)

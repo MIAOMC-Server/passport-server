@@ -8,7 +8,7 @@ import { SessionData } from '@service/session.service'
 import { findUser } from '@service/user.service'
 import { structuredReturn } from '@util/common.util'
 
-jest.mock('@service/apps.service', () => ({
+jest.mock('@service/app.service', () => ({
     findProfileAuthorizedList: jest.fn(),
     findUserAuthorizedList: jest.fn(),
     revokeAppAuthorization: jest.fn(),
@@ -119,9 +119,9 @@ describe('User Processor - Authorized Apps & Revocation', () => {
             expect(result.status).toBe(false)
             expect(result.code).toBe(403)
             expect(result.message).toBe('You can only revoke profile that belong to your account')
-            expect(PassportGuard.count).toHaveBeenCalledWith('user.profile.revokeAuthThatNotBelongToUser')
+            expect(PassportGuard.count).toHaveBeenCalledWith('user.profile.oauth.revokeAuthThatNotBelongToUser')
             expect(AuditService.recordSecurityLog).toHaveBeenCalledWith({
-                action: 'security.dangerouslyRequest.revokeProfileAuthThatNotBelongToUser',
+                action: 'security.dangerouslyRequest.user.profile.oauth.revokeProfileAuthThatNotBelongToUser',
                 details: {
                     userId: 'user-1',
                     profileId: 'prof-other',
@@ -143,9 +143,9 @@ describe('User Processor - Authorized Apps & Revocation', () => {
             expect(result.status).toBe(false)
             expect(result.code).toBe(403)
             expect(result.message).toBe('You can only revoke your own authorization')
-            expect(PassportGuard.count).toHaveBeenCalledWith('user.revokeOtherUserAuth')
+            expect(PassportGuard.count).toHaveBeenCalledWith('user.oauth.revokeOtherUserAuth')
             expect(AuditService.recordSecurityLog).toHaveBeenCalledWith({
-                action: 'security.dangerouslyRequest.revokeOtherUserAuth',
+                action: 'security.dangerouslyRequest.user.oauth.revokeOtherUserAuth',
                 details: {
                     userId: 'user-1',
                     targetUserId: 'user-other',

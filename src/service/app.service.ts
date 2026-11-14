@@ -160,10 +160,11 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
         } satisfies InsertAppParams
 
         const insertResult = await insertApp(dataToInsert)
-        if (!insertResult.status) return structuredReturn(false, insertResult.code, insertResult.message)
+        if (!insertResult.status || !insertResult.data)
+            return structuredReturn(false, insertResult.code, insertResult.message)
 
         return structuredReturn(true, 200, 'App created successfully', {
-            appId: insertResult.data?.id,
+            appId: insertResult.data.id,
             secret: secretKeyResult.data
         })
     } catch (error) {

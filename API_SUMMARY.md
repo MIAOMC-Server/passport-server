@@ -71,34 +71,38 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 3. Profile 模块 (`/profile`)
 
-| 方法    | 路径                                | 说明                                              | 认证                   |
-| ------- | ----------------------------------- | ------------------------------------------------- | ---------------------- |
-| `GET`   | `/api/v1/profile/list`              | 获取 Profile 列表（非 Primary 会话仅返回自身）    | ✅ Session             |
-| `GET`   | `/api/v1/profile/id/:profile_id`    | 获取 Profile 详情（非 Primary 会话仅限查询自身）  | ✅ Session             |
-| `PATCH` | `/api/v1/profile/set-primary`       | 设置主 Profile                                    | ✅ **Primary Session** |
-| `POST`  | `/api/v1/profile/select`            | 选择 Profile（需提供 Ticket，非主会话仅限选自身） | ✅ Session             |
-| `GET`   | `/api/v1/profile/select/fetch-list` | 获取可选的 Profile 列表（含各角色授权状态）       | ✅ Session             |
-| `POST`  | `/api/v1/profile/authorize`         | 授权应用访问 Profile（非主会话仅限授权自身）      | ✅ Session             |
+| 方法    | 路径                             | 说明                                             | 认证                   |
+| ------- | -------------------------------- | ------------------------------------------------ | ---------------------- |
+| `GET`   | `/api/v1/profile/list`           | 获取 Profile 列表（非 Primary 会话仅返回自身）   | ✅ Session             |
+| `GET`   | `/api/v1/profile/id/:profile_id` | 获取 Profile 详情（非 Primary 会话仅限查询自身） | ✅ Session             |
+| `PATCH` | `/api/v1/profile/set-primary`    | 设置主 Profile                                   | ✅ **Primary Session** |
 
-### 4. 应用管理与 Ticket 模块 (`/app`)
+### 4. 应用管理模块 (`/app`)
 
-| 方法    | 路径                                 | 说明                               | 认证                   |
-| ------- | ------------------------------------ | ---------------------------------- | ---------------------- |
-| `GET`   | `/api/v1/app/read-ticket`            | 通过 Ticket 获取关联的 App 信息    | ✅ Session             |
-| `POST`  | `/api/v1/app/create`                 | 创建新应用（限额 5 个，非 MEMBER） | ✅ **Primary Session** |
-| `GET`   | `/api/v1/app/list`                   | 获取当前用户的应用列表             | ✅ **Primary Session** |
-| `GET`   | `/api/v1/app/:appId`                 | 获取应用详情                       | ✅ **Primary Session** |
-| `PATCH` | `/api/v1/app/:appId/edit`            | 编辑应用信息                       | ✅ **Primary Session** |
-| `POST`  | `/api/v1/app/:appId/delete`          | 删除应用                           | ✅ **Primary Session** |
-| `POST`  | `/api/v1/app/:appId/transfer`        | 转移应用所有权（需验证主密码）     | ✅ **Primary Session** |
-| `POST`  | `/api/v1/app/:appId/rotate-secret`   | 轮换应用密钥                       | ✅ **Primary Session** |
-| `POST`  | `/api/v1/app/ticket/generate`        | 生成 App Ticket（需 App 身份认证） | ✅ App                 |
-| `POST`  | `/api/v1/app/ticket/redeem`          | 兑换 App Ticket（需 App 身份认证） | ✅ App                 |
-| `GET`   | `/api/v1/app/introspect/redeem`      | 验证 Introspect Token 有效性       | ✅ App + Introspect    |
-| `GET`   | `/api/v1/app/introspect/rotate`      | 轮换 Introspect Token              | ✅ App + Introspect    |
-| `GET`   | `/api/v1/app/pairwise/resolve-email` | 通过 Pairwise ID 解析真实邮箱      | ✅ App                 |
+| 方法    | 路径                               | 说明                               | 认证                   |
+| ------- | ---------------------------------- | ---------------------------------- | ---------------------- |
+| `POST`  | `/api/v1/app/create`               | 创建新应用（限额 5 个，非 MEMBER） | ✅ **Primary Session** |
+| `GET`   | `/api/v1/app/list`                 | 获取当前用户的应用列表             | ✅ **Primary Session** |
+| `GET`   | `/api/v1/app/:appId`               | 获取应用详情                       | ✅ **Primary Session** |
+| `PATCH` | `/api/v1/app/:appId/edit`          | 编辑应用信息                       | ✅ **Primary Session** |
+| `POST`  | `/api/v1/app/:appId/delete`        | 删除应用                           | ✅ **Primary Session** |
+| `POST`  | `/api/v1/app/:appId/transfer`      | 转移应用所有权（需验证主密码）     | ✅ **Primary Session** |
+| `POST`  | `/api/v1/app/:appId/rotate-secret` | 轮换应用密钥                       | ✅ **Primary Session** |
 
-### 5. 玩家绑定模块 (`/bind`)
+### 5. OAuth 授权与凭证模块 (`/oauth`)
+
+| 方法   | 路径                                 | 说明                                             | 认证                |
+| ------ | ------------------------------------ | ------------------------------------------------ | ------------------- |
+| `GET`  | `/api/v1/oauth/subjects`             | 网页端：通过 Ticket 获取应用信息及可选主体列表   | ✅ Session          |
+| `POST` | `/api/v1/oauth/consent`              | 网页端：授权应用访问选定主体                     | ✅ Session          |
+| `POST` | `/api/v1/oauth/authorize`            | 网页端：最终确认主体并获取重定向跳转             | ✅ Session          |
+| `POST` | `/api/v1/oauth/ticket/generate`      | 服务端：生成临时 OAuth Ticket                    | ✅ App (HMAC)       |
+| `POST` | `/api/v1/oauth/ticket/redeem`        | 服务端：兑换 Ticket 为 Introspect Token          | ✅ App (HMAC)       |
+| `GET`  | `/api/v1/oauth/introspect/redeem`    | 服务端：验证 Introspect 并换取投影裁剪用户数据   | ✅ App + Introspect |
+| `POST` | `/api/v1/oauth/introspect/require`   | 服务端：按需提取敏感扩展声明（email、real_id 等） | ✅ App + Introspect |
+| `GET`  | `/api/v1/oauth/introspect/rotate`    | 服务端：轮换 Introspect Token                    | ✅ App + Introspect |
+
+### 6. 玩家绑定模块 (`/bind`)
 
 | 方法   | 路径                        | 说明                                                | 认证                    |
 | ------ | --------------------------- | --------------------------------------------------- | ----------------------- |
@@ -361,38 +365,68 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **限制**: 只能删除自己拥有的应用
 - **返回**: 删除结果
 
-### App — Ticket 生成 `/api/v1/app/ticket/generate`
+### OAuth — 网页端获取主体列表 `/api/v1/oauth/subjects`
 
-- **Body**: `{ redirect_url }`（有效的 URL）
+- **Query**: `{ ticket: string }`
+- **认证**: ✅ Session
+- **返回**: `{ subjectType, appInfo, subject?, subjects? }`
+    - `subjectType`: `user` 或 `profile`
+    - `appInfo`: `{ id, name, description, appIcon, appUrl, scopes }`
+    - `subject`: `user` 模式下的当前用户对象及已授权状态 (`alreadyConsented`)
+    - `subjects`: `profile` 模式下的可用 Profile 列表及各角色的已授权状态 (`alreadyConsented`)
+
+### OAuth — 网页端主体授权 `/api/v1/oauth/consent`
+
+- **Body**: `{ ticket: string, subject_id: string }`
+- **认证**: ✅ Session
+- **返回**: `{ consent: true }`
+- **说明**: 将 App 授权关系持久化写入数据库，供后续免二次授权判定。
+
+### OAuth — 网页端确认授权 `/api/v1/oauth/authorize`
+
+- **Body**: `{ ticket: string, subject_id: string }`
+- **认证**: ✅ Session
+- **返回**: `{ authorized: true, redirect_to: string }`
+- **说明**: 验证主体归属，生成 Introspect Token 绑定至 Ticket，并更新 Ticket 状态为已处理且允许兑换，返回第三方回调重定向地址。
+
+### OAuth — Ticket 生成 `/api/v1/oauth/ticket/generate`
+
+- **Body**: `{ redirect_url: string }`（有效的 URL）
 - **认证**: App Hook（HMAC-SHA256 签名验证）
-- **校验**: `redirect_url` 必须匹配应用注册的 `callbackUrls` 之一（大小写不敏感、忽略末尾 `/`），且应用必须至少注册了一个 callback URL
-- **返回**: `{ ticket, redirectTo }`，`redirectTo` 为 Passport 授权页地址（含 ticket 参数）
+- **校验**: `redirect_url` 必须匹配应用注册的 `callbackUrls` 之一，且应用至少注册了一个 callback URL
+- **返回**: `{ ticket, redirect_to }`，`redirect_to` 为 Passport 网页授权登录跳转地址
 
-### App — Ticket 兑换 `/api/v1/app/ticket/redeem`
+### OAuth — Ticket 兑换 `/api/v1/oauth/ticket/redeem`
 
-- **Body**: `{ ticket }`
+- **Body**: `{ ticket: string }`
 - **认证**: App Hook（HMAC-SHA256 签名验证）
-- **返回**: `{ ticketData }`（包含 appId、userId、profileId、introspectToken 等）
-- **注意**: Ticket 必须已被处理（`isProcessed: true`）且允许兑换（`allowRedeem: true`）后才能兑换
+- **返回**: `{ introspectToken: string }`
+- **注意**: Ticket 必须已被网页端确认处理（`isProcessed: true`）且允许兑换（`allowRedeem: true`）后方可兑换
 
-### App — Introspect 验证 `/api/v1/app/introspect/redeem`
+### OAuth — Introspect 兑换 `/api/v1/oauth/introspect/redeem`
 
 - **Header**: `x-miaomc-introspect: <introspect_token>`
 - **认证**: App Hook + Introspect Hook
-- **返回**: `{ introspect_data, required_data }`（introspect_data 包含 profile_id、app_id、expired_at 等，required_data 基于应用 scope 返回）
+- **返回**: `{ introspectData, requiredData }`
+    - `introspectData`: 包含 `appId`、`appScope`、`subjectType`、`subjectId`、`subjectName`、`metaData` 等
+    - `requiredData`: 根据当前 App 申请的 Scope 纯内存投影裁剪后的身份声明（`basic` / `full` / `null`）
+    - 内置 10 分钟秒级 TTL 软缓存，避免高频请求频繁穿透查库
 
-### App — Introspect 轮换 `/api/v1/app/introspect/rotate`
+### OAuth — 按需提取敏感声明 `/api/v1/oauth/introspect/require`
+
+- **Header**: `x-miaomc-introspect: <introspect_token>`
+- **Body**: `{ required: "email" | "real_id" }`
+- **认证**: App Hook + Introspect Hook
+- **返回**: `{ email?: string, realId?: string }`
+- **权限与审计**:
+    - `email`: 校验 Token 是否包含 `passport:identity:email`，精准提取用户邮箱
+    - `real_id`: 校验 Token 是否包含 `passport:identity:real_id`，解析真实原始 ID，并记录高危安全审计日志 `security.oauth.resolveRealId`
+
+### OAuth — Introspect 轮换 `/api/v1/oauth/introspect/rotate`
 
 - **Header**: `x-miaomc-introspect: <introspect_token>`
 - **认证**: App Hook + Introspect Hook
-- **返回**: `{ introspect_token }`（新的 Introspect Token）
-
-### App — Pairwise 邮箱解析 `/api/v1/app/pairwise/resolve-email`
-
-- **Query**: `{ pairwise_id }`（Pairwise 标识 ID，即 Introspect Token 中返回的 `profileId`）
-- **认证**: App Hook（HMAC-SHA256 签名验证）
-- **返回**: `{ email }`（解析后的真实邮箱地址）
-- **注意**: 只能解析本 App 关联的 Pairwise 标识
+- **返回**: `{ introspect_token: string }`（新的 Introspect Token）
 
 ### Verifier — 验证 `/api/v1/verifier`
 
@@ -480,8 +514,8 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `sessionHook`             | 从 Cookie 解析并验证 Session，挂载 `req.session`，支持自动轮换                                 | `/auth/*`, `/user/*`, `/profile/*`, `/bind/*` 等                                                  |
 | `sessionRequiredHook`     | 校验请求必须携带有效的已登录 Session，未登录返回 HTTP 401                                      | 所有需要登录态的路由                                                                              |
 | `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/user/me/authorization/*`, `/profile/set-primary`, `/app/*` 管理路由          |
-| `appHook`                 | 通过 HMAC-SHA256 签名验证 App 身份，挂载 `req.app`                                             | `/app/ticket/*`, `/app/introspect/*`, `/app/pairwise/*`                                           |
-| `introspectHook`          | 验证 Introspect Token，检查 App 归属与有效期，挂载 `req.introspect`                            | `/app/introspect/*`                                                                               |
+| `appHook`                 | 通过 HMAC-SHA256 签名验证 App 身份，挂载 `req.app`                                             | `/oauth/ticket/*`, `/oauth/introspect/*`                                                          |
+| `introspectHook`          | 验证 Introspect Token，检查 App 归属与有效期，挂载 `req.introspect`                            | `/oauth/introspect/*`                                                                             |
 | `bindHook`                | 从 Cookie 读取并验证 Bind Session Token，挂载 `req.bind`                                       | `/bind/*`                                                                                         |
 | `challengeHook`           | 当 PassportGuard 判定需要质询时，验证 `passport-challenge-passkey` Cookie，无效则返回 HTTP 999 | 全局 preHandler，可通过子路由 `addHook('onRequest')` 设 `req.challenge = { enabled: false }` 关闭 |
 

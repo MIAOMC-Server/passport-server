@@ -5,8 +5,8 @@ import {
     CacheLockAction,
     CacheParamValue,
     CacheRedisKey
-} from '../types/cache.type'
-import { decodeCacheKey, defineCacheKey, explainCacheKey } from '../util/cacheKey.util'
+} from '@passport-types/cache.type'
+import { decodeCacheKey, defineCacheKey, explainCacheKey } from '@util/cacheKey.util'
 
 type AnyBuilder = ((params: Record<string, CacheParamValue>) => string) & {
     readonly template: string

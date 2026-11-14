@@ -1,17 +1,5 @@
 import z from 'zod'
 
-export const appInitializeTicketRequestSchema = z.object({
-    redirect_url: z.url()
-})
-
-export type AppInitializeTicketRequest = z.infer<typeof appInitializeTicketRequestSchema>
-
-export const appRedeemTicketRequestSchema = z.object({
-    ticket: z.string().max(256)
-})
-
-export type AppRedeemTicketRequest = z.infer<typeof appRedeemTicketRequestSchema>
-
 export const appCreateRequestSchema = z.object({
     subject_type: z.enum(['user', 'profile']),
     name: z.string().min(1).max(100),
@@ -25,18 +13,6 @@ export const appCreateRequestSchema = z.object({
 })
 
 export type AppCreateRequest = z.infer<typeof appCreateRequestSchema>
-
-export const appReadTicketQuerySchema = z.object({
-    ticket: z.string().max(256)
-})
-
-export type AppReadTicketQuery = z.infer<typeof appReadTicketQuerySchema>
-
-export const appPairwiseResolveMaskRequestSchema = z.object({
-    pairwise_id: z.string().max(128)
-})
-
-export type AppPairwiseResolveMaskRequest = z.infer<typeof appPairwiseResolveMaskRequestSchema>
 
 export const appEditRequestSchema = z.object({
     app_patch: z

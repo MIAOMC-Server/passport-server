@@ -16,19 +16,14 @@ jest.mock('@util/lock.util', () => ({
     unlockOperation: jest.fn()
 }))
 
-jest.mock('@repo/apps.repo', () => ({
+jest.mock('@repo/app.repo', () => ({
     readApp: jest.fn()
 }))
 
 jest.mock('@repo/pairwise.repo', () => ({
     insertPairwise: jest.fn(),
-    readPairwiseByProfileAndApp: jest.fn(),
-    readPairwiseById: jest.fn(),
-    readProfileByPairwiseId: jest.fn()
-}))
-
-jest.mock('@repo/user.repo', () => ({
-    readUser: jest.fn()
+    readPairwise: jest.fn(),
+    readPairwisedSubject: jest.fn()
 }))
 
 jest.mock('@util/logger.util', () => ({
@@ -45,15 +40,13 @@ const mockedLockOperation = lockOperation as jest.MockedFunction<typeof lockOper
 const mockedUnlockOperation = unlockOperation as jest.MockedFunction<typeof unlockOperation>
 
 const getMockedRepo = () => {
-    const appsRepo = jest.requireMock('@repo/apps.repo') as { readApp: jest.Mock }
+    const appRepo = jest.requireMock('@repo/app.repo') as { readApp: jest.Mock }
     const pairwiseRepo = jest.requireMock('@repo/pairwise.repo') as {
         insertPairwise: jest.Mock
-        readPairwiseByProfileAndApp: jest.Mock
-        readPairwiseById: jest.Mock
-        readProfileByPairwiseId: jest.Mock
+        readPairwise: jest.Mock
+        readPairwisedSubject: jest.Mock
     }
-    const userRepo = jest.requireMock('@repo/user.repo') as { readUser: jest.Mock }
-    return { appsRepo, pairwiseRepo, userRepo }
+    return { appRepo, pairwiseRepo }
 }
 
 describe('pairwise.service', () => {
@@ -71,7 +64,7 @@ describe('pairwise.service', () => {
         it('returns error when lock fails', async () => {
             mockedLockOperation.mockResolvedValueOnce(structuredReturn(false, 429, 'Lock failed') as never)
 
-            const result = await pairwiseService.createPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.createPairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(429)
@@ -80,11 +73,9 @@ describe('pairwise.service', () => {
         it('returns error when pairwise already exists', async () => {
             mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { id: 'pw-1' })
-            )
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', { id: 'pw-1' }))
 
-            const result = await pairwiseService.createPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.createPairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(200)
@@ -92,11 +83,11 @@ describe('pairwise.service', () => {
 
         it('returns error when app not found', async () => {
             mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
-            const { pairwiseRepo, appsRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
-            appsRepo.readApp.mockResolvedValueOnce(structuredReturn(false, 404, 'App not found'))
+            const { pairwiseRepo, appRepo } = getMockedRepo()
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(true, 404, 'not found'))
+            appRepo.readApp.mockResolvedValueOnce(structuredReturn(false, 404, 'App not found'))
 
-            const result = await pairwiseService.createPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.createPairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(404)
@@ -104,26 +95,26 @@ describe('pairwise.service', () => {
 
         it('returns error when pairwise not enabled', async () => {
             mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
-            const { pairwiseRepo, appsRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
-            appsRepo.readApp.mockResolvedValueOnce(
+            const { pairwiseRepo, appRepo } = getMockedRepo()
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(true, 404, 'not found'))
+            appRepo.readApp.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', {
                     id: 'a1',
                     pairwise: false
                 })
             )
 
-            const result = await pairwiseService.createPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.createPairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(400)
         })
 
-        it('creates pairwise successfully', async () => {
+        it('creates pairwise successfully for profile', async () => {
             mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
-            const { pairwiseRepo, appsRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
-            appsRepo.readApp.mockResolvedValueOnce(
+            const { pairwiseRepo, appRepo } = getMockedRepo()
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(true, 404, 'not found'))
+            appRepo.readApp.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', {
                     id: 'a1',
                     pairwise: true
@@ -132,22 +123,50 @@ describe('pairwise.service', () => {
             pairwiseRepo.insertPairwise.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', {
                     id: 'pw-1',
+                    subjectType: 'profile',
                     profileId: 'p1',
                     appId: 'a1'
                 })
             )
 
-            const result = await pairwiseService.createPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.createPairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(true)
-            expect(pairwiseRepo.insertPairwise).toHaveBeenCalledWith('p1', 'a1')
+            expect(pairwiseRepo.insertPairwise).toHaveBeenCalledWith('a1', 'profile', 'p1')
+            expect(mockedCache.insertCache).toHaveBeenCalled()
+        })
+
+        it('creates pairwise successfully for user', async () => {
+            mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
+            const { pairwiseRepo, appRepo } = getMockedRepo()
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(true, 404, 'not found'))
+            appRepo.readApp.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'a1',
+                    pairwise: true
+                })
+            )
+            pairwiseRepo.insertPairwise.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'pw-2',
+                    subjectType: 'user',
+                    userId: 'u1',
+                    appId: 'a1'
+                })
+            )
+
+            const result = await pairwiseService.createPairwiseIdentifier('a1', 'user', 'u1')
+
+            expect(result.status).toBe(true)
+            expect(pairwiseRepo.insertPairwise).toHaveBeenCalledWith('a1', 'user', 'u1')
+            expect(mockedCache.insertCache).toHaveBeenCalled()
         })
 
         it('returns error when insert fails', async () => {
             mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
-            const { pairwiseRepo, appsRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
-            appsRepo.readApp.mockResolvedValueOnce(
+            const { pairwiseRepo, appRepo } = getMockedRepo()
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(true, 404, 'not found'))
+            appRepo.readApp.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', {
                     id: 'a1',
                     pairwise: true
@@ -155,7 +174,7 @@ describe('pairwise.service', () => {
             )
             pairwiseRepo.insertPairwise.mockResolvedValueOnce(structuredReturn(false, 500, 'DB error'))
 
-            const result = await pairwiseService.createPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.createPairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
         })
@@ -163,21 +182,21 @@ describe('pairwise.service', () => {
         it('unlocks in finally block', async () => {
             mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseByProfileAndApp.mockRejectedValueOnce(new Error('DB error'))
+            pairwiseRepo.readPairwise.mockRejectedValueOnce(new Error('DB error'))
 
-            await pairwiseService.createPairwiseIdentifier('p1', 'a1')
+            await pairwiseService.createPairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(mockedUnlockOperation).toHaveBeenCalled()
         })
     })
 
-    // ─── findPairwiseIdentifier ───────────────────────────────────────
+    // ─── findPairwise ─────────────────────────────────────────────────
 
-    describe('findPairwiseIdentifier', () => {
+    describe('findPairwise', () => {
         it('returns from cache when available', async () => {
             mockedCache.readCache.mockResolvedValueOnce({ id: 'pw-1', profileId: 'p1', appId: 'a1' } as never)
 
-            const result = await pairwiseService.findPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.findPairwise('a1', 'profile', 'p1')
 
             expect(result.status).toBe(true)
             expect(result.data).toEqual({ id: 'pw-1', profileId: 'p1', appId: 'a1' })
@@ -186,11 +205,11 @@ describe('pairwise.service', () => {
         it('returns from database and caches when not in cache', async () => {
             mockedCache.readCache.mockResolvedValueOnce(null)
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', { id: 'pw-1', profileId: 'p1', appId: 'a1' })
             )
 
-            const result = await pairwiseService.findPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.findPairwise('a1', 'profile', 'p1')
 
             expect(result.status).toBe(true)
             expect(mockedCache.insertCache).toHaveBeenCalled()
@@ -199,9 +218,9 @@ describe('pairwise.service', () => {
         it('returns error when database lookup fails', async () => {
             mockedCache.readCache.mockResolvedValueOnce(null)
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 500, 'DB error'))
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(false, 500, 'DB error'))
 
-            const result = await pairwiseService.findPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.findPairwise('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
         })
@@ -209,7 +228,7 @@ describe('pairwise.service', () => {
         it('handles unexpected exceptions', async () => {
             mockedCache.readCache.mockRejectedValueOnce(new Error('boom'))
 
-            const result = await pairwiseService.findPairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.findPairwise('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(500)
@@ -222,7 +241,7 @@ describe('pairwise.service', () => {
         it('returns from cache when available', async () => {
             mockedCache.readCache.mockResolvedValueOnce({ id: 'pw-1' } as never)
 
-            const result = await pairwiseService.ensurePairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.ensurePairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(true)
             expect(result.data).toEqual({ id: 'pw-1' })
@@ -230,15 +249,15 @@ describe('pairwise.service', () => {
 
         it('returns undefined when pairwise not enabled for app', async () => {
             mockedCache.readCache.mockResolvedValueOnce(null)
-            const { appsRepo } = getMockedRepo()
-            appsRepo.readApp.mockResolvedValueOnce(
+            const { appRepo } = getMockedRepo()
+            appRepo.readApp.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', {
                     id: 'a1',
                     pairwise: false
                 })
             )
 
-            const result = await pairwiseService.ensurePairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.ensurePairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(true)
             expect(result.data == null).toBe(true)
@@ -246,30 +265,30 @@ describe('pairwise.service', () => {
 
         it('returns error when app not found', async () => {
             mockedCache.readCache.mockResolvedValueOnce(null)
-            const { appsRepo } = getMockedRepo()
-            appsRepo.readApp.mockResolvedValueOnce(structuredReturn(false, 404, 'App not found'))
+            const { appRepo } = getMockedRepo()
+            appRepo.readApp.mockResolvedValueOnce(structuredReturn(false, 404, 'App not found'))
 
-            const result = await pairwiseService.ensurePairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.ensurePairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
         })
 
-        it('returns existing pairwise from findPairwiseIdentifier', async () => {
+        it('returns existing pairwise from findPairwise', async () => {
             mockedCache.readCache.mockResolvedValueOnce(null)
-            const { appsRepo, pairwiseRepo } = getMockedRepo()
-            appsRepo.readApp.mockResolvedValueOnce(
+            const { appRepo, pairwiseRepo } = getMockedRepo()
+            appRepo.readApp.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', {
                     id: 'a1',
                     pairwise: true
                 })
             )
-            // findPairwiseIdentifier reads cache again
+            // findPairwise reads cache again
             mockedCache.readCache.mockResolvedValueOnce(null)
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', { id: 'pw-1', profileId: 'p1', appId: 'a1' })
             )
 
-            const result = await pairwiseService.ensurePairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.ensurePairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(true)
             expect(result.data).toEqual({ id: 'pw-1', profileId: 'p1', appId: 'a1' })
@@ -277,22 +296,20 @@ describe('pairwise.service', () => {
 
         it('creates new pairwise when not found', async () => {
             mockedCache.readCache.mockResolvedValueOnce(null)
-            const { appsRepo, pairwiseRepo } = getMockedRepo()
-            appsRepo.readApp
-                // ensurePairwiseIdentifier → readApp
-                .mockResolvedValueOnce(
-                    structuredReturn(true, 200, 'ok', {
-                        id: 'a1',
-                        pairwise: true
-                    })
-                )
-            // findPairwiseIdentifier: cache miss → DB miss
+            const { appRepo, pairwiseRepo } = getMockedRepo()
+            appRepo.readApp.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'a1',
+                    pairwise: true
+                })
+            )
+            // findPairwise: cache miss -> DB miss
             mockedCache.readCache.mockResolvedValueOnce(null)
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
-            // createPairwiseIdentifier: lock → check exist → readApp → insert
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
+            // createPairwiseIdentifier: lock -> check exist -> readApp -> insert
             mockedLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'ok') as never)
-            pairwiseRepo.readPairwiseByProfileAndApp.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
-            appsRepo.readApp.mockResolvedValueOnce(
+            pairwiseRepo.readPairwise.mockResolvedValueOnce(structuredReturn(true, 404, 'not found'))
+            appRepo.readApp.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', {
                     id: 'a1',
                     pairwise: true
@@ -302,7 +319,7 @@ describe('pairwise.service', () => {
                 structuredReturn(true, 200, 'ok', { id: 'pw-new', profileId: 'p1', appId: 'a1' })
             )
 
-            const result = await pairwiseService.ensurePairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.ensurePairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(true)
             expect(result.data).toEqual({ id: 'pw-new', profileId: 'p1', appId: 'a1' })
@@ -311,33 +328,33 @@ describe('pairwise.service', () => {
         it('handles unexpected exceptions', async () => {
             mockedCache.readCache.mockRejectedValueOnce(new Error('boom'))
 
-            const result = await pairwiseService.ensurePairwiseIdentifier('p1', 'a1')
+            const result = await pairwiseService.ensurePairwiseIdentifier('a1', 'profile', 'p1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(500)
         })
     })
 
-    // ─── findProfileByPairwiseIdentifier ──────────────────────────────
+    // ─── findPairwisedSubject ─────────────────────────────────────────
 
-    describe('findProfileByPairwiseIdentifier', () => {
-        it('returns profile for valid pairwise ID', async () => {
+    describe('findPairwisedSubject', () => {
+        it('returns subject for valid pairwise ID', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readProfileByPairwiseId.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { id: 'p1', userId: 'u1' })
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', { id: 'pw-1', profileId: 'p1', userId: 'u1' })
             )
 
-            const result = await pairwiseService.findProfileByPairwiseIdentifier('pw-1')
+            const result = await pairwiseService.findPairwisedSubject('pw-1')
 
             expect(result.status).toBe(true)
-            expect(result.data).toEqual({ id: 'p1', userId: 'u1' })
+            expect(result.data).toEqual({ id: 'pw-1', profileId: 'p1', userId: 'u1' })
         })
 
         it('returns error when pairwise not found', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readProfileByPairwiseId.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
 
-            const result = await pairwiseService.findProfileByPairwiseIdentifier('pw-invalid')
+            const result = await pairwiseService.findPairwisedSubject('pw-invalid')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(404)
@@ -345,9 +362,9 @@ describe('pairwise.service', () => {
 
         it('handles unexpected exceptions', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readProfileByPairwiseId.mockRejectedValueOnce(new Error('boom'))
+            pairwiseRepo.readPairwisedSubject.mockRejectedValueOnce(new Error('boom'))
 
-            const result = await pairwiseService.findProfileByPairwiseIdentifier('pw-1')
+            const result = await pairwiseService.findPairwisedSubject('pw-1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(500)
@@ -357,27 +374,77 @@ describe('pairwise.service', () => {
     // ─── findRealEmailByPairwiseId ────────────────────────────────────
 
     describe('findRealEmailByPairwiseId', () => {
-        it('returns appId and realEmail on success', async () => {
-            const { pairwiseRepo, userRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { id: 'pw-1', profileId: 'p1', appId: 'a1' })
-            )
-            pairwiseRepo.readProfileByPairwiseId.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { id: 'p1', userId: 'u1' })
-            )
-            userRepo.readUser.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { id: 'u1', email: 'real@example.com' })
+        it('returns appId and realEmail for user subject type', async () => {
+            const { pairwiseRepo } = getMockedRepo()
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'pw-1',
+                    appId: 'a1',
+                    subjectType: 'user',
+                    user: { email: 'user@example.com' }
+                })
             )
 
             const result = await pairwiseService.findRealEmailByPairwiseId('pw-1')
 
             expect(result.status).toBe(true)
-            expect(result.data).toEqual({ appId: 'a1', realEmail: 'real@example.com' })
+            expect(result.data).toEqual({ appId: 'a1', realEmail: 'user@example.com' })
+        })
+
+        it('returns appId and realEmail for profile subject type', async () => {
+            const { pairwiseRepo } = getMockedRepo()
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'pw-1',
+                    appId: 'a1',
+                    subjectType: 'profile',
+                    profile: { user: { email: 'profile-user@example.com' } }
+                })
+            )
+
+            const result = await pairwiseService.findRealEmailByPairwiseId('pw-1')
+
+            expect(result.status).toBe(true)
+            expect(result.data).toEqual({ appId: 'a1', realEmail: 'profile-user@example.com' })
+        })
+
+        it('returns error when user relation is missing for user subjectType', async () => {
+            const { pairwiseRepo } = getMockedRepo()
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'pw-1',
+                    appId: 'a1',
+                    subjectType: 'user',
+                    user: null
+                })
+            )
+
+            const result = await pairwiseService.findRealEmailByPairwiseId('pw-1')
+
+            expect(result.status).toBe(false)
+            expect(result.code).toBe(500)
+        })
+
+        it('returns error when profile relation is missing for profile subjectType', async () => {
+            const { pairwiseRepo } = getMockedRepo()
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'pw-1',
+                    appId: 'a1',
+                    subjectType: 'profile',
+                    profile: null
+                })
+            )
+
+            const result = await pairwiseService.findRealEmailByPairwiseId('pw-1')
+
+            expect(result.status).toBe(false)
+            expect(result.code).toBe(500)
         })
 
         it('returns error when pairwise not found', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
 
             const result = await pairwiseService.findRealEmailByPairwiseId('pw-invalid')
 
@@ -385,40 +452,9 @@ describe('pairwise.service', () => {
             expect(result.code).toBe(404)
         })
 
-        it('returns error when profile lookup fails', async () => {
-            const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { id: 'pw-1', profileId: 'p1', appId: 'a1' })
-            )
-            pairwiseRepo.readProfileByPairwiseId.mockResolvedValueOnce(
-                structuredReturn(false, 404, 'Profile not found')
-            )
-
-            const result = await pairwiseService.findRealEmailByPairwiseId('pw-1')
-
-            expect(result.status).toBe(false)
-            expect(result.code).toBe(404)
-        })
-
-        it('returns error when user lookup fails', async () => {
-            const { pairwiseRepo, userRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { id: 'pw-1', profileId: 'p1', appId: 'a1' })
-            )
-            pairwiseRepo.readProfileByPairwiseId.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { id: 'p1', userId: 'u1' })
-            )
-            userRepo.readUser.mockResolvedValueOnce(structuredReturn(false, 404, 'User not found'))
-
-            const result = await pairwiseService.findRealEmailByPairwiseId('pw-1')
-
-            expect(result.status).toBe(false)
-            expect(result.code).toBe(404)
-        })
-
         it('handles unexpected exceptions', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockRejectedValueOnce(new Error('boom'))
+            pairwiseRepo.readPairwisedSubject.mockRejectedValueOnce(new Error('boom'))
 
             const result = await pairwiseService.findRealEmailByPairwiseId('pw-1')
 
@@ -427,16 +463,16 @@ describe('pairwise.service', () => {
         })
     })
 
-    // ─── isPairwiseBelongToApp ────────────────────────────────────────
+    // ─── isPairwiseBelongingToApp ─────────────────────────────────────
 
-    describe('isPairwiseBelongToApp', () => {
+    describe('isPairwiseBelongingToApp', () => {
         it('returns true when pairwise belongs to the app', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockResolvedValueOnce(
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', { id: 'pw-1', appId: 'a1' })
             )
 
-            const result = await pairwiseService.isPairwiseBelongToApp('pw-1', 'a1')
+            const result = await pairwiseService.isPairwiseBelongingToApp('pw-1', 'a1')
 
             expect(result.status).toBe(true)
             expect(result.data).toEqual({ belongsTo: true })
@@ -444,11 +480,11 @@ describe('pairwise.service', () => {
 
         it('returns false when pairwise belongs to a different app', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockResolvedValueOnce(
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'ok', { id: 'pw-1', appId: 'a1' })
             )
 
-            const result = await pairwiseService.isPairwiseBelongToApp('pw-1', 'a2')
+            const result = await pairwiseService.isPairwiseBelongingToApp('pw-1', 'a2')
 
             expect(result.status).toBe(true)
             expect(result.data).toEqual({ belongsTo: false })
@@ -456,9 +492,9 @@ describe('pairwise.service', () => {
 
         it('returns error when pairwise not found', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
+            pairwiseRepo.readPairwisedSubject.mockResolvedValueOnce(structuredReturn(false, 404, 'not found'))
 
-            const result = await pairwiseService.isPairwiseBelongToApp('pw-invalid', 'a1')
+            const result = await pairwiseService.isPairwiseBelongingToApp('pw-invalid', 'a1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(404)
@@ -466,9 +502,9 @@ describe('pairwise.service', () => {
 
         it('handles unexpected exceptions', async () => {
             const { pairwiseRepo } = getMockedRepo()
-            pairwiseRepo.readPairwiseById.mockRejectedValueOnce(new Error('boom'))
+            pairwiseRepo.readPairwisedSubject.mockRejectedValueOnce(new Error('boom'))
 
-            const result = await pairwiseService.isPairwiseBelongToApp('pw-1', 'a1')
+            const result = await pairwiseService.isPairwiseBelongingToApp('pw-1', 'a1')
 
             expect(result.status).toBe(false)
             expect(result.code).toBe(500)

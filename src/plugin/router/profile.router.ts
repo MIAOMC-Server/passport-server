@@ -6,10 +6,7 @@ import {
 import { sessionHook } from '@plugin/hook/session.hook'
 import { sessionPrimaryGuardHook } from '@plugin/hook/sessionPrimaryGuard.hook'
 import { sessionRequiredHook } from '@plugin/hook/sessionRequired.hook'
-import {
-    profileChangePrimaryRequestSchema,
-    profileIdParamsSchema
-} from '@schema/profile.schema'
+import { profileChangePrimaryRequestSchema, profileIdParamsSchema } from '@schema/profile.schema'
 import { FastifyInstance, FastifyPluginOptions } from 'fastify'
 import { ZodTypeProvider } from 'fastify-type-provider-zod'
 

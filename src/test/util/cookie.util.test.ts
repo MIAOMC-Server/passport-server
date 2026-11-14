@@ -1,9 +1,8 @@
+import { clearSecureCookie, setSecureCookie, SetSecureCookieConfig } from '@util/cookie.util'
 import { FastifyReply } from 'fastify'
 
-import { clearSecureCookie, setSecureCookie, SetSecureCookieConfig } from '../util/cookie.util'
-
 // Mock 掉获取配置的工具，强制模拟生产环境以测试 secure 属性
-jest.mock('../util/getConfig.util', () => ({
+jest.mock('@util/getConfig.util', () => ({
     appConfig: jest.fn().mockReturnValue(true)
 }))
 

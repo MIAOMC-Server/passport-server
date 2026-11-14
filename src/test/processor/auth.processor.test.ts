@@ -14,7 +14,7 @@ jest.mock('@processor/introspect.processor', () => ({
     processIntrospectGeneration: jest.fn()
 }))
 
-jest.mock('@service/apps.service', () => ({
+jest.mock('@service/app.service', () => ({
     isProfileAuthorizedThisApp: jest.fn()
 }))
 

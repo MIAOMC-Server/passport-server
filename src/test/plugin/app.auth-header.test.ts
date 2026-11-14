@@ -4,7 +4,7 @@ import { appAuthHeaderSchema } from '@schema/app.schema'
 import { verifyAppSignature } from '@service/app.service'
 import { structuredReturn } from '@util/common.util'
 
-jest.mock('@service/apps.service', () => ({
+jest.mock('@service/app.service', () => ({
     verifyAppSignature: jest.fn()
 }))
 

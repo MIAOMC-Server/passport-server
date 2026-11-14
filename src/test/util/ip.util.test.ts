@@ -1,4 +1,4 @@
-import { ipPrefix, ipSubject, normalizeIp } from '../util/ip.util'
+import { ipPrefix, ipSubject, normalizeIp } from '@util/ip.util'
 
 describe('IP Util', () => {
     describe('normalizeIp', () => {

@@ -48,22 +48,13 @@ const currentSessionSchema = z.object({
     associated_player: associatedPlayerSchema.optional()
 })
 
-const userMePrimarySessionSchema = z.object({
-    is_primary: z.literal(true),
-    user: displayUserDataSchema,
-    profiles: z.array(profileItemSchema),
-    session: currentSessionSchema.nullable()
-})
-
-const userMeNonPrimarySessionSchema = z.object({
-    is_primary: z.literal(false),
-    user: displayUserDataSchema,
-    profiles: z.array(profileItemSchema),
-    session: currentSessionSchema.nullable()
-})
-
 /** 获取当前用户信息 */
-export const userMeResponseSchema = z.union([userMePrimarySessionSchema, userMeNonPrimarySessionSchema])
+export const userMeResponseSchema = z.object({
+    is_primary: z.boolean(),
+    user: displayUserDataSchema,
+    profiles: z.array(profileItemSchema),
+    session: currentSessionSchema.nullable().optional()
+})
 
 export type UserMeResponse = z.infer<typeof userMeResponseSchema>
 
@@ -73,12 +64,12 @@ export type UserMeResponse = z.infer<typeof userMeResponseSchema>
 
 /** 更新成功 */
 const userSettingsUpdatedSchema = z.object({
-    updated: z.literal(true)
+    updated: z.boolean()
 })
 
 /** 已发送 OTP 验证码 */
 const userSettingsOTPSchema = z.object({
-    sent_otp: z.literal(true)
+    sent_otp: z.boolean()
 })
 
 /** 更新用户设置返回：更新成功 或 OTP 已发送 */

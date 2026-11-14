@@ -13,7 +13,7 @@ const authRegisterUserDataSchema = z.object({
 
 /** 已发送 OTP 验证码 */
 const authRegisterOTPSchema = z.object({
-    sent_otp: z.literal(true)
+    sent_otp: z.boolean()
 })
 
 /** 注册接口返回：用户数据 或 OTP 已发送 */
@@ -56,10 +56,18 @@ export type AuthCheckResponse = z.infer<typeof authCheckResponseSchema>
 // ============================================================
 
 export const authFindPasswordOTPSentResponseSchema = z.object({
-    sent_otp: z.literal(true)
+    sent_otp: z.boolean()
 })
 
 /** 密码重置成功时 data 为 null */
 export const authFindPasswordResponseSchema = z.union([authFindPasswordOTPSentResponseSchema, z.null()])
 
 export type AuthFindPasswordResponse = z.infer<typeof authFindPasswordResponseSchema>
+
+// ============================================================
+// POST /api/v1/auth/elevate
+// ============================================================
+
+export const authElevateSessionResponseSchema = z.null()
+
+export type AuthElevateSessionResponse = z.infer<typeof authElevateSessionResponseSchema>

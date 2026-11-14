@@ -9,6 +9,7 @@ exports[`Cache Key 注册的 key 集合应该保持稳定（新增 key 时此快
   "app.oauth.ticket.redeem.lock",
   "app.secret",
   "app.signatureNonce.lock",
+  "app.subjectAuthorized",
   "app.transfer.lock",
   "app.update.lock",
   "bind.token",

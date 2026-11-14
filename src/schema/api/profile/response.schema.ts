@@ -4,7 +4,7 @@ import z from 'zod'
 // 共用的 Profile Item 结构
 // ============================================================
 
-const profileItemSchema = z.object({
+export const profileItemSchema = z.object({
     id: z.string(),
     status: z.string(),
     status_reason: z.string().nullable(),
@@ -20,10 +20,12 @@ const profileItemSchema = z.object({
             role: z.string(),
             created_at: z.date()
         })
+        .nullable()
         .optional()
 })
 
 export type ProfileItem = z.infer<typeof profileItemSchema>
+
 // ============================================================
 // GET /api/v1/profile/list
 // ============================================================
@@ -48,51 +50,3 @@ export type ProfileDetailResponse = z.infer<typeof profileDetailResponseSchema>
 export const profileSetPrimaryResponseSchema = z.null()
 
 export type ProfileSetPrimaryResponse = z.infer<typeof profileSetPrimaryResponseSchema>
-
-// ============================================================
-// POST /api/v1/profile/select
-// ============================================================
-
-export const profileSelectResponseSchema = z.union([
-    z.object({ redirect: z.string() }),
-    z.object({ not_authorized: z.boolean() })
-])
-
-export type ProfileSelectResponse = z.infer<typeof profileSelectResponseSchema>
-
-// ============================================================
-// POST /api/v1/profile/select/fetch-list
-// ============================================================
-
-const profileWithAuthSchema = profileItemSchema.extend({
-    is_authorized: z.boolean()
-})
-
-const profileFetchListPrimarySessionSchema = z.object({
-    is_primary: z.literal(true),
-    profiles: z.array(profileWithAuthSchema)
-})
-
-const profileFetchListNonPrimarySessionSchema = z.object({
-    is_primary: z.literal(false),
-    profiles: z.array(profileWithAuthSchema)
-})
-
-export const profileSelectFetchListResponseSchema = z.union([
-    profileFetchListPrimarySessionSchema,
-    profileFetchListNonPrimarySessionSchema
-])
-
-export type ProfileSelectFetchListResponse = z.infer<typeof profileSelectFetchListResponseSchema>
-
-// ============================================================
-// POST /api/v1/profile/authorize
-// ============================================================
-
-export const profileAuthorizeResponseSchema = z
-    .object({
-        redirect_url: z.string().optional()
-    })
-    .nullable()
-
-export type ProfileAuthorizeResponse = z.infer<typeof profileAuthorizeResponseSchema>

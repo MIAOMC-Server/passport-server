@@ -37,8 +37,8 @@ const mockCurrentTimestamp = currentTimestamp as jest.MockedFunction<typeof curr
 const baseTicketData: ticketService.TicketData = {
     appId: 'client-1',
     redirectUrl: 'https://example.com/callback',
-    userId: 'user-1',
-    profileId: 'profile-1',
+    subjectType: 'user',
+    subjectId: 'user-1',
     expireAt: 1_000,
     isProcessed: false,
     allowRedeem: false
@@ -189,7 +189,7 @@ describe('ticket.service', () => {
                 structuredReturn(false, 404, 'Ticket not found')
             )
 
-            const result = await ticketService.editTicketData('missing', { userId: 'user-2' })
+            const result = await ticketService.editTicketData('missing', { subjectId: 'user-2' })
 
             expect(result).toEqual(structuredReturn(false, 404, 'Ticket not found'))
             expect(mockedCache.updateCache).not.toHaveBeenCalled()
@@ -203,11 +203,11 @@ describe('ticket.service', () => {
             mockCurrentTimestamp.mockReturnValue(1_500)
             mockedCache.updateCache.mockResolvedValueOnce(true)
 
-            const result = await ticketService.editTicketData('t1', { profileId: 'profile-2' })
+            const result = await ticketService.editTicketData('t1', { subjectId: 'profile-2' })
 
             expect(mockedCache.updateCache).toHaveBeenCalledWith(
                 buildCacheKey('ticket.data', { ticket: 't1' }),
-                { ...existingTicket, profileId: 'profile-2', expireAt: 1_800 },
+                { ...existingTicket, subjectId: 'profile-2', expireAt: 1_800 },
                 300
             )
             expect(result).toEqual(structuredReturn(true, 200, 'Ticket data updated successfully'))
@@ -221,7 +221,7 @@ describe('ticket.service', () => {
             mockCurrentTimestamp.mockReturnValue(2_000)
             mockedCache.updateCache.mockResolvedValueOnce(false)
 
-            const result = await ticketService.editTicketData('t2', { userId: 'user-3' })
+            const result = await ticketService.editTicketData('t2', { subjectId: 'user-3' })
 
             expect(result).toEqual(structuredReturn(false, 500, 'Error updating ticket data'))
         })
@@ -234,7 +234,7 @@ describe('ticket.service', () => {
             mockCurrentTimestamp.mockReturnValue(2_000)
             mockedCache.updateCache.mockRejectedValueOnce(new Error('redis down'))
 
-            const result = await ticketService.editTicketData('t3', { userId: 'user-4' })
+            const result = await ticketService.editTicketData('t3', { subjectId: 'user-4' })
 
             expect(result).toEqual(structuredReturn(false, 500, 'Error updating ticket data'))
         })
