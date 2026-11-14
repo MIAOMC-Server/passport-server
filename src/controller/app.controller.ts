@@ -26,8 +26,11 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
     if (!req.body.name || !req.body.url || !req.body.description)
         return reply.status(400).send(structuredResponse(false, 400, 'Name, URL and Description are required'))
 
-    const verifyScopesResult = AppIdentityScopeHelper.verify(req.body.scopes)
-    if (!verifyScopesResult) return reply.status(400).send(structuredResponse(false, 400, 'Invalid scopes provided'))
+    if (req.body.scopes) {
+        const verifyScopesResult = AppIdentityScopeHelper.verify(req.body.scopes)
+        if (!verifyScopesResult)
+            return reply.status(400).send(structuredResponse(false, 400, 'Invalid scopes provided'))
+    }
 
     const appScopes = (req.body.scopes as AppScope[]) || []
 
@@ -39,7 +42,7 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
         description: req.body.description.trim() ?? '',
         url: req.body.url.trim(),
         iconURL: req.body.icon_url?.trim(),
-        pairwise: req.body.pairwise ?? false,
+        pairwise: req.body.pairwise ?? true,
         scopes: appScopes,
         callbackUrls
     } satisfies CreateAppParams
@@ -117,7 +120,19 @@ export const appEditHandler = async (
             normalizedCallbackUrls = normalizeResult.data
         }
 
-        const editResult = await editApp(appId, { info: toCamelCaseBody, callbackUrls: normalizedCallbackUrls })
+        let normalizedScopes: AppScope[] | undefined
+        if (patchData.scopes) {
+            const verifyScopesResult = AppIdentityScopeHelper.verify(patchData.scopes)
+            if (!verifyScopesResult)
+                return reply.status(400).send(structuredResponse(false, 400, 'Invalid scopes provided'))
+            normalizedScopes = AppIdentityScopeHelper.normalize(patchData.scopes)
+        }
+
+        const editResult = await editApp(appId, {
+            info: toCamelCaseBody,
+            callbackUrls: normalizedCallbackUrls,
+            ...(normalizedScopes && { scopes: normalizedScopes })
+        })
         if (!editResult.status)
             return reply
                 .status(editResult.code || 500)

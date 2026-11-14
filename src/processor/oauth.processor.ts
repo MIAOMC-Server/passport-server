@@ -396,6 +396,16 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
     logger.debug('processor/oauth', 'Processing subject select', { ticket: ticket.slice(0, 10) + '...', subjectId })
     ContextService.setGlobalContext({ userId: sessionData.userId })
 
+    const lockKey = buildCacheKey('app.oauth.ticket.authorize.lock', { ticket })
+    const lockToken = randomUUID()
+    const lockAcquired = await lockOperation(
+        lockKey,
+        lockToken,
+        30,
+        'Something went wrong, please refresh page or request new one'
+    )
+    if (!lockAcquired.status) return lockAcquired
+
     const processUserAuthorize = async (ticketData: TicketData, sessionData: SessionData, subjectId: string) => {
         // 检查 subjectId 是否与 sessionData.userId 一致
         if (subjectId !== sessionData.userId) {
@@ -495,6 +505,8 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
         })
     } catch (error) {
         return serviceErrorHandler(error, 'processor/oauth', 'Error processing subject select')
+    } finally {
+        await unlockOperation(lockKey, lockToken)
     }
 }
 

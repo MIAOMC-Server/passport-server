@@ -232,11 +232,18 @@ export const isProfileAuthorized = async (profileId: string, appId: string) => {
 export const insertUserAuthorization = async (userId: string, appId: string) => {
     logger.debug('repo/apps', 'Inserting user authorization for app', { userId, appId })
     try {
-        await db.userAuthorizedApp.create({
-            data: {
+        await db.userAuthorizedApp.upsert({
+            where: {
+                userId_appId: {
+                    userId,
+                    appId
+                }
+            },
+            create: {
                 userId,
                 appId
-            }
+            },
+            update: {}
         })
 
         return structuredReturn(true, 200, 'User authorized for app successfully')
@@ -248,11 +255,15 @@ export const insertUserAuthorization = async (userId: string, appId: string) => 
 export const insertProfileAuthorization = async (profileId: string, appId: string) => {
     logger.debug('repo/apps', 'Inserting profile authorization for app', { profileId, appId })
     try {
-        await db.profileAuthorizedApp.create({
-            data: {
+        await db.profileAuthorizedApp.upsert({
+            where: {
+                profileId_appId: { profileId, appId }
+            },
+            create: {
                 profileId,
                 appId
-            }
+            },
+            update: {}
         })
 
         return structuredReturn(true, 200, 'Profile authorized for app successfully')

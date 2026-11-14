@@ -123,8 +123,10 @@ export const CacheKey = {
         signatureNonce: { lock: defineCacheKey('app:id:{appId}:signature:{appNonce}:{signature}:lock') },
         oauth: {
             ticket: {
-                redeem: { lock: defineCacheKey('app:id:{appId}:ticket:{ticket}:redeem:lock') }
+                redeem: { lock: defineCacheKey('app:id:{appId}:ticket:{ticket}:redeem:lock') },
+                authorize: { lock: defineCacheKey('ticket:{ticket}:authorize:lock') }
             },
+            revokedAllAt: defineCacheKey('app:id:{appId}:oauth:revokedAt'),
             pairwise: {
                 create: { lock: defineCacheKey('app:id:{appId}:{subjectType}:id:{subjectId}:pairwise:create:lock') }
             },

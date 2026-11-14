@@ -22,7 +22,7 @@ export const appEditRequestSchema = z.object({
             icon_url: z.url().optional(),
             app_url: z.url().optional(),
             callback_urls: z.array(z.url()).max(20).optional(),
-            scope: z.string().max(64).optional()
+            scopes: z.array(z.string().max(256)).max(32).optional()
         })
         .refine((obj) => Object.keys(obj).length > 0, {
             message: 'app_patch must contain at least one field'

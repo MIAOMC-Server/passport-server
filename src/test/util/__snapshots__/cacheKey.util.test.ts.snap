@@ -6,6 +6,8 @@ exports[`Cache Key 注册的 key 集合应该保持稳定（新增 key 时此快
   "app.delete.lock",
   "app.oauth.introspect.create.lock",
   "app.oauth.pairwise.create.lock",
+  "app.oauth.revokedAllAt",
+  "app.oauth.ticket.authorize.lock",
   "app.oauth.ticket.redeem.lock",
   "app.secret",
   "app.signatureNonce.lock",

@@ -81,7 +81,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 | 方法    | 路径                               | 说明                               | 认证                   |
 | ------- | ---------------------------------- | ---------------------------------- | ---------------------- |
-| `POST`  | `/api/v1/app/create`               | 创建新应用（限额 5 个，非 MEMBER） | ✅ **Primary Session** |
+| `POST`  | `/api/v1/app/create`               | 创建新应用（限额 5 个，非 member） | ✅ **Primary Session** |
 | `GET`   | `/api/v1/app/list`                 | 获取当前用户的应用列表             | ✅ **Primary Session** |
 | `GET`   | `/api/v1/app/:appId`               | 获取应用详情                       | ✅ **Primary Session** |
 | `PATCH` | `/api/v1/app/:appId/edit`          | 编辑应用信息                       | ✅ **Primary Session** |
@@ -202,9 +202,9 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
             "subject_id": "user-uuid",
             "user": {
                 "id": "user-uuid",
-                "status": "ACTIVE",
+                "status": "active",
                 "username": "Steve",
-                "global_role": "USER"
+                "global_role": "member"
             },
             "authorized_apps": [
                 {
@@ -222,9 +222,9 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
             "subject_id": "profile-uuid",
             "profile": {
                 "id": "profile-uuid",
-                "status": "ACTIVE",
+                "status": "active",
                 "player_name": "Steve",
-                "player_role": "PLAYER",
+                "player_role": "member",
                 "is_primary": true
             },
             "authorized_apps": [
@@ -279,17 +279,17 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### App — 创建应用 `/api/v1/app/create`
 
-- **Body**: `{ name, description, url, scopes, subject_type, icon_url?, pairwise?, callback_urls? }`
+- **Body**: `{ name, description, url, subject_type, icon_url?, scopes?, pairwise?, callback_urls? }`
     - `name`: 1–100 字符
     - `description`: 必填，1–500 字符
     - `url`: 有效的应用主页 URL
-    - `scopes`: 必填，字符串数组（最多 20 个）
     - `subject_type`: 必填，`"user"` 或 `"profile"`（应用的授权主体类型）
     - `icon_url`: 可选，有效的应用图标 URL
+    - `scopes`: 可选，字符串数组（最多 32 个，默认为 `["passport:identity:none"]`）
     - `pairwise`: 可选，布尔值（默认为 `true`，开启一对一匿名标识）
     - `callback_urls`: 可选，有效的 URL 数组（最多 20 个），用于 OAuth redirect_uri 白名单
 - **认证**: ✅ **Primary Session**
-- **限制**: `MEMBER` 角色不可创建，每个用户最多 5 个应用
+- **限制**: `member` 角色不可创建，每个用户最多 5 个应用
 - **返回**: `{ app_id, secret }`，HTTP 201
 
 ### App — 应用列表 `/api/v1/app/list`
@@ -306,8 +306,9 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### App — 编辑应用 `/api/v1/app/:appId/edit`
 
-- **Body**: `{ app_patch: { name?, description?, icon_url?, app_url?, callback_urls? } }`
-    - `callback_urls`: 有效的 URL 数组（最多 20 个），用于更新 OAuth redirect_uri 白名单
+- **Body**: `{ app_patch: { name?, description?, icon_url?, app_url?, callback_urls?, scopes? } }`
+    - `callback_urls`: 可选，有效的 URL 数组（最多 20 个），用于更新 OAuth redirect_uri 白名单
+    - `scopes`: 可选，字符串数组（最多 32 个），用于更新应用申请的权限。**注意：修改 scopes 会自动撤销该应用已有的全部用户授权并使缓存失效**
 - **认证**: ✅ **Primary Session**
 - **限制**: 只能编辑自己拥有的应用
 - **返回**: 更新后的应用信息
@@ -493,7 +494,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ```json
 {
-  "success": true | false,
+  "status": true | false,
   "code": 200 | 400 | 401 | 403 | 500,
   "message": "描述信息",
   "data": { ... }

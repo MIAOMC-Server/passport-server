@@ -68,7 +68,8 @@ export const findPairwise = async (appId: string, subjectType: SubjectType, subj
 
         // 如果没有 就从数据库寻找
         const findResult = await readPairwise(appId, subjectType, subjectId)
-        if (!findResult.status) return structuredReturn(false, findResult.code, findResult.message)
+        if (!findResult.status || findResult.code !== 200)
+            return structuredReturn(false, findResult.code, findResult.message)
         // 如果 App 开启了 Pairwise 但是没有找到，说明可能 之前没有开启 Pairwise 所以尝试生成一个新的 Pairwise Identifier
 
         cache.insertCache(cacheKey, findResult.data as Pairwise, 30 * 60)

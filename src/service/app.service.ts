@@ -225,6 +225,10 @@ export const editApp = async (appId: string, updateData: UpdateAppParams, revoke
 
         if (updateData.scopes && revokeAllConsent) {
             // 撤销所有关于该 App 的授权
+            const cacheKey = buildCacheKey('app.oauth.revokedAllAt', { appId })
+            const cacheInsertResult = await cache.insertCache(cacheKey, currentTimestamp(), 60 * 60)
+            if (!cacheInsertResult) return structuredReturn(false, 500, 'Failed to revoke user consents')
+
             const batchRevokeConsentsResult = await batchDeleteConsentsByApp(appResult.data.subjectType, appId)
             if (!batchRevokeConsentsResult.status) return structuredReturn(false, 500, 'Failed to revoke user consents')
         }
@@ -333,9 +337,20 @@ export const isSubjectAuthorizedThisApp = async (appId: string, subjectType: Sub
 
     try {
         // 先检查缓存
-        const cached = await cache.readCache<boolean>(cacheKey)
-        if (cached === true)
+        const cached = await cache.readCache<{ authorized: boolean; consentAt: number }>(cacheKey)
+        if (cached && cached.authorized === true) {
+            // 检查 App 是否在缓存时间内被撤销过授权
+            const revokedAtCacheKey = buildCacheKey('app.oauth.revokedAllAt', { appId })
+            const revokedAtCached = await cache.readCache<number>(revokedAtCacheKey)
+
+            if (revokedAtCached && revokedAtCached > cached.consentAt) {
+                // 如果被撤销过授权，则从缓存中删除该条目
+                await cache.removeCache(cacheKey)
+                return structuredReturn(false, 403, 'App authorization has been revoked')
+            }
+
             return structuredReturn(true, 200, 'Subject authorization check completed', { authorized: true })
+        }
 
         let authorizedResult
         switch (subjectType) {
@@ -353,7 +368,11 @@ export const isSubjectAuthorizedThisApp = async (appId: string, subjectType: Sub
 
         // 如果授权，缓存结果
         if (authorizedResult.data?.authorized) {
-            const cacheInsertResult = await cache.insertCache(cacheKey, true, 30 * 60) // 缓存30分钟
+            const cacheInsertResult = await cache.insertCache(
+                cacheKey,
+                { authorized: true, consentAt: currentTimestamp() },
+                30 * 60
+            ) // 缓存30分钟
             // 缓存失败不影响结果返回，但记录日志
             if (!cacheInsertResult)
                 logger.error('service/apps', 'failed to cache subject authorization result', {
