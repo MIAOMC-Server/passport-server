@@ -110,44 +110,6 @@ describe('oauth.controller response contract test', () => {
         expect(dummy).toBeNull()
     })
 
-    // ─── 0. 静态类型契约校验 (Compile-time Type Contract) ───────────────
-    it('verifies all processor return types match API response schemas after snake_case transformation', () => {
-        type Check<T extends U, U> = T
-        type T1 = Check<
-            SnakeCaseProps<
-                NonNullable<Awaited<ReturnType<typeof oauthProcessor.processAppTicketInitialization>>['data']>
-            >,
-            OAuthTicketGenerateResponse
-        >
-        type T2 = Check<
-            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof oauthProcessor.processAppTicketRedemption>>['data']>>,
-            OAuthTicketRedeemResponse
-        >
-        type T3 = Check<
-            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof oauthProcessor.processSubjectFetch>>['data']>>,
-            OAuthSubjectsResponse
-        >
-        type T4 = Check<
-            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof oauthProcessor.processSubjectConsent>>['data']>>,
-            OAuthConsentResponse
-        >
-        type T5 = Check<
-            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof oauthProcessor.processSubjectAuthorize>>['data']>>,
-            OAuthAuthorizeResponse
-        >
-        type T6 = Check<
-            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof oauthProcessor.processAppIntrospectRedeem>>['data']>>,
-            OAuthIntrospectRedeemResponse
-        >
-        type T7 = Check<
-            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof oauthProcessor.processAppIntrospectRequire>>['data']>>,
-            OAuthIntrospectRequireResponse
-        >
-
-        const dummy: [T1, T2, T3, T4, T5, T6, T7] = null as any
-        expect(dummy).toBeNull()
-    })
-
     // ─── 1. initOAuthTicketHandler ─────────────────────────────────────
     describe('initOAuthTicketHandler', () => {
         it('returns 200 and reply.payload.data strictly matches oauthTicketGenerateResponseSchema', async () => {

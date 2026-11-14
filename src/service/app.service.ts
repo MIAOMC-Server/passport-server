@@ -130,6 +130,8 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
             if (!validScopesResult) return structuredReturn(false, 400, 'Invalid app scopes provided')
         }
 
+        const normalizedScopes = AppIdentityScopeHelper.normalize(Params.scopes ?? ['passport:identity:none'])
+
         const secretKeyResult = generateHex(64)
         if (!secretKeyResult.status || !secretKeyResult.data) {
             logger.error('repo/apps', 'Error generating secret key', { error: secretKeyResult })
@@ -154,7 +156,7 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
             subjectType: Params.subjectType,
             secret: secretKeyResult.data,
             pairwise: Params.pairwise ?? true,
-            scopes: Params.scopes ?? (['passport:identity:none'] as AppScope[]),
+            scopes: normalizedScopes,
             createdByUserId: createdByUserId,
             callbackUrls: normalizedCallbackUrls
         } satisfies InsertAppParams

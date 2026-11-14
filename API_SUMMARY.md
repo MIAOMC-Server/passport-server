@@ -108,7 +108,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | ------ | --------------------------- | --------------------------------------------------- | ----------------------- |
 | `POST` | `/api/v1/bind/process-bind` | 执行玩家绑定（新账号或已有账号关联 Minecraft 玩家） | ✅ Session + Bind Token |
 
-### 6. Verifier 模块 (`/verifier`)
+### 7. Verifier 模块 (`/verifier`)
 
 | 方法  | 路径               | 说明                                                    | 认证 |
 | ----- | ------------------ | ------------------------------------------------------- | ---- |
@@ -277,46 +277,14 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **说明**: 将指定 Profile 切换为主身份（原 Primary Profile 会自动降为普通 Profile）
 - **返回**: HTTP 200 `Primary profile changed successfully`
 
-### Profile — 选择 Profile `/api/v1/profile/select`
-
-- **Body**: `{ ticket, profile_id }`
-- **认证**: ✅ Session
-- **流程**: 用户在子应用授权跳转时选择本次使用的 Profile，生成 Introspect Token 并写入 Ticket
-- **权限限制**: 非 Primary Session 限制只能选择当前 Session 绑定的 Profile，尝试跨角色选择其他 Profile 将被直接 403 拒绝
-- **返回**:
-    - 已授权: `{ redirect: "..." }`，前端据此执行跳转
-    - 未授权: `{ not_authorized: true }`，提示用户需要先授权该应用
-
-### Profile — 获取可选 Profile 列表 `/api/v1/profile/select/fetch-list`
-
-- **Query**: `{ ticket }`
-- **认证**: ✅ Session
-- **返回**:
-    - **Primary Session**: `{ is_primary: true, profiles: [...] }`（返回名下所有角色及其对当前 App 的授权状态）
-    - **非 Primary Session**: `{ is_primary: false, profiles: [...] }`（仅返回当前绑定的角色及其授权状态）
-
-### Profile — 授权应用访问 Profile `/api/v1/profile/authorize`
-
-- **Body**: `{ ticket, profile_id, redirect_url? }`
-- **认证**: ✅ Session
-- **限制**: **非 Primary Session 仅允许授权自身绑定的 Profile，尝试授权其他 Profile 返回 HTTP 403**
-- **说明**: 显式授权指定 Profile 访问当前应用
-- **返回**: `{ redirect_url?: string }`
-
-### App — 通过 Ticket 获取 App 信息 `/api/v1/app/read-ticket`
-
-- **Query**: `{ ticket }`
-- **认证**: ✅ Session（任何有效会话均可，包含非 Primary 会话）
-- **流程**: 通过 Ticket 查找关联的 App，返回 App 基本公开信息（不含 secret），供授权界面展示
-- **返回**: `{ app: { id, name, appUrl, description, appIcon, scopes } }`
-
 ### App — 创建应用 `/api/v1/app/create`
 
-- **Body**: `{ name, description, url, scopes, icon_url?, pairwise?, callback_urls? }`
+- **Body**: `{ name, description, url, scopes, subject_type, icon_url?, pairwise?, callback_urls? }`
     - `name`: 1–100 字符
     - `description`: 必填，1–500 字符
     - `url`: 有效的应用主页 URL
     - `scopes`: 必填，字符串数组（最多 20 个）
+    - `subject_type`: 必填，`"user"` 或 `"profile"`（应用的授权主体类型）
     - `icon_url`: 可选，有效的应用图标 URL
     - `pairwise`: 可选，布尔值（默认为 `true`，开启一对一匿名标识）
     - `callback_urls`: 可选，有效的 URL 数组（最多 20 个），用于 OAuth redirect_uri 白名单
@@ -369,11 +337,11 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 - **Query**: `{ ticket: string }`
 - **认证**: ✅ Session
-- **返回**: `{ subjectType, appInfo, subject?, subjects? }`
-    - `subjectType`: `user` 或 `profile`
-    - `appInfo`: `{ id, name, description, appIcon, appUrl, scopes }`
-    - `subject`: `user` 模式下的当前用户对象及已授权状态 (`alreadyConsented`)
-    - `subjects`: `profile` 模式下的可用 Profile 列表及各角色的已授权状态 (`alreadyConsented`)
+- **返回**: `{ subject_type, app_info, subject?, subjects? }`
+    - `subject_type`: `user` 或 `profile`
+    - `app_info`: `{ id, name, description, app_icon, app_url, scopes }`
+    - `subject`: `user` 模式下的当前用户对象及已授权状态 (`already_consented`)
+    - `subjects`: `profile` 模式下的可用 Profile 列表及各角色的已授权状态 (`already_consented`)
 
 ### OAuth — 网页端主体授权 `/api/v1/oauth/consent`
 
@@ -400,16 +368,16 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 - **Body**: `{ ticket: string }`
 - **认证**: App Hook（HMAC-SHA256 签名验证）
-- **返回**: `{ introspectToken: string }`
+- **返回**: `{ introspect_token: string }`
 - **注意**: Ticket 必须已被网页端确认处理（`isProcessed: true`）且允许兑换（`allowRedeem: true`）后方可兑换
 
 ### OAuth — Introspect 兑换 `/api/v1/oauth/introspect/redeem`
 
 - **Header**: `x-miaomc-introspect: <introspect_token>`
 - **认证**: App Hook + Introspect Hook
-- **返回**: `{ introspectData, requiredData }`
-    - `introspectData`: 包含 `appId`、`appScope`、`subjectType`、`subjectId`、`subjectName`、`metaData` 等
-    - `requiredData`: 根据当前 App 申请的 Scope 纯内存投影裁剪后的身份声明（`basic` / `full` / `null`）
+- **返回**: `{ introspect_data, required_data }`
+    - `introspect_data`: 包含 `app_id`、`app_scope`、`subject_type`、`subject_id`、`subject_name`、`meta_data` 等
+    - `required_data`: 根据当前 App 申请的 Scope 纯内存投影裁剪后的身份声明（`basic` / `full` / `null`）
     - 内置 10 分钟秒级 TTL 软缓存，避免高频请求频繁穿透查库
 
 ### OAuth — 按需提取敏感声明 `/api/v1/oauth/introspect/require`
@@ -417,7 +385,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **Header**: `x-miaomc-introspect: <introspect_token>`
 - **Body**: `{ required: "email" | "real_id" }`
 - **认证**: App Hook + Introspect Hook
-- **返回**: `{ email?: string, realId?: string }`
+- **返回**: `{ email?: string, real_id?: string }`
 - **权限与审计**:
     - `email`: 校验 Token 是否包含 `passport:identity:email`，精准提取用户邮箱
     - `real_id`: 校验 Token 是否包含 `passport:identity:real_id`，解析真实原始 ID，并记录高危安全审计日志 `security.oauth.resolveRealId`

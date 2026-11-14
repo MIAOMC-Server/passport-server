@@ -1,5 +1,5 @@
 import { SubjectType } from '@generated/prisma/enums'
-import { findApp, isProfileAuthorizedThisApp } from '@service/app.service'
+import { findApp, isSubjectAuthorizedThisApp } from '@service/app.service'
 import { createIntrospect } from '@service/introspect.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { structuredReturn } from '@util/common.util'
@@ -13,8 +13,8 @@ export const processIntrospectGeneration = async (appId: string, subjectType: Su
         if (!checkAppIsExist.status || !checkAppIsExist.data)
             return structuredReturn(false, checkAppIsExist.code || 404, checkAppIsExist.message || 'App not found')
 
-        // 冗余检查：Profile 是否授权了该 App
-        const isProfileAllowed = await isProfileAuthorizedThisApp(subjectId, appId)
+        // 冗余检查：是否授权了该 App
+        const isProfileAllowed = await isSubjectAuthorizedThisApp(appId, subjectType, subjectId)
 
         if (!isProfileAllowed.status) return structuredReturn(false, isProfileAllowed.code, isProfileAllowed.message)
 

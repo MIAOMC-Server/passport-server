@@ -23,7 +23,7 @@ import { AppIdentityScopeHelper, IdentityFullData } from '@util/appScopeHelper.u
 import { currentTimestamp, normalizeSingleUrl, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { appConfig } from '@util/getConfig.util'
-import { lockOperation } from '@util/lock.util'
+import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
 import { randomUUID } from 'crypto'
 
@@ -554,7 +554,7 @@ export const processAppTicketRedemption = async (ticket: string, appId: string) 
     } catch (error) {
         return serviceErrorHandler(error, 'processor/app', 'Error redeeming app introspect token')
     } finally {
-        await lockOperation(lockKey, lockToken, 0, 'Releasing lock after ticket redemption')
+        await unlockOperation(lockKey, lockToken)
     }
 }
 
@@ -811,7 +811,7 @@ export const processAppIntrospectRequire = async (it: string, appId: string, req
         switch (requiredClaims) {
             case 'email': {
                 // 检查权限
-                if (!introspectData.appScope.includes('passport:identity:email'))
+                if (!AppIdentityScopeHelper.has(introspectData.appScope, 'passport:identity:email'))
                     return structuredReturn(false, 403, 'Subject has not authorized this app to access email')
 
                 const findUserResult = await findUser('id', introspectData.internalData.userId)
@@ -826,7 +826,7 @@ export const processAppIntrospectRequire = async (it: string, appId: string, req
             }
             case 'real_id': {
                 // 检查权限
-                if (!introspectData.appScope.includes('passport:identity:real_id'))
+                if (!AppIdentityScopeHelper.has(introspectData.appScope, 'passport:identity:real_id'))
                     return structuredReturn(false, 403, 'Subject has not authorized this app to access realId')
 
                 // 记录高危安全审计日志

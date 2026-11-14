@@ -206,7 +206,7 @@ model SiteOptions {
   @@map("site_options")
 }
 
-// 这个表暂且用不到，先保留在数据库里，以后可能会用到
+// 用户级别已授权应用关联表
 model UserAuthorizedApp {
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
   userId String @map("user_id")
