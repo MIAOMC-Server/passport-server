@@ -32,7 +32,7 @@ export const deleteProfile = async (profileId: string) => {
             },
             data: {
                 playerId: null,
-                status: 'INACTIVE',
+                status: 'inactive',
                 deletedAt: new Date()
             }
         })
@@ -275,7 +275,7 @@ export const batchDeleteProfilesByUser = async (...[userId, deleteType, profileI
             },
             data: {
                 playerId: null,
-                status: 'INACTIVE',
+                status: 'inactive',
                 deletedAt: new Date()
             }
         })

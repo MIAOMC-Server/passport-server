@@ -1,5 +1,5 @@
 import { SubjectType } from '@generated/prisma/enums'
-import { findApp, isProfileAuthorizedThisApp } from '@service/apps.service'
+import { findApp, isProfileAuthorizedThisApp } from '@service/app.service'
 import { createIntrospect } from '@service/introspect.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { structuredReturn } from '@util/common.util'

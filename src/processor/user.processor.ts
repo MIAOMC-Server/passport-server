@@ -1,6 +1,6 @@
 import { Player } from '@generated/prisma/browser'
 import { Profile, User } from '@generated/prisma/client'
-import { findProfileAuthorizedList, findUserAuthorizedList, revokeAppAuthorization } from '@service/apps.service'
+import { findProfileAuthorizedList, findUserAuthorizedList, revokeAppAuthorization } from '@service/app.service'
 import { AuditService } from '@service/audit.service'
 import { verifyPasswd } from '@service/auth.service'
 import { isEmailCanSend, sendOTPEmail, verifyOTP } from '@service/mailer.service'

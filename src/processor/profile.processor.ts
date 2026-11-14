@@ -11,7 +11,8 @@ export const processProfileFetchList = async (sessionData: SessionData) => {
 
     try {
         const fetchResult = await processListAvailableProfiles(sessionData)
-        if (!fetchResult.status || !fetchResult.data) return fetchResult
+        if (!fetchResult.status || !fetchResult.data)
+            return structuredReturn(false, fetchResult.code, fetchResult.message)
 
         const profiles = fetchResult.data.isPrimary ? fetchResult.data.profiles : [fetchResult.data.profile]
 

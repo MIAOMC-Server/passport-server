@@ -6,10 +6,10 @@ import axios from 'axios'
 import crypto from 'crypto'
 
 export const playerRoleMap = {
-    owner: PlayerRole.OWNER,
-    staff: PlayerRole.STAFF,
-    moderator: PlayerRole.MODERATOR,
-    member: PlayerRole.MEMBER
+    owner: PlayerRole.owner,
+    staff: PlayerRole.staff,
+    moderator: PlayerRole.moderator,
+    member: PlayerRole.member
 }
 
 interface RemoteResponse<T = unknown> {

@@ -213,6 +213,14 @@ type FullAuditActionTypes = CommonAuditActionTypes
 
 export interface SecurityAuditActionTypes {
     security: {
+        oauth: {
+            resolveRealId: Detail<{
+                appId: string
+                subjectType: string
+                originalSubjectId: string
+                pairwiseSubjectId: string
+            }>
+        }
         passportGuard: {
             request: {
                 blockedByIp: Detail<{ ipAddress: string; userAgent: string; level: RiskyLevel }>

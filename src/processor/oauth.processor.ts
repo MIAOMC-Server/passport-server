@@ -1,5 +1,5 @@
 import { PlayerRole } from '@generated/prisma/enums'
-import { AppScope } from '@passport-types/appScopes.type'
+import { AppScope, RequiredIdentityDataShape } from '@passport-types/appScopes.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { processIntrospectGeneration } from '@processor/introspect.processor'
 import { processListAvailableProfiles, processProfileAvailabilityCheck } from '@processor/profile.processor'
@@ -8,11 +8,12 @@ import {
     authorizeApp,
     findApp,
     isProfileAuthorizedThisApp,
+    isSubjectAuthorizedThisApp,
     isUserAuthorizedThisApp
-} from '@service/apps.service'
+} from '@service/app.service'
 import { AuditService } from '@service/audit.service'
 import { ContextService } from '@service/context.service'
-import { IntrospectTokenData } from '@service/introspect.service'
+import { editIntrospect, findIntrospect, IntrospectTokenData } from '@service/introspect.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { findProfileListByUser, findProfileWithPlayer } from '@service/profile.service'
 import { SessionData } from '@service/session.service'
@@ -499,7 +500,7 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
 export const processAppTicketRedemption = async (ticket: string, appId: string) => {
     logger.debug('processor/app', 'Redeeming app ticket', { appId, ticket })
     // 防止并发和重复兑换，锁定 Ticket Redemption 过程
-    const lockKey = buildCacheKey('app.ticket.redeem.lock', { appId, ticket })
+    const lockKey = buildCacheKey('app.oauth.ticket.redeem.lock', { appId, ticket })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,
@@ -556,6 +557,9 @@ export const processAppTicketRedemption = async (ticket: string, appId: string) 
     }
 }
 
+/**
+ * @description 文件内部函数，用于处理 introspectToken 的 requiredData 解析逻辑
+ */
 const processResolveRequiredData = async (introspectData: IntrospectTokenData) => {
     logger.debug('processor/app', 'Resolving required data for introspect token')
 
@@ -576,6 +580,7 @@ const processResolveRequiredData = async (introspectData: IntrospectTokenData) =
                         findUserResult.code || 500,
                         findUserResult.message || 'Error finding user'
                     )
+
                 const findProfilesResult = await findProfileListByUser(introspectData.internalData.originalSubjectId)
                 if (!findProfilesResult.status || !findProfilesResult.data)
                     return structuredReturn(
@@ -646,4 +651,203 @@ const processResolveRequiredData = async (introspectData: IntrospectTokenData) =
     }
 }
 
-export const processAppIntrospectRedeem = async (it: string) => {}
+export const processAppIntrospectRedeem = async (it: string, appId: string) => {
+    logger.debug('processor/app', 'Redeeming app introspect token', { introspectToken: it.slice(0, 10) + '...' })
+
+    try {
+        const findIntrospectResult = await findIntrospect(it)
+        if (!findIntrospectResult.status || !findIntrospectResult.data)
+            return structuredReturn(
+                false,
+                findIntrospectResult.code || 500,
+                findIntrospectResult.message || 'Error finding introspect token'
+            )
+
+        const introspectData = findIntrospectResult.data
+
+        // 检查 Token 是否属于该 App
+        if (introspectData.appId !== appId) {
+            PassportGuard.count('app.introspect.unmatchedAppId')
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.app.redeemIntrospectNotBelongToThisApp',
+                details: { appId, targetAppId: introspectData.appId }
+            })
+            return structuredReturn(false, 403, 'This introspect token does not belong to the specified app')
+        }
+
+        // 冗余检查，确保 introspectToken 还未过期
+        if (introspectData.metaData.expiredAt < currentTimestamp())
+            return structuredReturn(false, 410, 'This introspect token has expired')
+
+        // 用户是否已经授权过该 App
+        const authorizeCheckResult = await isSubjectAuthorizedThisApp(
+            appId,
+            introspectData.subjectType,
+            introspectData.internalData.originalSubjectId
+        )
+        if (!authorizeCheckResult.status || authorizeCheckResult.data === undefined)
+            return structuredReturn(false, 500, 'Error checking subject authorization status')
+
+        if (!authorizeCheckResult.data?.authorized)
+            return structuredReturn(false, 403, 'Subject has not authorized this app')
+
+        // 开始解析 RequiredData
+        let requiredData: RequiredIdentityDataShape
+        let needUpdateRequiredData = false
+
+        // 查看 缓存是否 已经解析过 requiredData
+        if (introspectData.internalData.requiredDataLastUpdatedAt) {
+            // 如果存在 RequiredData
+            const TTL = 10 * 60
+            const lastUpdatedAt = introspectData.internalData.requiredDataLastUpdatedAt
+
+            // 如果缓存过期，则需要重新解析 requiredData
+            if (currentTimestamp() > lastUpdatedAt + TTL) {
+                needUpdateRequiredData = true
+            }
+
+            // 如果缓存时间存在，但 requiredData 不存在，则需要重新解析 requiredData
+            if (!introspectData.requiredData && !introspectData.appScope.includes('passport:identity:none')) {
+                needUpdateRequiredData = true
+            }
+        } else {
+            // 如果不存在 RequiredData，则需要解析
+            needUpdateRequiredData = true
+        }
+
+        // 重新解析 requiredData
+        if (needUpdateRequiredData) {
+            const requiredDataResult = await processResolveRequiredData(introspectData)
+            if (!requiredDataResult.status || !requiredDataResult.data)
+                return structuredReturn(
+                    false,
+                    requiredDataResult.code || 500,
+                    requiredDataResult.message || 'Error resolving required data'
+                )
+
+            requiredData = requiredDataResult.data.requiredData
+
+            // 更新 introspectToken 的 requiredData 和 requiredDataLastUpdatedAt
+            const editIntrospectResult = await editIntrospect(it, {
+                requiredData,
+                internalData: {
+                    ...introspectData.internalData,
+                    requiredDataLastUpdatedAt: currentTimestamp()
+                }
+            } satisfies Partial<IntrospectTokenData>)
+
+            // 修改错误不应该阻塞兑换
+            if (!editIntrospectResult.status)
+                logger.warn('processor/app', 'Failed to update introspect token requiredData', {
+                    introspectToken: it.slice(0, 10)
+                })
+        } else {
+            // 如果不需要更新，则直接使用 introspectData 中的 requiredData
+            requiredData = introspectData.requiredData as RequiredIdentityDataShape
+        }
+
+        // 剔除 InternalData
+        const finalResult = {
+            ...introspectData,
+            requiredData,
+            internalData: undefined
+        }
+
+        return structuredReturn(true, 200, 'Introspect token redeemed successfully', {
+            introspectData: finalResult,
+            requiredData
+        })
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/app', 'Error redeeming app introspect token')
+    }
+}
+
+type RequiredData = 'email' | 'real_id'
+export const processAppIntrospectRequire = async (it: string, appId: string, requiredClaims: RequiredData) => {
+    logger.debug('processor/app', 'Processing app introspect require', {
+        introspectToken: it.slice(0, 10) + '...',
+        requiredClaims
+    })
+
+    try {
+        const findIntrospectResult = await findIntrospect(it)
+        if (!findIntrospectResult.status || !findIntrospectResult.data)
+            return structuredReturn(
+                false,
+                findIntrospectResult.code || 500,
+                findIntrospectResult.message || 'Error finding introspect token'
+            )
+
+        const introspectData = findIntrospectResult.data
+
+        // 检查 Token 是否属于该 App
+        if (introspectData.appId !== appId) {
+            PassportGuard.count('app.introspect.unmatchedAppId')
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.app.redeemIntrospectNotBelongToThisApp',
+                details: { appId, targetAppId: introspectData.appId }
+            })
+            return structuredReturn(false, 403, 'This introspect token does not belong to the specified app')
+        }
+
+        // 冗余检查，确保 introspectToken 还未过期
+        if (introspectData.metaData.expiredAt < currentTimestamp())
+            return structuredReturn(false, 410, 'This introspect token has expired')
+
+        // 用户是否已经授权过该 App
+        const authorizeCheckResult = await isSubjectAuthorizedThisApp(
+            appId,
+            introspectData.subjectType,
+            introspectData.internalData.originalSubjectId
+        )
+        if (!authorizeCheckResult.status || authorizeCheckResult.data === undefined)
+            return structuredReturn(false, 500, 'Error checking subject authorization status')
+
+        if (!authorizeCheckResult.data?.authorized)
+            return structuredReturn(false, 403, 'Subject has not authorized this app')
+
+        // 开始处理
+        switch (requiredClaims) {
+            case 'email': {
+                // 检查权限
+                if (!introspectData.appScope.includes('passport:identity:email'))
+                    return structuredReturn(false, 403, 'Subject has not authorized this app to access email')
+
+                const findUserResult = await findUser('id', introspectData.internalData.userId)
+                if (!findUserResult.status || !findUserResult.data)
+                    return structuredReturn(
+                        false,
+                        findUserResult.code || 500,
+                        findUserResult.message || 'Error finding user'
+                    )
+
+                return structuredReturn(true, 200, 'Email fetched successfully', { email: findUserResult.data.email })
+            }
+            case 'real_id': {
+                // 检查权限
+                if (!introspectData.appScope.includes('passport:identity:real_id'))
+                    return structuredReturn(false, 403, 'Subject has not authorized this app to access realId')
+
+                // 记录高危安全审计日志
+                AuditService.recordSecurityLog({
+                    action: 'security.oauth.resolveRealId',
+                    details: {
+                        appId,
+                        subjectType: introspectData.subjectType,
+                        originalSubjectId: introspectData.internalData.originalSubjectId,
+                        pairwiseSubjectId: introspectData.subjectId
+                    }
+                })
+
+                // 返回真实 Id
+                return structuredReturn(true, 200, 'Real ID fetched successfully', {
+                    realId: introspectData.internalData.originalSubjectId
+                })
+            }
+            default:
+                return structuredReturn(false, 400, 'Invalid required claim specified')
+        }
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/app', 'Error processing app introspect require')
+    }
+}

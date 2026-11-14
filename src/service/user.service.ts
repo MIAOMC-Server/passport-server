@@ -1,7 +1,7 @@
 import { Prisma } from '@generated/prisma/browser'
 import { AuditValue } from '@passport-types/audit.type'
 import { buildCacheKey } from '@passport-types/cache.type'
-import { batchDeleteProfileAuthorizedAppsByUser, batchDeleteUserAuthorizedApps } from '@repo/apps.repo'
+import { batchDeleteProfileAuthorizedAppsByUser, batchDeleteUserAuthorizedApps } from '@repo/app.repo'
 import { runInTransaction } from '@repo/index.repo'
 import { batchDeleteProfilesByUser } from '@repo/profile.repo'
 import {

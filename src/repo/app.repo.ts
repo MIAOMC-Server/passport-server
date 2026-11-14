@@ -1,9 +1,9 @@
 import { SubjectType } from '@generated/prisma/enums'
+import { AppScope } from '@passport-types/appScopes.type'
 import { db } from '@repo/index.repo'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
-import { AppScopes } from '@util/appScopeHelper.util'
 
 // 修改后 别忘记同步修改 app.service 里的 createApp 函数和 CreateAppParams 接口
 export interface InsertAppParams {
@@ -16,7 +16,7 @@ export interface InsertAppParams {
     subjectType: SubjectType
     secret: string
     pairwise: boolean
-    scopes: AppScopes[]
+    scopes: AppScope[]
     callbackUrls?: string[]
     createdByUserId?: string | null
 }
@@ -469,5 +469,40 @@ export const batchDeleteUserAuthorizedApps = async (...[userId, deleteType, appI
         return structuredReturn(true, 200, 'User authorized apps batch deleted successfully')
     } catch (error) {
         return repoErrorHandler(error, 'repo/apps', 'Error when batch deleting user authorized apps')
+    }
+}
+
+export const batchDeleteConsentsByApp = async (subjectType: SubjectType, appId: string) => {
+    logger.debug('repo/apps', 'Batch deleting consents by app', { appId })
+
+    try {
+        switch (subjectType) {
+            case 'user': {
+                const deleteResult = await db.userAuthorizedApp.deleteMany({
+                    where: {
+                        appId
+                    }
+                })
+                logger.debug('repo/apps', 'User consents batch deleted successfully', { deleteResult })
+                return structuredReturn(true, 200, 'User consents batch deleted successfully', {
+                    deleted: deleteResult.count
+                })
+            }
+            case 'profile': {
+                const deleteResult = await db.profileAuthorizedApp.deleteMany({
+                    where: {
+                        appId
+                    }
+                })
+                logger.debug('repo/apps', 'Profile consents batch deleted successfully', { deleteResult })
+                return structuredReturn(true, 200, 'Profile consents batch deleted successfully', {
+                    deleted: deleteResult.count
+                })
+            }
+            default:
+                return structuredReturn(false, 400, 'Invalid subject type')
+        }
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/apps', 'Error when batch deleting consents by app')
     }
 }

@@ -121,17 +121,19 @@ export const CacheKey = {
         transfer: { lock: defineCacheKey('app:id:{appId}:transfer:lock') },
         /** 签名 nonce 防重放（SET NX + TTL） */
         signatureNonce: { lock: defineCacheKey('app:id:{appId}:signature:{appNonce}:{signature}:lock') },
-        ticket: {
-            redeem: { lock: defineCacheKey('app:id:{appId}:ticket:{ticket}:redeem:lock') }
-        },
-        profile: {
+        oauth: {
+            ticket: {
+                redeem: { lock: defineCacheKey('app:id:{appId}:ticket:{ticket}:redeem:lock') }
+            },
             pairwise: {
                 create: { lock: defineCacheKey('app:id:{appId}:{subjectType}:id:{subjectId}:pairwise:create:lock') }
             },
             introspect: {
                 create: { lock: defineCacheKey('app:id:{appId}:{subjectType}:id:{subjectId}:introspect:create:lock') }
             }
-        }
+        },
+        /** 相关Subject是否已授权相关App */
+        subjectAuthorized: defineCacheKey('app:id:{appId}:{subjectType}:id:{subjectId}:authorized')
     },
 
     pairwise: {

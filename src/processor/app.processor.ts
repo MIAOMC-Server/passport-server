@@ -1,5 +1,5 @@
 import { buildCacheKey } from '@passport-types/cache.type'
-import { countAppListByUser } from '@repo/apps.repo'
+import { countAppListByUser } from '@repo/app.repo'
 import {
     createApp,
     CreateAppParams,
@@ -7,7 +7,7 @@ import {
     isAppBelongToUser,
     removeApp,
     transferAppOwnership
-} from '@service/apps.service'
+} from '@service/app.service'
 import { verifyPasswd } from '@service/auth.service'
 import { sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { SessionData } from '@service/session.service'

@@ -1,22 +1,7 @@
-import {
-    processAppCreate,
-    processAppDelete,
-    processAppIntrospectRedeem,
-    processAppTicketInitialization,
-    processAppTicketRedemption,
-    processAppTransfer
-} from '@processor/app.processor'
-import { UpdateAppParams } from '@repo/apps.repo'
-import {
-    AppCreateRequest,
-    AppDeleteRequest,
-    AppEditRequest,
-    AppInitializeTicketRequest,
-    AppPairwiseResolveMaskRequest,
-    AppReadTicketQuery,
-    AppRedeemTicketRequest,
-    AppTransferRequest
-} from '@schema/app.schema'
+import { AppScope } from '@passport-types/appScopes.type'
+import { processAppCreate, processAppDelete, processAppTransfer } from '@processor/app.processor'
+import { UpdateAppParams } from '@repo/app.repo'
+import { AppCreateRequest, AppDeleteRequest, AppEditRequest, AppTransferRequest } from '@schema/app.schema'
 import {
     CreateAppParams,
     editApp,
@@ -24,118 +9,12 @@ import {
     findAppListByUser,
     isAppBelongToUser,
     rotateAppSecret
-} from '@service/apps.service'
-import { findRealEmailByPairwiseId } from '@service/pairwise.service'
-import { PassportGuard } from '@service/passportguard.service'
-import { findTicket } from '@service/ticket.service'
+} from '@service/app.service'
+import { AppIdentityScopeHelper } from '@util/appScopeHelper.util'
 import { normalizeCallbackUrls, structuredResponse } from '@util/common.util'
 import { controllerErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
-import { AppScopes, verifyAppScopes } from '@util/appScopeHelper.util'
 import { FastifyReply, FastifyRequest } from 'fastify'
-
-export const InitializeAppTicketHandler = async (
-    req: FastifyRequest<{ Body: AppInitializeTicketRequest }>,
-    reply: FastifyReply
-) => {
-    logger.debug('controller/app', 'Initializing app ticket', { url: req.url, method: req.method })
-    try {
-        const { id } = req.app!
-        const { redirect_url } = req.body
-
-        if (!id) {
-            logger.warn('controller/app', 'App ID is missing in request context')
-            PassportGuard.count('app.request.unauthorized')
-            return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
-        }
-
-        if (!redirect_url) {
-            logger.warn('controller/app', 'Redirect URL is missing in request body')
-            return reply.status(400).send(structuredResponse(false, 400, 'Redirect URL is required'))
-        }
-
-        const processResult = await processAppTicketInitialization(id, redirect_url)
-
-        if (!processResult.status || !processResult.data)
-            return reply
-                .status(processResult.code || 500)
-                .send(structuredResponse(false, 500, 'Error initializing app ticket'))
-
-        return reply
-            .status(200)
-            .send(structuredResponse(true, 200, 'App ticket initialized successfully', processResult.data))
-    } catch (error) {
-        return controllerErrorHandler(error, 'controller/app', 'Error initializing app ticket', reply)
-    }
-}
-
-export const RedeemAppTicketHandler = async (
-    req: FastifyRequest<{ Body: AppRedeemTicketRequest }>,
-    reply: FastifyReply
-) => {
-    logger.debug('controller/app', 'Redeeming app ticket', { url: req.url, method: req.method })
-    try {
-        const { id } = req.app!
-        const { ticket } = req.body
-
-        if (!id) {
-            logger.warn('controller/app', 'App ID is missing in request context')
-            PassportGuard.count('app.request.unauthorized')
-            return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
-        }
-
-        if (!ticket) {
-            logger.warn('controller/app', 'Ticket is missing in request body')
-            return reply.status(400).send(structuredResponse(false, 400, 'Ticket is required'))
-        }
-
-        const processResult = await processAppTicketRedemption(ticket, id)
-
-        if (!processResult.status || !processResult.data)
-            return reply
-                .status(processResult.code)
-                .send(
-                    structuredResponse(false, processResult.code, processResult.message || 'Error redeeming app ticket')
-                )
-
-        return reply
-            .status(200)
-            .send(structuredResponse(true, 200, 'App ticket redeemed successfully', processResult.data))
-    } catch (error) {
-        return controllerErrorHandler(error, 'controller/app', 'Error redeeming app ticket', reply)
-    }
-}
-
-export const appIntrospectRedeemHandler = async (req: FastifyRequest, reply: FastifyReply) => {
-    logger.debug('controller/app', 'Introspecting app ticket', { url: req.url, method: req.method })
-
-    const { id } = req.app!
-    const { token: itToken, data: itData } = req.introspect || {}
-
-    if (!id || !itToken || !itData) {
-        PassportGuard.count('app.request.unauthorized')
-
-        return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
-    }
-
-    try {
-        const processResult = await processAppIntrospectRedeem(itToken, id)
-        if (!processResult.status || !processResult.data) {
-            return reply
-                .status(processResult.code || 500)
-                .send(structuredResponse(false, processResult.code || 500, processResult.message))
-        }
-
-        const { introspectData, requiredData } = processResult.data
-
-        // 检查通过 返回 Introspect TokenData 和基于 scope 的 requiredData
-        return reply
-            .status(200)
-            .send(structuredResponse(true, 200, 'Introspect token is valid', { introspectData, requiredData }))
-    } catch (error) {
-        return controllerErrorHandler(error, 'controller/app', 'Error introspecting app ticket', reply)
-    }
-}
 
 export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequest }>, reply: FastifyReply) => {
     logger.debug('controller/app', 'Creating app', { url: req.url, method: req.method })
@@ -147,10 +26,10 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
     if (!req.body.name || !req.body.url || !req.body.description)
         return reply.status(400).send(structuredResponse(false, 400, 'Name, URL and Description are required'))
 
-    const verifyScopesResult = verifyAppScopes(req.body.scopes as AppScopes[])
+    const verifyScopesResult = AppIdentityScopeHelper.verify(req.body.scopes)
     if (!verifyScopesResult) return reply.status(400).send(structuredResponse(false, 400, 'Invalid scopes provided'))
 
-    const appScopes = (req.body.scopes as AppScopes[]) || []
+    const appScopes = (req.body.scopes as AppScope[]) || []
 
     const callbackUrls = req.body.callback_urls || []
 
@@ -179,47 +58,6 @@ export const createAppHandler = async (req: FastifyRequest<{ Body: AppCreateRequ
     }
 }
 
-// 该函数不需要验证与用户的关系，仅为一次性登录凭证的查询接口，用于查询 App 信息和授权内容。
-export const readAppTicketHandler = async (
-    req: FastifyRequest<{ Querystring: AppReadTicketQuery }>,
-    reply: FastifyReply
-) => {
-    logger.debug('controller/app', 'Reading app info via ticket', { url: req.url, method: req.method })
-
-    const { ticket } = req.query
-    if (!ticket) return reply.status(400).send(structuredResponse(false, 400, 'Ticket is required'))
-
-    try {
-        const ticketResult = await findTicket(ticket)
-        if (!ticketResult.status || !ticketResult.data)
-            return reply
-                .status(ticketResult.code || 404)
-                .send(structuredResponse(false, ticketResult.code || 404, ticketResult.message || 'Ticket not found'))
-
-        const appId = ticketResult.data.appId
-        const appResult = await findApp(appId)
-        if (!appResult.status || !appResult.data)
-            return reply
-                .status(appResult.code || 404)
-                .send(structuredResponse(false, appResult.code || 404, appResult.message || 'App not found'))
-
-        const safeApp = {
-            id: appResult.data.id,
-            name: appResult.data.name,
-            appUrl: appResult.data.appUrl,
-            description: appResult.data.description,
-            appIcon: appResult.data.appIcon,
-            scopes: appResult.data.scopes
-        } satisfies Partial<typeof appResult.data>
-
-        return reply
-            .status(200)
-            .send(structuredResponse(true, 200, 'App info retrieved successfully', { app: safeApp }))
-    } catch (error) {
-        return controllerErrorHandler(error, 'controller/app', 'Error reading app info via ticket', reply)
-    }
-}
-
 export const listAppHandler = async (req: FastifyRequest, reply: FastifyReply) => {
     logger.debug('controller/app', 'Listing apps', { url: req.url, method: req.method })
 
@@ -240,42 +78,6 @@ export const listAppHandler = async (req: FastifyRequest, reply: FastifyReply) =
             .send(structuredResponse(true, 200, 'Apps listed successfully', { apps: findResult.data }))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/app', 'Error listing apps', reply)
-    }
-}
-
-export const appPairwiseResolveMaskHandler = async (
-    req: FastifyRequest<{ Querystring: AppPairwiseResolveMaskRequest }>,
-    reply: FastifyReply
-) => {
-    logger.debug('controller/app', 'Resolving pairwise identifier mask')
-    if (!req.app || !req.app.id) return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
-    if (!req.query.pairwise_id) return reply.status(400).send(structuredResponse(false, 400, 'Pairwise ID is required'))
-
-    try {
-        const resolveResult = await findRealEmailByPairwiseId(req.query.pairwise_id)
-
-        if (!resolveResult.status || !resolveResult.data)
-            return reply
-                .status(resolveResult.code || 404)
-                .send(structuredResponse(false, resolveResult.code || 404, resolveResult.message || 'Mask not found'))
-
-        const resolveData = resolveResult.data
-
-        // Ensure the pairwise belongs to the requesting app
-        if (resolveData.appId !== req.app!.id) {
-            logger.warn('controller/app', 'App attempted to resolve a pairwise that belongs to another app', {
-                requesterApp: req.app!.id,
-                pairwiseAppId: resolveData.appId,
-                pairwiseId: req.query.pairwise_id
-            })
-            return reply.status(403).send(structuredResponse(false, 403, 'Request Unauthorized!'))
-        }
-
-        return reply
-            .status(200)
-            .send(structuredResponse(true, 200, 'Real email resolved successfully', { email: resolveData.realEmail }))
-    } catch (error) {
-        return controllerErrorHandler(error, 'controller/app', 'Error resolving pairwise identifier mask', reply)
     }
 }
 

@@ -1,5 +1,5 @@
 import { appAuthHeaderSchema } from '@schema/app.schema'
-import { verifyAppSignature } from '@service/apps.service'
+import { verifyAppSignature } from '@service/app.service'
 import { convertToNumber, currentTimestamp, structuredResponse } from '@util/common.util'
 import { logger } from '@util/logger.util'
 import { FastifyReply, FastifyRequest } from 'fastify'

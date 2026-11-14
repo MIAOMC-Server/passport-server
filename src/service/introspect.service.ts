@@ -2,7 +2,7 @@ import { Player, SubjectType } from '@generated/prisma/browser'
 import { AppScope, RequiredIdentityDataShape } from '@passport-types/appScopes.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
-import { findApp } from '@service/apps.service'
+import { findApp } from '@service/app.service'
 import { AuditService } from '@service/audit.service'
 import { ensurePairwiseIdentifier } from '@service/pairwise.service'
 import { findProfileWithPlayer } from '@service/profile.service'
@@ -30,7 +30,7 @@ export interface IntrospectTokenData {
     subjectId: string
     subjectName: string
 
-    requiredData: RequiredIdentityDataShape
+    requiredData?: RequiredIdentityDataShape
 
     metaData: {
         pairwised: boolean
@@ -46,7 +46,7 @@ export interface IntrospectTokenData {
         firstPartyApp: boolean
 
         associatedPlayer?: Pick<Player, 'uuid' | 'playerName' | 'role'>
-        requiredDataLastUpdatedAt?: Date
+        requiredDataLastUpdatedAt?: number
     }
 }
 
@@ -54,7 +54,7 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
     logger.debug('service/introspect', 'Creating introspect token', { appId, subjectId })
 
     // 操作上锁
-    const lockKey = buildCacheKey('app.profile.introspect.create.lock', { appId, subjectType, subjectId })
+    const lockKey = buildCacheKey('app.oauth.introspect.create.lock', { appId, subjectType, subjectId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(
         lockKey,

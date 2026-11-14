@@ -1,6 +1,6 @@
 import { processReadUserAuthorizations, processUserRevokeAuthorizedApp } from '@processor/user.processor'
 import { userRevokeAuthorizedAppRequestSchema } from '@schema/user.schema'
-import { findProfileAuthorizedList, findUserAuthorizedList, revokeAppAuthorization } from '@service/apps.service'
+import { findProfileAuthorizedList, findUserAuthorizedList, revokeAppAuthorization } from '@service/app.service'
 import { AuditService } from '@service/audit.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { findProfile, findProfileListByUser } from '@service/profile.service'

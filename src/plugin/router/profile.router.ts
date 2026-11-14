@@ -1,20 +1,14 @@
 import {
     changePrimaryProfileHandler,
     fetchProfileHandler,
-    fetchProfileListHandler,
-    profileAuthorizeAppHandler,
-    selectProfileFetchListHandler,
-    selectProfileHandler
+    fetchProfileListHandler
 } from '@controller/profile.controller'
 import { sessionHook } from '@plugin/hook/session.hook'
 import { sessionPrimaryGuardHook } from '@plugin/hook/sessionPrimaryGuard.hook'
 import { sessionRequiredHook } from '@plugin/hook/sessionRequired.hook'
 import {
-    profileAuthorizeAppRequestSchema,
     profileChangePrimaryRequestSchema,
-    profileIdParamsSchema,
-    profileSelectFetchListRequestSchema,
-    profileSelectRequestSchema
+    profileIdParamsSchema
 } from '@schema/profile.schema'
 import { FastifyInstance, FastifyPluginOptions } from 'fastify'
 import { ZodTypeProvider } from 'fastify-type-provider-zod'
@@ -23,7 +17,7 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod'
 export const profileRouter = async (fastify: FastifyInstance, _options: FastifyPluginOptions) => {
     const router = fastify.withTypeProvider<ZodTypeProvider>()
 
-    // [用户界面路由] Profile 管理和选择路由
+    // [用户界面路由] Profile 管理路由
 
     router.addHook('preHandler', sessionHook)
     router.addHook('preHandler', sessionRequiredHook)
@@ -41,14 +35,4 @@ export const profileRouter = async (fastify: FastifyInstance, _options: FastifyP
             changePrimaryProfileHandler
         )
     })
-
-    // Profile 选择接口，需要提供 Ticket
-    router.post('/select', { schema: { body: profileSelectRequestSchema } }, selectProfileHandler)
-    router.get(
-        '/select/fetch-list',
-        { schema: { querystring: profileSelectFetchListRequestSchema } },
-        selectProfileFetchListHandler
-    )
-    // Profile 授权 App 接口
-    router.post('/authorize', { schema: { body: profileAuthorizeAppRequestSchema } }, profileAuthorizeAppHandler)
 }

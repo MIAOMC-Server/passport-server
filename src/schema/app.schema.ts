@@ -13,7 +13,7 @@ export const appRedeemTicketRequestSchema = z.object({
 export type AppRedeemTicketRequest = z.infer<typeof appRedeemTicketRequestSchema>
 
 export const appCreateRequestSchema = z.object({
-    subject_type: z.enum(['USER', 'PROFILE']),
+    subject_type: z.enum(['user', 'profile']),
     name: z.string().min(1).max(100),
     description: z.string().min(1).max(500),
     url: z.url(),
@@ -45,7 +45,8 @@ export const appEditRequestSchema = z.object({
             description: z.string().min(1).max(500).optional(),
             icon_url: z.url().optional(),
             app_url: z.url().optional(),
-            callback_urls: z.array(z.url()).max(20).optional()
+            callback_urls: z.array(z.url()).max(20).optional(),
+            scope: z.string().max(64).optional()
         })
         .refine((obj) => Object.keys(obj).length > 0, {
             message: 'app_patch must contain at least one field'

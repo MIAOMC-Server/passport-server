@@ -57,7 +57,7 @@ export const introspectHook = async (req: FastifyRequest<{ Headers: IntrospectHe
     }
 
     // 如果introspect token过期则清除introspect token
-    if (currentTimestamp() > data.expiredAt) {
+    if (currentTimestamp() > data.metaData.expiredAt) {
         await revokeIntrospect(introspectToken)
         return reply.code(400).send(structuredResponse(false, 400, 'Invalid arguments'))
     }
