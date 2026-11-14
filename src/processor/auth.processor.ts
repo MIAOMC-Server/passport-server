@@ -205,6 +205,14 @@ export const processUserLogin = async (identifier: 'email' | 'username', value: 
         }
 
         void recordUserLastLogin(userData.id)
+
+        // 审计信息，用户登录成功
+        AuditService.recordAudit({
+            action: 'user.account.login.success',
+            details: {
+                userId: userData.id
+            }
+        })
         return structuredReturn(true, 200, 'User logged in successfully', sessionResult.data)
     } catch (error) {
         return serviceErrorHandler(error, 'processor/auth', 'Error processing user login')

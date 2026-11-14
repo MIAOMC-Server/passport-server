@@ -363,7 +363,7 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
         switch (ticketData.subjectType) {
             case 'user': {
                 const result = await fetchUserSubject(ticketData.appId, sessionData)
-                if (!result.status || !result.data) return result
+                if (!result.status || !result.data) return { ...result, data: undefined }
                 finalResult = {
                     subjectType: 'user',
                     appInfo,
@@ -373,7 +373,7 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
             }
             case 'profile': {
                 const result = await fetchProfileSubjects(ticketData.appId, sessionData)
-                if (!result.status || !result.data) return result
+                if (!result.status || !result.data) return { ...result, data: undefined }
 
                 finalResult = {
                     subjectType: 'profile',

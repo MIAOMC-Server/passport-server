@@ -49,4 +49,8 @@ export const mainRouter = (app: FastifyInstance, _options: FastifyPluginOptions)
 
         return reply.status(normalizedCode).send(structuredResponse(false, normalizedCode as 400 | 500, message))
     })
+
+    app.setNotFoundHandler(async (_request, reply) => {
+        reply.status(404).send(structuredResponse(false, 404, 'Not Found'))
+    })
 }
