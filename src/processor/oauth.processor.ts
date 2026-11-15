@@ -3,6 +3,7 @@ import { AppScope, RequiredIdentityDataShape } from '@passport-types/appScopes.t
 import { buildCacheKey } from '@passport-types/cache.type'
 import { processIntrospectGeneration } from '@processor/introspect.processor'
 import { processListAvailableProfiles, processProfileAvailabilityCheck } from '@processor/profile.processor'
+import { OAuthIntrospectRequireRequest } from '@schema/oauth.schema'
 import {
     areProfilesAuthorizedThisApp,
     authorizeApp,
@@ -92,7 +93,7 @@ export const processAppTicketInitialization = async (appId: string, redirectUrl:
  * @description 用于处理 Subject Consent 逻辑（标记用户授权 App 的信息获取权限），包括 User Consent 和 Profile Consent
  */
 export const processSubjectConsent = async (ticket: string, subjectId: string, sessionData: SessionData) => {
-    logger.debug('processor/oauth', 'Processing subject OAuth', { ticket, subjectId, sessionData })
+    logger.debug('processor/oauth', 'Processing subject OAuth', { ticket, subjectId })
 
     // 添加全局上下文，方便后续的审计记录
     ContextService.setGlobalContext({ userId: sessionData.userId })
@@ -135,14 +136,8 @@ export const processSubjectConsent = async (ticket: string, subjectId: string, s
     const processProfileConsent = async (profileId: string, appId: string, sessionData: SessionData) => {
         // Profile 授权通用前置检查：Profile 是否属于当前用户
         const belongingCheckResult = await processProfileAvailabilityCheck(sessionData, profileId)
-        if (!belongingCheckResult.status || !belongingCheckResult.data)
-            return structuredReturn(
-                false,
-                belongingCheckResult.code || 500,
-                belongingCheckResult.message || 'Error checking profile availability'
-            )
 
-        if (belongingCheckResult.data.ultraVires) {
+        if (belongingCheckResult.data && belongingCheckResult.data.ultraVires) {
             PassportGuard.count('user.profile.oauth.authThatNotBelongToUser')
             // 审计行为
             AuditService.recordSecurityLog({
@@ -151,6 +146,13 @@ export const processSubjectConsent = async (ticket: string, subjectId: string, s
             })
             return structuredReturn(false, 403, 'You can only authorize apps for your own profiles')
         }
+
+        if (!belongingCheckResult.status || !belongingCheckResult.data)
+            return structuredReturn(
+                false,
+                belongingCheckResult.code || 500,
+                belongingCheckResult.message || 'Error checking profile availability'
+            )
 
         // 检查是否已经授权过
         const isAlreadyAuthorized = await isProfileAuthorizedThisApp(profileId, appId)
@@ -427,14 +429,7 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
     const processProfileAuthorize = async (ticketData: TicketData, sessionData: SessionData, subjectId: string) => {
         // 检查 当前 Profile 是否允许被授权
         const profileCheckResult = await processProfileAvailabilityCheck(sessionData, subjectId)
-        if (!profileCheckResult.status || !profileCheckResult.data)
-            return structuredReturn(
-                false,
-                profileCheckResult.code || 500,
-                profileCheckResult.message || 'Error checking profile availability'
-            )
-
-        if (profileCheckResult.data.ultraVires) {
+        if (profileCheckResult.data && profileCheckResult.data.ultraVires) {
             PassportGuard.count('user.profile.oauth.authThatNotBelongToUser')
             AuditService.recordSecurityLog({
                 action: 'security.dangerouslyRequest.user.profile.oauth.authThatNotBelongToUser',
@@ -446,6 +441,13 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
             })
             return structuredReturn(false, 403, 'You can only authorize apps for your own profiles')
         }
+
+        if (!profileCheckResult.status || !profileCheckResult.data)
+            return structuredReturn(
+                false,
+                profileCheckResult.code || 500,
+                profileCheckResult.message || 'Error checking profile availability'
+            )
 
         return structuredReturn(true, 200, 'Profile authorized successfully', { authorized: true })
     }
@@ -578,8 +580,9 @@ const processResolveRequiredData = async (introspectData: IntrospectTokenData) =
 
     try {
         // 获取 App 申请的 Scope
-        const scopes =
-            (introspectData.appScope satisfies AppScope[]) || (['passport:identity:none'] satisfies AppScope[])
+        // 先 normalize
+        const normalizedScopes = AppIdentityScopeHelper.normalize(introspectData.appScope)
+        const scopes: AppScope[] = normalizedScopes
 
         // 获取 App Required Data
         let requiredData
@@ -720,7 +723,10 @@ export const processAppIntrospectRedeem = async (it: string, appId: string) => {
             }
 
             // 如果缓存时间存在，但 requiredData 不存在，则需要重新解析 requiredData
-            if (!introspectData.requiredData && !introspectData.appScope.includes('passport:identity:none')) {
+            if (
+                !introspectData.requiredData &&
+                !introspectData.appScope.includes('passport:identity:none' satisfies AppScope)
+            ) {
                 needUpdateRequiredData = true
             }
         } else {
@@ -775,7 +781,7 @@ export const processAppIntrospectRedeem = async (it: string, appId: string) => {
     }
 }
 
-type RequiredData = 'email' | 'real_id'
+type RequiredData = OAuthIntrospectRequireRequest['required']
 export const processAppIntrospectRequire = async (it: string, appId: string, requiredClaims: RequiredData) => {
     logger.debug('processor/app', 'Processing app introspect require', {
         introspectToken: it.slice(0, 10) + '...',
