@@ -40,11 +40,16 @@ class AppIdentityScopeHelperClass {
             return 'passport:identity:none'
         })() as IdentityScope
 
-        const extensions = list.filter((s): s is IdentityScope =>
-            (this.extensionScopes as readonly string[]).includes(s)
-        )
+        const extensions = (this.extensionScopes as readonly IdentityScope[]).filter((s) => list.includes(s))
 
         return [baseScope, ...extensions]
+    }
+
+    public isEqual(scopesA?: unknown, scopesB?: unknown): boolean {
+        const normA = this.normalize(scopesA)
+        const normB = this.normalize(scopesB)
+        if (normA.length !== normB.length) return false
+        return normA.every((s, i) => s === normB[i])
     }
 
     public verify(scopes?: unknown): boolean {

@@ -1,5 +1,5 @@
 import { PlayerRole } from '@generated/prisma/enums'
-import { AppScope, RequiredIdentityDataShape } from '@passport-types/appScopes.type'
+import { AppScope, RequiredIdentityDataShape, ScopeRequired } from '@passport-types/appScopes.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { processIntrospectGeneration } from '@processor/introspect.processor'
 import { processListAvailableProfiles, processProfileAvailabilityCheck } from '@processor/profile.processor'
@@ -238,6 +238,15 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
     const fetchUserSubject = async (appId: string, sessionData: SessionData) => {
         const userId = sessionData.userId
 
+        // 非 Primary Session 拦截，并回空
+        if (!sessionData.isPrimary)
+            return structuredReturn(
+                false,
+                403,
+                'Non-primary sessions cannot fetch user subjects, please elevate your session first',
+                { needElevation: true }
+            )
+
         const isAlreadyConsented = await isUserAuthorizedThisApp(userId, appId)
         if (!isAlreadyConsented.status || isAlreadyConsented.data === undefined)
             return structuredReturn(false, 500, 'Error checking user authorization status')
@@ -365,12 +374,15 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
         switch (ticketData.subjectType) {
             case 'user': {
                 const result = await fetchUserSubject(ticketData.appId, sessionData)
+                if (result.data && 'needElevation' in result.data) return result
                 if (!result.status || !result.data) return { ...result, data: undefined }
+
                 finalResult = {
                     subjectType: 'user',
                     appInfo,
                     subject: result.data
                 }
+
                 break
             }
             case 'profile': {
@@ -422,6 +434,11 @@ export const processSubjectAuthorize = async (ticket: string, subjectId: string,
             })
             return structuredReturn(false, 403, 'You can only authorize apps for your own user account')
         }
+
+        if (!sessionData.isPrimary)
+            return structuredReturn(false, 403, 'Non-primary sessions cannot authorize apps for user accounts', {
+                authorized: false
+            })
 
         return structuredReturn(true, 200, 'Authorized successfully', { authorized: true })
     }
@@ -608,15 +625,31 @@ const processResolveRequiredData = async (introspectData: IntrospectTokenData) =
                 const userData = findUserResult.data
                 const userProfiles = findProfilesResult.data
 
-                const requiredProfiles = userProfiles.map((profile) => ({
-                    status: profile.status,
-                    isPrimary: profile.isPrimary,
-                    player: {
-                        name: profile.player?.playerName ? profile.player?.playerName : 'Unknown Player',
-                        role: profile.player?.role ? profile.player?.role : PlayerRole.member,
-                        uuid: profile.player?.uuid ? profile.player?.uuid : 'Unknown UUID'
+                const requiredProfiles: ScopeRequired<'passport:identity:full:user'>['profiles'] = []
+
+                userProfiles.forEach((profile) => {
+                    if (!profile.player || !profile.player.playerName || !profile.player.uuid || !profile.player.role) {
+                        AuditService.recordAudit({
+                            action: 'system.process.error',
+                            details: {
+                                type: 'dataInconsistency',
+                                scope: 'processor.app.resolveRequiredData',
+                                errorMessage: `Profile ${profile} has no associated player data`
+                            }
+                        })
+                        return
                     }
-                }))
+
+                    requiredProfiles.push({
+                        status: profile.status,
+                        isPrimary: profile.isPrimary,
+                        player: {
+                            name: profile.player.playerName,
+                            role: profile.player.role,
+                            uuid: profile.player.uuid
+                        }
+                    })
+                })
 
                 const fullData = {
                     status: userData.status,

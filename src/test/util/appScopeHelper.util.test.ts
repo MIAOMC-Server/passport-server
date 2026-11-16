@@ -49,6 +49,40 @@ describe('AppIdentityScopeHelper', () => {
                 'passport:identity:real_id'
             ])
         })
+
+        it('should sort extensions deterministically regardless of input order', () => {
+            const inputOrder1 = ['passport:identity:real_id', 'passport:identity:basic', 'passport:identity:email']
+            const inputOrder2 = ['passport:identity:email', 'passport:identity:real_id', 'passport:identity:basic']
+            const expected = ['passport:identity:basic', 'passport:identity:email', 'passport:identity:real_id']
+            expect(AppIdentityScopeHelper.normalize(inputOrder1)).toEqual(expected)
+            expect(AppIdentityScopeHelper.normalize(inputOrder2)).toEqual(expected)
+        })
+    })
+
+    describe('isEqual', () => {
+        it('should return true for identical scopes in different order or with suffixes', () => {
+            expect(
+                AppIdentityScopeHelper.isEqual(
+                    ['passport:identity:basic', 'passport:identity:email'],
+                    ['passport:identity:email', 'passport:identity:basic:user']
+                )
+            ).toBe(true)
+        })
+
+        it('should return true when both resolve to none', () => {
+            expect(AppIdentityScopeHelper.isEqual([], undefined)).toBe(true)
+            expect(AppIdentityScopeHelper.isEqual(['invalid:scope'], ['another:invalid'])).toBe(true)
+        })
+
+        it('should return false when scopes differ', () => {
+            expect(AppIdentityScopeHelper.isEqual(['passport:identity:basic'], ['passport:identity:full'])).toBe(false)
+            expect(
+                AppIdentityScopeHelper.isEqual(
+                    ['passport:identity:basic'],
+                    ['passport:identity:basic', 'passport:identity:email']
+                )
+            ).toBe(false)
+        })
     })
 
     describe('verify', () => {

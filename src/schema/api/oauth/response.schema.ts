@@ -50,13 +50,25 @@ export const profileSubjectItemSchema = z.object({
     })
 })
 
-export const oauthSubjectsResponseSchema = z.object({
+export const oauthSubjectsSuccessResponseSchema = z.object({
     subject_type: z.enum(['user', 'profile']),
     app_info: oauthSubjectAppInfoSchema,
     subject: userSubjectItemSchema.optional(),
     subjects: z.array(profileSubjectItemSchema).optional()
 })
 
+export const oauthSubjectsElevationResponseSchema = z.object({
+    need_elevation: z.boolean()
+})
+
+export const oauthSubjectsResponseSchema = z.union([
+    oauthSubjectsSuccessResponseSchema,
+    oauthSubjectsElevationResponseSchema,
+    userSubjectItemSchema
+])
+
+export type OAuthSubjectsSuccessResponse = z.infer<typeof oauthSubjectsSuccessResponseSchema>
+export type OAuthSubjectsElevationResponse = z.infer<typeof oauthSubjectsElevationResponseSchema>
 export type OAuthSubjectsResponse = z.infer<typeof oauthSubjectsResponseSchema>
 
 // ============================================================

@@ -73,21 +73,6 @@ export const processListAvailableProfiles = async (sessionData: SessionData) => 
         if (!findProfileListResult.status || !findProfileListResult.data)
             return structuredReturn(false, findProfileListResult.code, findProfileListResult.message)
 
-        // 理论上每个用户至少有一个 Profile，除非数据库数据异常
-        if (findProfileListResult.data.length < 1) {
-            AuditService.recordAudit({
-                action: 'system.process.error',
-                details: {
-                    type: 'dataInconsistency',
-                    scope: 'processor/profile.processListAvailableProfiles',
-                    errorMessage: 'User has no associated profiles, but is a Primary Session'
-                },
-                userId: sessionData.userId
-            })
-
-            return structuredReturn(false, 500, 'Data inconsistency: User has no associated profiles')
-        }
-
         return structuredReturn(true, 200, 'Available profiles fetched successfully', {
             isPrimary: true,
             profiles: findProfileListResult.data satisfies ProfileWithPlayer[]

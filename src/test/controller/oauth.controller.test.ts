@@ -18,8 +18,9 @@ import {
     oauthIntrospectRedeemResponseSchema,
     OAuthIntrospectRequireResponse,
     oauthIntrospectRequireResponseSchema,
+    oauthSubjectsElevationResponseSchema,
     OAuthSubjectsResponse,
-    oauthSubjectsResponseSchema,
+    oauthSubjectsSuccessResponseSchema,
     OAuthTicketGenerateResponse,
     oauthTicketGenerateResponseSchema,
     OAuthTicketRedeemResponse,
@@ -262,7 +263,7 @@ describe('oauth.controller response contract test', () => {
             expect(reply.status).toHaveBeenCalledWith(200)
             expect(reply.payload.status).toBe(true)
 
-            const parsed = oauthSubjectsResponseSchema.strict().safeParse(reply.payload.data)
+            const parsed = oauthSubjectsSuccessResponseSchema.strict().safeParse(reply.payload.data)
             expect(parsed.success).toBe(true)
             expect(reply.payload.data).toEqual({
                 subject_type: 'profile',
@@ -322,7 +323,7 @@ describe('oauth.controller response contract test', () => {
             expect(reply.status).toHaveBeenCalledWith(200)
             expect(reply.payload.status).toBe(true)
 
-            const parsed = oauthSubjectsResponseSchema.strict().safeParse(reply.payload.data)
+            const parsed = oauthSubjectsSuccessResponseSchema.strict().safeParse(reply.payload.data)
             expect(parsed.success).toBe(true)
             expect(reply.payload.data).toEqual({
                 subject_type: 'user',
@@ -340,6 +341,34 @@ describe('oauth.controller response contract test', () => {
                     already_consented: true
                 }
             })
+        })
+
+        it('returns 403 with need_elevation: true when session is non-primary for user mode', async () => {
+            ;(oauthProcessor.processSubjectFetch as jest.Mock).mockResolvedValueOnce(
+                structuredReturn(
+                    false,
+                    403,
+                    'Non-primary sessions cannot fetch user subjects, please elevate your session first',
+                    { needElevation: true }
+                )
+            )
+
+            const req: any = {
+                url: '/api/v1/oauth/subjects',
+                method: 'GET',
+                session: { data: { userId: 'user-1', isPrimary: false } },
+                query: { ticket: 'valid-ticket' }
+            }
+            const reply = createMockReply()
+
+            await fetchOAuthSubjectsHandler(req, reply)
+
+            expect(reply.status).toHaveBeenCalledWith(403)
+            expect(reply.payload.status).toBe(false)
+            expect(reply.payload.data).toEqual({ need_elevation: true })
+
+            const parsed = oauthSubjectsElevationResponseSchema.strict().safeParse(reply.payload.data)
+            expect(parsed.success).toBe(true)
         })
 
         it('returns 400 when ticket is missing', async () => {

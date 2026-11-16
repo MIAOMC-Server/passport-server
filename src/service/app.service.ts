@@ -223,7 +223,20 @@ export const editApp = async (appId: string, updateData: UpdateAppParams, revoke
         const appResult = await readApp(appId)
         if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
 
-        if (updateData.scopes && revokeAllConsent) {
+        const updateResult = await updateApp(appId, updateData)
+
+        if (!updateResult.status) {
+            logger.error('service/apps', 'failed to update app basic info', { appId })
+            return structuredReturn(false, 500, 'Failed to update app basic info')
+        }
+
+        // 先改再撤销
+        const isScopeUpdated = !AppIdentityScopeHelper.isEqual(
+            appResult.data.scopes,
+            updateData.scopes ?? appResult.data.scopes
+        )
+
+        if (updateData.scopes && revokeAllConsent && isScopeUpdated) {
             // 撤销所有关于该 App 的授权
             const cacheKey = buildCacheKey('app.oauth.revokedAllAt', { appId })
             const cacheInsertResult = await cache.insertCache(cacheKey, currentTimestamp(), 60 * 60)
@@ -231,13 +244,6 @@ export const editApp = async (appId: string, updateData: UpdateAppParams, revoke
 
             const batchRevokeConsentsResult = await batchDeleteConsentsByApp(appResult.data.subjectType, appId)
             if (!batchRevokeConsentsResult.status) return structuredReturn(false, 500, 'Failed to revoke user consents')
-        }
-
-        const updateResult = await updateApp(appId, updateData)
-
-        if (!updateResult.status) {
-            logger.error('service/apps', 'failed to update app basic info', { appId })
-            return structuredReturn(false, 500, 'Failed to update app basic info')
         }
 
         return structuredReturn(true, 200, 'App basic info updated successfully')

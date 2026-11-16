@@ -93,9 +93,9 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 | 方法   | 路径                               | 说明                                              | 认证                |
 | ------ | ---------------------------------- | ------------------------------------------------- | ------------------- |
-| `GET`  | `/api/v1/oauth/subjects`           | 网页端：通过 Ticket 获取应用信息及可选主体列表    | ✅ Session          |
-| `POST` | `/api/v1/oauth/consent`            | 网页端：授权应用访问选定主体                      | ✅ Session          |
-| `POST` | `/api/v1/oauth/authorize`          | 网页端：最终确认主体并获取重定向跳转              | ✅ Session          |
+| `GET`  | `/api/v1/oauth/subjects`           | 网页端：通过 Ticket 获取应用信息及可选主体列表    | ✅ Session（User 模式需 Primary Session，否则返回 need_elevation） |
+| `POST` | `/api/v1/oauth/consent`            | 网页端：授权应用访问选定主体                      | ✅ Session                                                        |
+| `POST` | `/api/v1/oauth/authorize`          | 网页端：最终确认主体并获取重定向跳转              | ✅ Session（User 模式需 Primary Session）                         |
 | `POST` | `/api/v1/oauth/ticket/generate`    | 服务端：生成临时 OAuth Ticket                     | ✅ App (HMAC)       |
 | `POST` | `/api/v1/oauth/ticket/redeem`      | 服务端：兑换 Ticket 为 Introspect Token           | ✅ App (HMAC)       |
 | `GET`  | `/api/v1/oauth/introspect/redeem`  | 服务端：验证 Introspect 并换取投影裁剪用户数据    | ✅ App + Introspect |
@@ -338,11 +338,25 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 - **Query**: `{ ticket: string }`
 - **认证**: ✅ Session
-- **返回**: `{ subject_type, app_info, subject?, subjects? }`
-    - `subject_type`: `user` 或 `profile`
-    - `app_info`: `{ id, name, description, app_icon, app_url, scopes }`
-    - `subject`: `user` 模式下的当前用户对象及已授权状态 (`already_consented`)
-    - `subjects`: `profile` 模式下的可用 Profile 列表及各角色的已授权状态 (`already_consented`)
+- **返回**: 
+    - **200 (成功)**: `{ subject_type, app_info, subject?, subjects? }`
+        - `subject_type`: `user` 或 `profile`
+        - `app_info`: `{ id, name, description, app_icon, app_url, scopes }`
+        - `subject`: `user` 模式下的当前用户对象及已授权状态 (`already_consented`)
+        - `subjects`: `profile` 模式下的可用 Profile 列表及各角色的已授权状态 (`already_consented`)
+    - **403 (会话需提权)**: 
+        - 当 Ticket 对应的 `subject_type` 为 `user` 且当前会话为非 Primary Session（次级会话）时，接口将返回 403 状态码并携带提权提示数据：
+          ```json
+          {
+            "status": false,
+            "code": 403,
+            "message": "Non-primary sessions cannot fetch user subjects, please elevate your session first",
+            "data": {
+              "need_elevation": true
+            }
+          }
+          ```
+        - **前端行为说明**: 前端捕获到 `data.need_elevation === true` 时可直接跳转/拉起会话提升（Session Elevation）UI，提示用户提升权限后再行授权。
 
 ### OAuth — 网页端主体授权 `/api/v1/oauth/consent`
 
@@ -354,9 +368,9 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 ### OAuth — 网页端确认授权 `/api/v1/oauth/authorize`
 
 - **Body**: `{ ticket: string, subject_id: string }`
-- **认证**: ✅ Session
+- **认证**: ✅ Session（当 Ticket 对应 `subject_type` 为 `user` 时必须为 ✅ **Primary Session**）
 - **返回**: `{ authorized: true, redirect_to: string }`
-- **说明**: 验证主体归属，生成 Introspect Token 绑定至 Ticket，并更新 Ticket 状态为已处理且允许兑换，返回第三方回调重定向地址。
+- **说明**: 验证主体归属，生成 Introspect Token 绑定至 Ticket，并更新 Ticket 状态为已处理且允许兑换，返回第三方回调重定向地址。非 Primary Session 尝试授权 `user` 级主体将被 403 拒绝。
 
 ### OAuth — Ticket 生成 `/api/v1/oauth/ticket/generate`
 

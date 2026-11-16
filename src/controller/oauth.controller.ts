@@ -194,7 +194,7 @@ export const fetchOAuthSubjectsHandler = async (
         if (!processResult.status || !processResult.data) {
             return reply
                 .status(processResult.code || 500)
-                .send(structuredResponse(false, processResult.code || 500, processResult.message))
+                .send(structuredResponse(false, processResult.code || 500, processResult.message, processResult.data))
         }
 
         return reply
