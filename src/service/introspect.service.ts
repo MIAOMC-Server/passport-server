@@ -91,7 +91,7 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
             appScope: appMetaData.appScope || [],
             subjectType,
             subjectId: finalSubjectId,
-            subjectName: findUserResult.data.username,
+            subjectName: findUserResult.data.displayName || findUserResult.data.username,
             requiredData: null,
             metaData: {
                 pairwised: pairwiseData.enabled,
