@@ -102,7 +102,7 @@ export const processSubjectConsent = async (ticket: string, subjectId: string, s
     // =======================
     // User Consent 逻辑
     // =======================
-    const processUserConsent = async (subjectId: string, userId: string, appId: string) => {
+    const processUserConsent = async (subjectId: string, userId: string, appId: string, sessionData: SessionData) => {
         if (subjectId !== userId) {
             PassportGuard.count('user.oauth.authAppWithOtherUser')
             // 审计行为
@@ -112,6 +112,10 @@ export const processSubjectConsent = async (ticket: string, subjectId: string, s
             })
             return structuredReturn(false, 403, 'You can only authorize apps for your own user account')
         }
+
+        // 检查是否是 Primary Session
+        if (!sessionData.isPrimary)
+            return structuredReturn(false, 403, 'Non-primary sessions cannot authorize apps for user accounts')
 
         // 先检查是否已经授权过
         const isAlreadyAuthorized = await isUserAuthorizedThisApp(userId, appId)
@@ -183,7 +187,7 @@ export const processSubjectConsent = async (ticket: string, subjectId: string, s
 
         switch (ticketData.data.subjectType) {
             case 'user':
-                return await processUserConsent(subjectId, sessionData.userId, ticketData.data.appId)
+                return await processUserConsent(subjectId, sessionData.userId, ticketData.data.appId, sessionData)
             case 'profile':
                 return await processProfileConsent(subjectId, ticketData.data.appId, sessionData)
             default:
