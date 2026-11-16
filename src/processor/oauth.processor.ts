@@ -378,7 +378,7 @@ export const processSubjectFetch = async (ticket: string, sessionData: SessionDa
         switch (ticketData.subjectType) {
             case 'user': {
                 const result = await fetchUserSubject(ticketData.appId, sessionData)
-                if (result.data && 'needElevation' in result.data) return result
+                if (result.data && 'needElevation' in result.data) return { ...result, data: result.data }
                 if (!result.status || !result.data) return { ...result, data: undefined }
 
                 finalResult = {

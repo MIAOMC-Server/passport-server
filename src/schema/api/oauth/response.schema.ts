@@ -50,12 +50,26 @@ export const profileSubjectItemSchema = z.object({
     })
 })
 
-export const oauthSubjectsSuccessResponseSchema = z.object({
-    subject_type: z.enum(['user', 'profile']),
-    app_info: oauthSubjectAppInfoSchema,
-    subject: userSubjectItemSchema.optional(),
-    subjects: z.array(profileSubjectItemSchema).optional()
-})
+export const oauthUserSubjectsSuccessResponseSchema = z
+    .object({
+        subject_type: z.literal('user'),
+        app_info: oauthSubjectAppInfoSchema,
+        subject: userSubjectItemSchema
+    })
+    .strict()
+
+export const oauthProfileSubjectsSuccessResponseSchema = z
+    .object({
+        subject_type: z.literal('profile'),
+        app_info: oauthSubjectAppInfoSchema,
+        subjects: z.array(profileSubjectItemSchema)
+    })
+    .strict()
+
+export const oauthSubjectsSuccessResponseSchema = z.discriminatedUnion('subject_type', [
+    oauthUserSubjectsSuccessResponseSchema,
+    oauthProfileSubjectsSuccessResponseSchema
+])
 
 export const oauthSubjectsElevationResponseSchema = z.object({
     need_elevation: z.boolean()
@@ -63,8 +77,7 @@ export const oauthSubjectsElevationResponseSchema = z.object({
 
 export const oauthSubjectsResponseSchema = z.union([
     oauthSubjectsSuccessResponseSchema,
-    oauthSubjectsElevationResponseSchema,
-    userSubjectItemSchema
+    oauthSubjectsElevationResponseSchema
 ])
 
 export type OAuthSubjectsSuccessResponse = z.infer<typeof oauthSubjectsSuccessResponseSchema>

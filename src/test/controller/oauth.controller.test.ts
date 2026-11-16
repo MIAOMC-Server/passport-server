@@ -263,7 +263,7 @@ describe('oauth.controller response contract test', () => {
             expect(reply.status).toHaveBeenCalledWith(200)
             expect(reply.payload.status).toBe(true)
 
-            const parsed = oauthSubjectsSuccessResponseSchema.strict().safeParse(reply.payload.data)
+            const parsed = oauthSubjectsSuccessResponseSchema.safeParse(reply.payload.data)
             expect(parsed.success).toBe(true)
             expect(reply.payload.data).toEqual({
                 subject_type: 'profile',
@@ -323,7 +323,7 @@ describe('oauth.controller response contract test', () => {
             expect(reply.status).toHaveBeenCalledWith(200)
             expect(reply.payload.status).toBe(true)
 
-            const parsed = oauthSubjectsSuccessResponseSchema.strict().safeParse(reply.payload.data)
+            const parsed = oauthSubjectsSuccessResponseSchema.safeParse(reply.payload.data)
             expect(parsed.success).toBe(true)
             expect(reply.payload.data).toEqual({
                 subject_type: 'user',
