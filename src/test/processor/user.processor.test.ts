@@ -1,3 +1,4 @@
+import { UserGlobalRole } from '@generated/prisma/enums'
 import { processReadUserAuthorizations, processUserRevokeAuthorizedApp } from '@processor/user.processor'
 import { userRevokeAuthorizedAppRequestSchema } from '@schema/user.schema'
 import { findProfileAuthorizedList, findUserAuthorizedList, revokeAppAuthorization } from '@service/app.service'
@@ -62,6 +63,7 @@ describe('User Processor - Authorized Apps & Revocation', () => {
     const mockPrimarySession: SessionData = {
         userId: 'user-1',
         username: 'alice',
+        globalRole: UserGlobalRole.member,
         isPrimary: true,
         createdAt: 1700000000,
         expiredAt: 1700003600,

@@ -1,3 +1,4 @@
+import { UserGlobalRole } from '@generated/prisma/enums'
 import { buildCacheKey, CacheRedisKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { AuditService } from '@service/audit.service'
@@ -23,6 +24,7 @@ const SessionCacheKey = {
 export interface SessionData {
     userId: string
     username: string
+    globalRole: UserGlobalRole
     isPrimary: boolean
     createdAt: number
     expiredAt: number
@@ -115,6 +117,7 @@ export const createSession = async (
         const sessionData: SessionData = {
             userId: user.id,
             username: user.username,
+            globalRole: user.globalRole,
             isPrimary,
             createdAt: current,
             expiredAt: current + SESSION_EXPIRE_SECONDS,

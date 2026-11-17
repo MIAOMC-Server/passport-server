@@ -57,6 +57,7 @@ model User {
   ownedApps          App[]
   profiles           Profile[]
   pairwises          Pairwise[]
+  operatedAuditLogs  AuditLog[]          @relation("AuditLogOperator")
 
   @@index([email], name: "idx_user_email")
   @@index([username], name: "idx_user_username")
@@ -105,6 +106,11 @@ model AuditLog {
   profileId String?  @map("profile_id")
   profile   Profile? @relation(fields: [profileId], references: [id], onDelete: Restrict)
 
+  operator   User?   @relation("AuditLogOperator", fields: [operatorId], references: [id], onDelete: Restrict)
+  operatorId String? @map("operator_id")
+
+  @@index([userId], name: "idx_audit_user_id")
+  @@index([operatorId], name: "idx_audit_operator_id")
   @@map("audit_logs")
 }
 
