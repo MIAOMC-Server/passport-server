@@ -573,3 +573,28 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **PassportGuard**: 安全计数器与评估系统，追踪可疑行为，支持 IP 封禁与 Challenge 质询
 - **Pairwise**: 用户在不同应用中使用不同的匿名标识（Profile ID 一对一映射），保护隐私
 - **签名防重放**: App Hook nonce + signature 组合去重（Redis lock）
+
+---
+
+## 管理员接口 `/api/v1/admin/*`
+
+所有管理员路由统一挂载守卫链：`sessionHook` → `sessionRequiredHook` → `sessionPrimaryGuardHook` → `adminGuardHook`（仅允许 `staff` / `owner` 角色访问，非管理员返回 `404`）。所有写操作自动记录带 `admin.` 前缀和 `operator_id` 的审计日志。
+
+| 方法 | 路径 | 说明 | 权限 / 备注 |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/admin/overview` | 概览统计（用户/Profile/Player/App 数量及状态分布、近 24h 审计与安全事件计数；Redis 缓存 1 小时，支持 `?refresh=true` 强制刷新） | `staff` / `owner` |
+| `GET` | `/api/v1/admin/users` | 分页查询用户（支持 `offset`, `limit`, `search`, `status`, `global_role`, `include_deleted`） | `staff` / `owner` |
+| `GET` | `/api/v1/admin/users/:userId` | 获取用户详情及关联 Profiles、Owned Apps、Authorized Apps | `staff` / `owner` |
+| `PATCH` | `/api/v1/admin/users/:userId/status` | 修改用户状态（`status`, `status_reason`），非 `active` 状态自动撤销全部 Session & Introspect | 不能操作自己或同级/更高级角色 |
+| `PATCH` | `/api/v1/admin/users/:userId/role` | 修改用户全局角色（`global_role`） | 仅 `owner`，不能操作自己或其他 `owner` |
+| `POST` | `/api/v1/admin/users/:userId/revoke-sessions` | 强制撤销目标用户全部 Session 和 Introspect Token | 不能操作自己或同级/更高级角色 |
+| `GET` | `/api/v1/admin/profiles` | 分页查询 Profile（支持 `offset`, `limit`, `user_id`, `status`, `search`, `include_deleted`） | `staff` / `owner` |
+| `PATCH` | `/api/v1/admin/profiles/:profileId/status` | 修改 Profile 状态（`status`, `status_reason`） | 校验所属用户角色层级 |
+| `GET` | `/api/v1/admin/apps` | 分页查询应用（支持 `offset`, `limit`, `search`, `status`, `is_internal`, `owner_id`, `include_deleted`） | `staff` / `owner` |
+| `GET` | `/api/v1/admin/apps/:appId` | 获取应用详情（不含 `secret`） | `staff` / `owner` |
+| `PATCH` | `/api/v1/admin/apps/:appId` | 修改应用属性（`status`, `is_internal`, `name`, `description`, `icon_url`, `app_url`, `callback_urls`, `scopes`） | `scopes` 变更时自动撤销授权 |
+| `POST` | `/api/v1/admin/apps/:appId/delete` | 管理员强制删除应用（可选 `reason`） | `staff` / `owner` |
+| `GET` | `/api/v1/admin/audits` | 倒序分页查询审计日志（支持 `user_id`, `operator_id`, `profile_id`, `action`, `request_id`, `from`, `to`） | `staff` / `owner` |
+| `GET` | `/api/v1/admin/security-audits` | 倒序分页查询安全审计日志（支持 `action`, `ip_address`, `request_id`, `from`, `to`） | `staff` / `owner` |
+| `GET` | `/api/v1/admin/site-options` | 获取全部站点配置项（含当前值与默认值） | `staff` / `owner` |
+| `PUT` | `/api/v1/admin/site-options/:key` | 更新单个站点配置项（`{ value }`，严格校验类型并刷新缓存） | `staff` / `owner` |
