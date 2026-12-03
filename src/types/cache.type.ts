@@ -181,6 +181,10 @@ export const CacheKey = {
         option: defineCacheKey('site:option:{optionKey}')
     },
 
+    admin: {
+        overview: defineCacheKey('admin:overview:stats')
+    },
+
     rateLimit: {
         action: defineCacheKey('passport:rateLimit:ip:{ip}:action:{action}:window:{timeWindow}', 'counter')
     },

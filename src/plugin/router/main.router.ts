@@ -1,3 +1,4 @@
+import { adminRouter } from '@plugin/router/admin.router'
 import { appRouter } from '@plugin/router/app.router'
 import { authRouter } from '@plugin/router/auth.router'
 import { bindRouter } from '@plugin/router/bind.router'
@@ -22,6 +23,7 @@ export const mainRouter = (app: FastifyInstance, _options: FastifyPluginOptions)
             v1.register(challengeRouter, { prefix: '/challenge' })
             v1.register(profileRouter, { prefix: '/profile' })
             v1.register(oauthRouter, { prefix: '/oauth' })
+            v1.register(adminRouter, { prefix: '/admin' })
 
             v1.register(
                 async (router) => {

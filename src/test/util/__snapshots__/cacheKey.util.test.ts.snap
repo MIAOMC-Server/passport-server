@@ -2,6 +2,7 @@
 
 exports[`Cache Key 注册的 key 集合应该保持稳定（新增 key 时此快照会 diff）: registered cache keys 1`] = `
 [
+  "admin.overview",
   "app.create.lock",
   "app.delete.lock",
   "app.info",
