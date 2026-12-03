@@ -36,6 +36,8 @@ const ROLE_RANK: Record<UserGlobalRole, number> = {
     owner: 3
 }
 
+const ADMIN_OVERVIEW_CACHE_TTL_SECONDS = 60 * 60
+
 const checkOperatorHierarchy = (
     operator: Pick<SessionData, 'userId' | 'globalRole'>,
     target: { id: string; globalRole: UserGlobalRole }
@@ -49,9 +51,44 @@ const checkOperatorHierarchy = (
     return structuredReturn(true, 200, 'Allowed')
 }
 
-const ADMIN_OVERVIEW_CACHE_TTL_SECONDS = 60 * 60
+const validateSiteOptionValue = (key: SiteOptions, value: AuditValue): string | null => {
+    const expectedType = typeof SITE_OPTION_DEFAULTS[key]
+    if (typeof value !== expectedType) {
+        return `Invalid value type for ${key}: expected ${expectedType}`
+    }
 
-export const findAdminOverview = async (forceRefresh: boolean = false) => {
+    if (typeof value === 'string') {
+        switch (key) {
+            case 'site.brand.title':
+                if (value.length > 100) return 'site.brand.title must be at most 100 characters'
+                break
+            case 'site.brand.description':
+                if (value.length > 500) return 'site.brand.description must be at most 500 characters'
+                break
+            case 'site.brand.announcement':
+                if (value.length > 2000) return 'site.brand.announcement must be at most 2000 characters'
+                break
+            case 'site.brand.logoUrl': {
+                if (value.length > 2000) return 'site.brand.logoUrl must be at most 2000 characters'
+                if (value !== '') {
+                    try {
+                        const parsed = new URL(value)
+                        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+                            return 'site.brand.logoUrl must use http or https protocol'
+                        }
+                    } catch {
+                        return 'site.brand.logoUrl must be a valid URL or empty string'
+                    }
+                }
+                break
+            }
+        }
+    }
+
+    return null
+}
+
+export const adminFindOverview = async (forceRefresh: boolean = false) => {
     logger.debug('service/admin', 'Finding admin overview', { forceRefresh })
     const cacheKey = buildCacheKey('admin.overview', {})
 
@@ -85,7 +122,7 @@ export interface AdminUserListParams extends ReadUserListFilters {
     includeDeleted?: boolean
 }
 
-export const findAdminUserList = async (params: AdminUserListParams) => {
+export const adminFindUserList = async (params: AdminUserListParams) => {
     logger.debug('service/admin', 'Finding admin user list', params)
     try {
         const { offset, limit, includeDeleted = false, search, status, globalRole } = params
@@ -95,7 +132,7 @@ export const findAdminUserList = async (params: AdminUserListParams) => {
     }
 }
 
-export const findAdminUserDetail = async (userId: string) => {
+export const adminFindUserDetail = async (userId: string) => {
     logger.debug('service/admin', 'Finding admin user detail', { userId })
     try {
         const userResult = await readUser('id', userId)
@@ -120,7 +157,7 @@ export const findAdminUserDetail = async (userId: string) => {
     }
 }
 
-export const editAdminUserStatus = async (
+export const adminEditUserStatus = async (
     operator: Pick<SessionData, 'userId' | 'globalRole'>,
     targetUserId: string,
     status: UserStatus,
@@ -191,7 +228,7 @@ export const editAdminUserStatus = async (
     }
 }
 
-export const editAdminUserRole = async (
+export const adminEditUserRole = async (
     operator: Pick<SessionData, 'userId' | 'globalRole'>,
     targetUserId: string,
     globalRole: UserGlobalRole
@@ -239,15 +276,25 @@ export const editAdminUserRole = async (
             userId: targetUserId
         })
 
+        // 角色变更后撤销旧 Session 与 Introspect，确保降级立即生效且提权重新登录获取最新权限
+        const [sessionRes, introspectRes] = await Promise.all([
+            revokeAllSessionsForUser(targetUserId),
+            revokeAllIntrospectsForUser(targetUserId)
+        ])
+
         return structuredReturn(true, 200, 'User role updated successfully', {
-            user: updateResult.data
+            user: updateResult.data,
+            revoked: {
+                sessions: sessionRes.status,
+                introspects: introspectRes.status
+            }
         })
     } catch (error) {
         return serviceErrorHandler(error, 'service/admin', 'Error updating user role')
     }
 }
 
-export const revokeAdminUserSessions = async (
+export const adminRevokeUserSessions = async (
     operator: Pick<SessionData, 'userId' | 'globalRole'>,
     targetUserId: string
 ) => {
@@ -288,7 +335,7 @@ export interface AdminProfileListParams extends ReadProfileListFilters {
     limit: number
 }
 
-export const findAdminProfileList = async (params: AdminProfileListParams) => {
+export const adminFindProfileList = async (params: AdminProfileListParams) => {
     logger.debug('service/admin', 'Finding admin profile list', params)
     try {
         const { offset, limit, ...filters } = params
@@ -298,7 +345,7 @@ export const findAdminProfileList = async (params: AdminProfileListParams) => {
     }
 }
 
-export const editAdminProfileStatus = async (
+export const adminEditProfileStatus = async (
     operator: Pick<SessionData, 'userId' | 'globalRole'>,
     profileId: string,
     status: ProfileStatus,
@@ -318,10 +365,16 @@ export const editAdminProfileStatus = async (
 
         const profile = profileResult.data
         const ownerResult = await readUser('id', profile.userId)
-        if (ownerResult.status && ownerResult.data) {
-            const hierarchyCheck = checkOperatorHierarchy(operator, ownerResult.data)
-            if (!hierarchyCheck.status) return hierarchyCheck
+        if (!ownerResult.status || !ownerResult.data) {
+            return structuredReturn(
+                false,
+                ownerResult.code === 200 ? 404 : ownerResult.code || 404,
+                ownerResult.message || 'Profile owner not found'
+            )
         }
+
+        const hierarchyCheck = checkOperatorHierarchy(operator, ownerResult.data)
+        if (!hierarchyCheck.status) return hierarchyCheck
 
         const nextStatusReason =
             statusReason !== undefined ? statusReason : status === ProfileStatus.active ? null : profile.statusReason
@@ -360,7 +413,7 @@ export interface AdminAppListParams extends ReadAppListFilters {
     limit: number
 }
 
-export const findAdminAppList = async (params: AdminAppListParams) => {
+export const adminFindAppList = async (params: AdminAppListParams) => {
     logger.debug('service/admin', 'Finding admin app list', params)
     try {
         const { offset, limit, ...filters } = params
@@ -370,7 +423,7 @@ export const findAdminAppList = async (params: AdminAppListParams) => {
     }
 }
 
-export const findAdminAppDetail = async (appId: string) => {
+export const adminFindAppDetail = async (appId: string) => {
     logger.debug('service/admin', 'Finding admin app detail', { appId })
     try {
         const appResult = await findApp(appId)
@@ -395,7 +448,7 @@ export interface AdminEditAppPatch {
     scopes?: string[]
 }
 
-export const editAdminApp = async (appId: string, patch: AdminEditAppPatch) => {
+export const adminEditApp = async (appId: string, patch: AdminEditAppPatch) => {
     logger.debug('service/admin', 'Editing admin app', { appId, patch })
 
     try {
@@ -485,14 +538,15 @@ export const editAdminApp = async (appId: string, patch: AdminEditAppPatch) => {
     }
 }
 
-export const removeAdminApp = async (appId: string, reason?: string) => {
-    logger.debug('service/admin', 'Removing admin app', { appId, reason })
+export const adminRemoveApp = async (appId: string, reason?: string) => {
+    logger.debug('service/admin', 'Removing app by admin', { appId, reason })
     try {
-        const result = await removeApp(appId)
+        const auditReason = reason ?? 'Admin forced app deletion'
+        const result = await removeApp(appId, auditReason)
         if (!result.status) {
             return structuredReturn(false, result.code || 500, result.message || 'Failed to delete app')
         }
-        return structuredReturn(true, 200, 'App deleted successfully', { appId, reason: reason ?? null })
+        return structuredReturn(true, 200, 'App deleted successfully', { appId, reason: auditReason })
     } catch (error) {
         return serviceErrorHandler(error, 'service/admin', 'Error deleting app')
     }
@@ -503,7 +557,7 @@ export interface AdminAuditListParams extends ReadAuditLogListFilters {
     limit: number
 }
 
-export const findAdminAuditList = async (params: AdminAuditListParams) => {
+export const adminFindAuditList = async (params: AdminAuditListParams) => {
     logger.debug('service/admin', 'Finding admin audit list', params)
     try {
         if (params.from && params.to && params.from > params.to) {
@@ -521,7 +575,7 @@ export interface AdminSecurityAuditListParams extends ReadSecurityAuditLogListFi
     limit: number
 }
 
-export const findAdminSecurityAuditList = async (params: AdminSecurityAuditListParams) => {
+export const adminFindSecurityAuditList = async (params: AdminSecurityAuditListParams) => {
     logger.debug('service/admin', 'Finding admin security audit list', params)
     try {
         if (params.from && params.to && params.from > params.to) {
@@ -534,7 +588,7 @@ export const findAdminSecurityAuditList = async (params: AdminSecurityAuditListP
     }
 }
 
-export const findAdminSiteOptionList = async () => {
+export const adminFindSiteOptionList = async () => {
     logger.debug('service/admin', 'Finding admin site option list')
     try {
         return await findAllSiteOptions()
@@ -543,12 +597,12 @@ export const findAdminSiteOptionList = async () => {
     }
 }
 
-export const editAdminSiteOption = async <K extends SiteOptions>(key: K, value: AuditValue) => {
+export const adminEditSiteOption = async <K extends SiteOptions>(key: K, value: AuditValue) => {
     logger.debug('service/admin', 'Editing admin site option', { key, value })
     try {
-        const expectedType = typeof SITE_OPTION_DEFAULTS[key]
-        if (typeof value !== expectedType) {
-            return structuredReturn(false, 400, `Invalid value type for ${key}: expected ${expectedType}`)
+        const validationError = validateSiteOptionValue(key, value)
+        if (validationError) {
+            return structuredReturn(false, 400, validationError)
         }
 
         return await editSiteOption(key, value as SiteOptionValue<K>)

@@ -17,22 +17,22 @@ import {
     AdminUsersQuery
 } from '@schema/admin.schema'
 import {
-    editAdminApp,
-    editAdminProfileStatus,
-    editAdminSiteOption,
-    editAdminUserRole,
-    editAdminUserStatus,
-    findAdminAppDetail,
-    findAdminAppList,
-    findAdminAuditList,
-    findAdminOverview,
-    findAdminProfileList,
-    findAdminSecurityAuditList,
-    findAdminSiteOptionList,
-    findAdminUserDetail,
-    findAdminUserList,
-    removeAdminApp,
-    revokeAdminUserSessions
+    adminEditApp,
+    adminEditProfileStatus,
+    adminEditSiteOption,
+    adminEditUserRole,
+    adminEditUserStatus,
+    adminFindAppDetail,
+    adminFindAppList,
+    adminFindAuditList,
+    adminFindOverview,
+    adminFindProfileList,
+    adminFindSecurityAuditList,
+    adminFindSiteOptionList,
+    adminFindUserDetail,
+    adminFindUserList,
+    adminRemoveApp,
+    adminRevokeUserSessions
 } from '@service/admin.service'
 import { structuredResponse } from '@util/common.util'
 import { controllerErrorHandler } from '@util/errorHandler'
@@ -45,7 +45,7 @@ export const adminOverviewHandler = async (
 ) => {
     logger.debug('controller/admin', 'Admin overview handler triggered', { url: req.url, method: req.method })
     try {
-        const result = await findAdminOverview(req.query?.refresh ?? false)
+        const result = await adminFindOverview(req.query?.refresh ?? false)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
@@ -61,7 +61,7 @@ export const adminListUsersHandler = async (
     logger.debug('controller/admin', 'Admin list users handler triggered', { url: req.url, method: req.method })
     try {
         const { offset, limit, search, status, global_role, include_deleted } = req.query
-        const result = await findAdminUserList({
+        const result = await adminFindUserList({
             offset,
             limit,
             search,
@@ -83,7 +83,7 @@ export const adminGetUserDetailHandler = async (
 ) => {
     logger.debug('controller/admin', 'Admin get user detail handler triggered', { url: req.url, method: req.method })
     try {
-        const result = await findAdminUserDetail(req.params.userId)
+        const result = await adminFindUserDetail(req.params.userId)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
@@ -102,7 +102,7 @@ export const adminUpdateUserStatusHandler = async (
     })
     const operator = req.session!.data
     try {
-        const result = await editAdminUserStatus(operator, req.params.userId, req.body.status, req.body.status_reason)
+        const result = await adminEditUserStatus(operator, req.params.userId, req.body.status, req.body.status_reason)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
@@ -118,7 +118,7 @@ export const adminUpdateUserRoleHandler = async (
     logger.debug('controller/admin', 'Admin update user role handler triggered', { url: req.url, method: req.method })
     const operator = req.session!.data
     try {
-        const result = await editAdminUserRole(operator, req.params.userId, req.body.global_role)
+        const result = await adminEditUserRole(operator, req.params.userId, req.body.global_role)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
@@ -137,7 +137,7 @@ export const adminRevokeUserSessionsHandler = async (
     })
     const operator = req.session!.data
     try {
-        const result = await revokeAdminUserSessions(operator, req.params.userId)
+        const result = await adminRevokeUserSessions(operator, req.params.userId)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
@@ -153,7 +153,7 @@ export const adminListProfilesHandler = async (
     logger.debug('controller/admin', 'Admin list profiles handler triggered', { url: req.url, method: req.method })
     try {
         const { offset, limit, user_id, status, search, include_deleted } = req.query
-        const result = await findAdminProfileList({
+        const result = await adminFindProfileList({
             offset,
             limit,
             userId: user_id,
@@ -179,7 +179,7 @@ export const adminUpdateProfileStatusHandler = async (
     })
     const operator = req.session!.data
     try {
-        const result = await editAdminProfileStatus(
+        const result = await adminEditProfileStatus(
             operator,
             req.params.profileId,
             req.body.status,
@@ -200,7 +200,7 @@ export const adminListAppsHandler = async (
     logger.debug('controller/admin', 'Admin list apps handler triggered', { url: req.url, method: req.method })
     try {
         const { offset, limit, search, status, is_internal, owner_id, include_deleted } = req.query
-        const result = await findAdminAppList({
+        const result = await adminFindAppList({
             offset,
             limit,
             search,
@@ -223,7 +223,7 @@ export const adminGetAppDetailHandler = async (
 ) => {
     logger.debug('controller/admin', 'Admin get app detail handler triggered', { url: req.url, method: req.method })
     try {
-        const result = await findAdminAppDetail(req.params.appId)
+        const result = await adminFindAppDetail(req.params.appId)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
@@ -238,7 +238,7 @@ export const adminUpdateAppHandler = async (
 ) => {
     logger.debug('controller/admin', 'Admin update app handler triggered', { url: req.url, method: req.method })
     try {
-        const result = await editAdminApp(req.params.appId, {
+        const result = await adminEditApp(req.params.appId, {
             status: req.body.status,
             isInternal: req.body.is_internal,
             name: req.body.name,
@@ -262,7 +262,7 @@ export const adminDeleteAppHandler = async (
 ) => {
     logger.debug('controller/admin', 'Admin delete app handler triggered', { url: req.url, method: req.method })
     try {
-        const result = await removeAdminApp(req.params.appId, req.body?.reason)
+        const result = await adminRemoveApp(req.params.appId, req.body?.reason)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
@@ -278,7 +278,7 @@ export const adminListAuditsHandler = async (
     logger.debug('controller/admin', 'Admin list audits handler triggered', { url: req.url, method: req.method })
     try {
         const { offset, limit, user_id, operator_id, profile_id, action, request_id, from, to } = req.query
-        const result = await findAdminAuditList({
+        const result = await adminFindAuditList({
             offset,
             limit,
             userId: user_id,
@@ -307,7 +307,7 @@ export const adminListSecurityAuditsHandler = async (
     })
     try {
         const { offset, limit, action, ip_address, request_id, from, to } = req.query
-        const result = await findAdminSecurityAuditList({
+        const result = await adminFindSecurityAuditList({
             offset,
             limit,
             action,
@@ -327,7 +327,7 @@ export const adminListSecurityAuditsHandler = async (
 export const adminListSiteOptionsHandler = async (req: FastifyRequest, reply: FastifyReply) => {
     logger.debug('controller/admin', 'Admin list site options handler triggered', { url: req.url, method: req.method })
     try {
-        const result = await findAdminSiteOptionList()
+        const result = await adminFindSiteOptionList()
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
@@ -345,7 +345,7 @@ export const adminUpdateSiteOptionHandler = async (
         method: req.method
     })
     try {
-        const result = await editAdminSiteOption(req.params.key, req.body.value)
+        const result = await adminEditSiteOption(req.params.key, req.body.value)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))

@@ -9,17 +9,14 @@ const allowedRoles = [UserGlobalRole.staff, UserGlobalRole.owner] as UserGlobalR
 /**
  * 管理员权限守卫钩子
  *
- * - **职责**: 拦截访问 `/api/v1/admin` 的请求，检查当前 Session 是否具有管理员权限
+ * - **职责**: 挂载在管理员路由上，默认拒绝所有未通过校验的请求，检查当前 Session 是否具有管理员权限
  * - **依赖/前置**: **必须依赖 `sessionHook` 先行** 解析出 `req.session`
  * - **输入来源**: Session 中的 `globalRole` 字段
- * - **挂载属性**: `ContextService` 中的 `isAdminOperation` 和 `operatorId`
- * - **拦截响应**: 非管理员请求返回 `404 Not Found`
+ * - **挂载属性**: `ContextService` 中的 `isAdminOperation` 和 `operatorId`（不覆写 `userId`，避免污染被操作目标的审计记录）
+ * - **拦截响应**: 非管理员或无 Session 请求返回 `404 Not Found`
  */
 export const adminGuardHook = async (req: FastifyRequest, reply: FastifyReply) => {
     logger.debug('hook/adminGuard', 'Checking admin guard', { method: req.method, url: req.url })
-
-    // 如果不是访问 /api/v1/admin 的请求，则不进行权限检查
-    if (!req.url.startsWith('/api/v1/admin')) return
 
     const replyNotfound = (reply: FastifyReply) => {
         return reply.status(404).send(structuredResponse(false, 404, 'Not Found'))
@@ -33,8 +30,6 @@ export const adminGuardHook = async (req: FastifyRequest, reply: FastifyReply) =
 
     ContextService.setGlobalContext({
         isAdminOperation: true,
-        operatorId: sessionData.userId,
-
-        userId: sessionData.userId
+        operatorId: sessionData.userId
     })
 }

@@ -586,7 +586,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `GET` | `/api/v1/admin/users` | 分页查询用户（支持 `offset`, `limit`, `search`, `status`, `global_role`, `include_deleted`） | `staff` / `owner` |
 | `GET` | `/api/v1/admin/users/:userId` | 获取用户详情及关联 Profiles、Owned Apps、Authorized Apps | `staff` / `owner` |
 | `PATCH` | `/api/v1/admin/users/:userId/status` | 修改用户状态（`status`, `status_reason`），非 `active` 状态自动撤销全部 Session & Introspect | 不能操作自己或同级/更高级角色 |
-| `PATCH` | `/api/v1/admin/users/:userId/role` | 修改用户全局角色（`global_role`） | 仅 `owner`，不能操作自己或其他 `owner` |
+| `PATCH` | `/api/v1/admin/users/:userId/role` | 修改用户全局角色（`global_role`），变更后自动撤销全部 Session & Introspect | 仅 `owner`，不能操作自己或其他 `owner` |
 | `POST` | `/api/v1/admin/users/:userId/revoke-sessions` | 强制撤销目标用户全部 Session 和 Introspect Token | 不能操作自己或同级/更高级角色 |
 | `GET` | `/api/v1/admin/profiles` | 分页查询 Profile（支持 `offset`, `limit`, `user_id`, `status`, `search`, `include_deleted`） | `staff` / `owner` |
 | `PATCH` | `/api/v1/admin/profiles/:profileId/status` | 修改 Profile 状态（`status`, `status_reason`） | 校验所属用户角色层级 |
@@ -597,4 +597,4 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `GET` | `/api/v1/admin/audits` | 倒序分页查询审计日志（支持 `user_id`, `operator_id`, `profile_id`, `action`, `request_id`, `from`, `to`） | `staff` / `owner` |
 | `GET` | `/api/v1/admin/security-audits` | 倒序分页查询安全审计日志（支持 `action`, `ip_address`, `request_id`, `from`, `to`） | `staff` / `owner` |
 | `GET` | `/api/v1/admin/site-options` | 获取全部站点配置项（含当前值与默认值） | `staff` / `owner` |
-| `PUT` | `/api/v1/admin/site-options/:key` | 更新单个站点配置项（`{ value }`，严格校验类型并刷新缓存） | `staff` / `owner` |
+| `PUT` | `/api/v1/admin/site-options/:key` | 更新单个站点配置项（`{ value }`，按 key 校验类型、长度及 URL 协议并刷新缓存） | `staff` / `owner` |

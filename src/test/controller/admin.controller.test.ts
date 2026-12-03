@@ -22,22 +22,22 @@ import * as adminService from '@service/admin.service'
 import { structuredReturn } from '@util/common.util'
 
 jest.mock('@service/admin.service', () => ({
-    findAdminOverview: jest.fn(),
-    findAdminUserList: jest.fn(),
-    findAdminUserDetail: jest.fn(),
-    editAdminUserStatus: jest.fn(),
-    editAdminUserRole: jest.fn(),
-    revokeAdminUserSessions: jest.fn(),
-    findAdminProfileList: jest.fn(),
-    editAdminProfileStatus: jest.fn(),
-    findAdminAppList: jest.fn(),
-    findAdminAppDetail: jest.fn(),
-    editAdminApp: jest.fn(),
-    removeAdminApp: jest.fn(),
-    findAdminAuditList: jest.fn(),
-    findAdminSecurityAuditList: jest.fn(),
-    findAdminSiteOptionList: jest.fn(),
-    editAdminSiteOption: jest.fn()
+    adminFindOverview: jest.fn(),
+    adminFindUserList: jest.fn(),
+    adminFindUserDetail: jest.fn(),
+    adminEditUserStatus: jest.fn(),
+    adminEditUserRole: jest.fn(),
+    adminRevokeUserSessions: jest.fn(),
+    adminFindProfileList: jest.fn(),
+    adminEditProfileStatus: jest.fn(),
+    adminFindAppList: jest.fn(),
+    adminFindAppDetail: jest.fn(),
+    adminEditApp: jest.fn(),
+    adminRemoveApp: jest.fn(),
+    adminFindAuditList: jest.fn(),
+    adminFindSecurityAuditList: jest.fn(),
+    adminFindSiteOptionList: jest.fn(),
+    adminEditSiteOption: jest.fn()
 }))
 
 jest.mock('@util/logger.util', () => ({
@@ -79,15 +79,16 @@ describe('admin.controller', () => {
     })
 
     it('adminOverviewHandler returns 200 with snake_case payload', async () => {
-        ;(adminService.findAdminOverview as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindOverview as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', {
                 users: { total: 10, byStatus: { active: 9, inactive: 0, suspended: 0, banned: 1 } }
             })
         )
         const reply = createMockReply()
 
-        await adminOverviewHandler({ url: '/api/v1/admin/overview', method: 'GET' } as any, reply)
+        await adminOverviewHandler({ url: '/api/v1/admin/overview', method: 'GET', query: {} } as any, reply)
 
+        expect(adminService.adminFindOverview).toHaveBeenCalledWith(false)
         expect(reply.statusCode).toBe(200)
         expect(reply.payload.status).toBe(true)
         expect(reply.payload.data).toEqual({
@@ -96,7 +97,7 @@ describe('admin.controller', () => {
     })
 
     it('adminListUsersHandler maps snake_case query params to service filters', async () => {
-        ;(adminService.findAdminUserList as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindUserList as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { items: [], total: 0, offset: 0, limit: 20 })
         )
         const reply = createMockReply()
@@ -110,7 +111,7 @@ describe('admin.controller', () => {
             reply
         )
 
-        expect(adminService.findAdminUserList).toHaveBeenCalledWith({
+        expect(adminService.adminFindUserList).toHaveBeenCalledWith({
             offset: 0,
             limit: 20,
             search: 'alice',
@@ -122,7 +123,7 @@ describe('admin.controller', () => {
     })
 
     it('adminGetUserDetailHandler forwards userId', async () => {
-        ;(adminService.findAdminUserDetail as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindUserDetail as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { user: { id: 'u1' }, profiles: [], ownedApps: [], authorizedApps: [] })
         )
         const reply = createMockReply()
@@ -132,12 +133,12 @@ describe('admin.controller', () => {
             reply
         )
 
-        expect(adminService.findAdminUserDetail).toHaveBeenCalledWith('u1')
+        expect(adminService.adminFindUserDetail).toHaveBeenCalledWith('u1')
         expect(reply.statusCode).toBe(200)
     })
 
     it('adminUpdateUserStatusHandler passes operator session and body', async () => {
-        ;(adminService.editAdminUserStatus as jest.Mock).mockResolvedValue(
+        ;(adminService.adminEditUserStatus as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { user: { id: 'u1', status: 'banned' } })
         )
         const reply = createMockReply()
@@ -153,12 +154,12 @@ describe('admin.controller', () => {
             reply
         )
 
-        expect(adminService.editAdminUserStatus).toHaveBeenCalledWith(mockOwnerSession.data, 'u1', 'banned', 'Spam')
+        expect(adminService.adminEditUserStatus).toHaveBeenCalledWith(mockOwnerSession.data, 'u1', 'banned', 'Spam')
         expect(reply.statusCode).toBe(200)
     })
 
     it('adminUpdateUserRoleHandler passes operator session and global_role', async () => {
-        ;(adminService.editAdminUserRole as jest.Mock).mockResolvedValue(
+        ;(adminService.adminEditUserRole as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { user: { id: 'u1', globalRole: 'staff' } })
         )
         const reply = createMockReply()
@@ -174,12 +175,12 @@ describe('admin.controller', () => {
             reply
         )
 
-        expect(adminService.editAdminUserRole).toHaveBeenCalledWith(mockOwnerSession.data, 'u1', 'staff')
+        expect(adminService.adminEditUserRole).toHaveBeenCalledWith(mockOwnerSession.data, 'u1', 'staff')
         expect(reply.statusCode).toBe(200)
     })
 
     it('adminRevokeUserSessionsHandler passes operator session and userId', async () => {
-        ;(adminService.revokeAdminUserSessions as jest.Mock).mockResolvedValue(
+        ;(adminService.adminRevokeUserSessions as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { sessions: null, introspects: null })
         )
         const reply = createMockReply()
@@ -194,15 +195,15 @@ describe('admin.controller', () => {
             reply
         )
 
-        expect(adminService.revokeAdminUserSessions).toHaveBeenCalledWith(mockOwnerSession.data, 'u1')
+        expect(adminService.adminRevokeUserSessions).toHaveBeenCalledWith(mockOwnerSession.data, 'u1')
         expect(reply.statusCode).toBe(200)
     })
 
     it('adminListProfilesHandler and adminUpdateProfileStatusHandler forward params', async () => {
-        ;(adminService.findAdminProfileList as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindProfileList as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { items: [], total: 0, offset: 0, limit: 20 })
         )
-        ;(adminService.editAdminProfileStatus as jest.Mock).mockResolvedValue(
+        ;(adminService.adminEditProfileStatus as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { profile: { id: 'p1', status: 'suspended' } })
         )
 
@@ -215,7 +216,7 @@ describe('admin.controller', () => {
             } as any,
             listReply
         )
-        expect(adminService.findAdminProfileList).toHaveBeenCalledWith({
+        expect(adminService.adminFindProfileList).toHaveBeenCalledWith({
             offset: 0,
             limit: 20,
             userId: 'u1',
@@ -235,7 +236,7 @@ describe('admin.controller', () => {
             } as any,
             updateReply
         )
-        expect(adminService.editAdminProfileStatus).toHaveBeenCalledWith(
+        expect(adminService.adminEditProfileStatus).toHaveBeenCalledWith(
             mockOwnerSession.data,
             'p1',
             'suspended',
@@ -244,16 +245,16 @@ describe('admin.controller', () => {
     })
 
     it('admin app handlers forward filters, patch, and delete reason', async () => {
-        ;(adminService.findAdminAppList as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindAppList as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { items: [], total: 0, offset: 0, limit: 20 })
         )
-        ;(adminService.findAdminAppDetail as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindAppDetail as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { id: 'a1' })
         )
-        ;(adminService.editAdminApp as jest.Mock).mockResolvedValue(
+        ;(adminService.adminEditApp as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { id: 'a1', isInternal: true })
         )
-        ;(adminService.removeAdminApp as jest.Mock).mockResolvedValue(
+        ;(adminService.adminRemoveApp as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { appId: 'a1', reason: 'Abuse' })
         )
 
@@ -265,7 +266,7 @@ describe('admin.controller', () => {
             } as any,
             createMockReply()
         )
-        expect(adminService.findAdminAppList).toHaveBeenCalledWith({
+        expect(adminService.adminFindAppList).toHaveBeenCalledWith({
             offset: 0,
             limit: 10,
             search: undefined,
@@ -279,7 +280,7 @@ describe('admin.controller', () => {
             { url: '/api/v1/admin/apps/a1', method: 'GET', params: { appId: 'a1' } } as any,
             createMockReply()
         )
-        expect(adminService.findAdminAppDetail).toHaveBeenCalledWith('a1')
+        expect(adminService.adminFindAppDetail).toHaveBeenCalledWith('a1')
 
         await adminUpdateAppHandler(
             {
@@ -290,7 +291,7 @@ describe('admin.controller', () => {
             } as any,
             createMockReply()
         )
-        expect(adminService.editAdminApp).toHaveBeenCalledWith(
+        expect(adminService.adminEditApp).toHaveBeenCalledWith(
             'a1',
             expect.objectContaining({ status: 'suspended', isInternal: true })
         )
@@ -304,18 +305,18 @@ describe('admin.controller', () => {
             } as any,
             createMockReply()
         )
-        expect(adminService.removeAdminApp).toHaveBeenCalledWith('a1', 'Abuse')
+        expect(adminService.adminRemoveApp).toHaveBeenCalledWith('a1', 'Abuse')
     })
 
     it('admin audit and site-option handlers forward parameters', async () => {
-        ;(adminService.findAdminAuditList as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindAuditList as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { items: [], total: 0, offset: 0, limit: 20 })
         )
-        ;(adminService.findAdminSecurityAuditList as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindSecurityAuditList as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { items: [], total: 0, offset: 0, limit: 20 })
         )
-        ;(adminService.findAdminSiteOptionList as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', []))
-        ;(adminService.editAdminSiteOption as jest.Mock).mockResolvedValue(
+        ;(adminService.adminFindSiteOptionList as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', []))
+        ;(adminService.adminEditSiteOption as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', { key: 'site.brand.title', value: 'MIAOMC' })
         )
 
@@ -327,7 +328,7 @@ describe('admin.controller', () => {
             } as any,
             createMockReply()
         )
-        expect(adminService.findAdminAuditList).toHaveBeenCalledWith(
+        expect(adminService.adminFindAuditList).toHaveBeenCalledWith(
             expect.objectContaining({
                 offset: 0,
                 limit: 20,
@@ -344,7 +345,7 @@ describe('admin.controller', () => {
             } as any,
             createMockReply()
         )
-        expect(adminService.findAdminSecurityAuditList).toHaveBeenCalledWith(
+        expect(adminService.adminFindSecurityAuditList).toHaveBeenCalledWith(
             expect.objectContaining({ offset: 0, limit: 20, ipAddress: '1.2.3.4' })
         )
 
@@ -352,7 +353,7 @@ describe('admin.controller', () => {
             { url: '/api/v1/admin/site-options', method: 'GET' } as any,
             createMockReply()
         )
-        expect(adminService.findAdminSiteOptionList).toHaveBeenCalled()
+        expect(adminService.adminFindSiteOptionList).toHaveBeenCalled()
 
         await adminUpdateSiteOptionHandler(
             {
@@ -363,6 +364,6 @@ describe('admin.controller', () => {
             } as any,
             createMockReply()
         )
-        expect(adminService.editAdminSiteOption).toHaveBeenCalledWith('site.brand.title', 'MIAOMC')
+        expect(adminService.adminEditSiteOption).toHaveBeenCalledWith('site.brand.title', 'MIAOMC')
     })
 })

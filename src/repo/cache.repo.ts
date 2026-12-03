@@ -136,7 +136,7 @@ class Cache {
     async readCache<T = string>(key: CacheRedisKey<'value'>): Promise<T | null> {
         try {
             const value = await cacheInstance.get(key)
-            if (!value) return null
+            if (value === null) return null
 
             return this._deserialize(value) as unknown as T
         } catch (err) {

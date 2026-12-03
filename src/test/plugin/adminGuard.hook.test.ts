@@ -33,32 +33,37 @@ describe('adminGuardHook', () => {
         jest.clearAllMocks()
     })
 
-    describe('URL routing filter', () => {
-        it('ignores requests not starting with /api/v1/admin', async () => {
+    describe('Fail-closed behavior regardless of URL prefix', () => {
+        it('returns 404 even if URL does not start with /api/v1/admin when session is missing', async () => {
             const req = makeReq('/api/v1/user/me')
             const reply = makeReply()
 
             await adminGuardHook(req, reply)
 
-            expect(reply.status).not.toHaveBeenCalled()
-            expect(reply.send).not.toHaveBeenCalled()
+            expect(reply.status).toHaveBeenCalledWith(404)
+            expect(reply.send).toHaveBeenCalledWith(structuredResponse(false, 404, 'Not Found'))
             expect(ContextService.setGlobalContext).not.toHaveBeenCalled()
         })
 
-        it('ignores root or other api routes without session', async () => {
-            const req = makeReq('/api/v1/auth/login')
+        it('returns 404 for non-admin role regardless of URL casing or prefix', async () => {
+            const req = makeReq('/API/V1/ADMIN/users', {
+                data: {
+                    userId: 'user-member-id',
+                    globalRole: UserGlobalRole.member
+                }
+            })
             const reply = makeReply()
 
             await adminGuardHook(req, reply)
 
-            expect(reply.status).not.toHaveBeenCalled()
-            expect(reply.send).not.toHaveBeenCalled()
+            expect(reply.status).toHaveBeenCalledWith(404)
+            expect(reply.send).toHaveBeenCalledWith(structuredResponse(false, 404, 'Not Found'))
             expect(ContextService.setGlobalContext).not.toHaveBeenCalled()
         })
     })
 
     describe('Session presence check', () => {
-        it('returns 404 when session is missing for /api/v1/admin route', async () => {
+        it('returns 404 when session is missing', async () => {
             const req = makeReq('/api/v1/admin/users', undefined)
             const reply = makeReply()
 
@@ -114,7 +119,7 @@ describe('adminGuardHook', () => {
             expect(ContextService.setGlobalContext).not.toHaveBeenCalled()
         })
 
-        it('allows access and sets context when user role is staff', async () => {
+        it('allows access and sets admin context without overwriting userId when user role is staff', async () => {
             const req = makeReq('/api/v1/admin/users', {
                 data: {
                     userId: 'staff-user-id',
@@ -129,12 +134,11 @@ describe('adminGuardHook', () => {
             expect(reply.send).not.toHaveBeenCalled()
             expect(ContextService.setGlobalContext).toHaveBeenCalledWith({
                 isAdminOperation: true,
-                operatorId: 'staff-user-id',
-                userId: 'staff-user-id'
+                operatorId: 'staff-user-id'
             })
         })
 
-        it('allows access and sets context when user role is owner', async () => {
+        it('allows access and sets admin context without overwriting userId when user role is owner', async () => {
             const req = makeReq('/api/v1/admin/system', {
                 data: {
                     userId: 'owner-user-id',
@@ -149,8 +153,7 @@ describe('adminGuardHook', () => {
             expect(reply.send).not.toHaveBeenCalled()
             expect(ContextService.setGlobalContext).toHaveBeenCalledWith({
                 isAdminOperation: true,
-                operatorId: 'owner-user-id',
-                userId: 'owner-user-id'
+                operatorId: 'owner-user-id'
             })
         })
     })

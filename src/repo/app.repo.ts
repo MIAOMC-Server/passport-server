@@ -76,8 +76,9 @@ export interface ReadAppListFilters {
 export const readAppList = async (offset: number = 0, limit: number = 20, filters?: ReadAppListFilters) => {
     logger.debug('repo/apps', 'Reading app list', { offset, limit, filters })
     try {
+        const includeDeleted = filters?.includeDeleted || filters?.status === 'deleted'
         const where: AppWhereInput = {
-            ...(filters?.includeDeleted ? {} : { deletedAt: null }),
+            ...(includeDeleted ? {} : { deletedAt: null }),
             ...(filters?.status && { status: filters.status }),
             ...(filters?.isInternal !== undefined && { isInternal: filters.isInternal }),
             ...(filters?.createdByUserId && { createdByUserId: filters.createdByUserId }),

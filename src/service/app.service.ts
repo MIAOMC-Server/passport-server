@@ -427,8 +427,8 @@ export const isUserAuthorizedThisApp = async (userId: string, appId: string) => 
     }
 }
 
-export const removeApp = async (appId: string) => {
-    logger.debug('service/apps', 'deleting app', { appId })
+export const removeApp = async (appId: string, reason: string = 'User requested app deletion') => {
+    logger.debug('service/apps', 'deleting app', { appId, reason })
 
     const lockKey = buildCacheKey('app.delete.lock', { appId })
     const lockToken = randomUUID()
@@ -461,7 +461,8 @@ export const removeApp = async (appId: string) => {
 
         AuditService.recordAudit({
             action: 'user.app.delete.success',
-            details: { appId, reason: 'User requested app deletion' }
+            details: { appId, reason },
+            userId: isAppExistResult.data.createdByUserId ?? undefined
         })
 
         const cachedSecretDeleteResult = await cache.removeCache(buildCacheKey('app.secret', { appId }))
