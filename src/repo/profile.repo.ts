@@ -1,5 +1,6 @@
 import { Profile } from '@generated/prisma/browser'
-import { ProfileUpdateInput } from '@generated/prisma/models'
+import { ProfileStatus } from '@generated/prisma/enums'
+import { ProfileUpdateInput, ProfileWhereInput } from '@generated/prisma/models'
 import { db } from '@repo/index.repo'
 import { structuredReturn } from '@util/common.util'
 import { repoErrorHandler } from '@util/errorHandler'
@@ -88,20 +89,60 @@ export const readProfile = async (identifier: 'id' | 'playerId', value: string) 
     }
 }
 
-export const readProfileList = async (offset: number, limit: number) => {
-    logger.debug('repo/profile', 'Reading profile list', { offset, limit })
+export interface ReadProfileListFilters {
+    userId?: string
+    status?: ProfileStatus
+    search?: string
+    includeDeleted?: boolean
+}
+
+export const readProfileList = async (offset: number = 0, limit: number = 20, filters?: ReadProfileListFilters) => {
+    logger.debug('repo/profile', 'Reading profile list', { offset, limit, filters })
     try {
-        const profiles = await db.profile.findMany({
-            where: {
-                deletedAt: null
-            },
-            skip: offset,
-            take: limit,
-            orderBy: {
-                createdAt: 'desc'
-            }
+        const where: ProfileWhereInput = {
+            ...(filters?.includeDeleted ? {} : { deletedAt: null }),
+            ...(filters?.userId && { userId: filters.userId }),
+            ...(filters?.status && { status: filters.status }),
+            ...(filters?.search && {
+                player: {
+                    OR: [
+                        { playerName: { contains: filters.search, mode: 'insensitive' } },
+                        { uuid: { contains: filters.search, mode: 'insensitive' } }
+                    ]
+                }
+            })
+        }
+
+        const [total, profiles] = await Promise.all([
+            db.profile.count({ where }),
+            db.profile.findMany({
+                where,
+                skip: offset,
+                take: limit,
+                orderBy: {
+                    createdAt: 'desc'
+                },
+                include: {
+                    player: true,
+                    user: {
+                        select: {
+                            id: true,
+                            username: true,
+                            email: true,
+                            displayName: true,
+                            status: true,
+                            globalRole: true
+                        }
+                    }
+                }
+            })
+        ])
+        return structuredReturn(true, 200, 'Profile list read successfully', {
+            items: profiles,
+            total,
+            offset,
+            limit
         })
-        return structuredReturn(true, 200, 'Profile list read successfully', profiles)
     } catch (error) {
         return repoErrorHandler(error, 'repo/profile', 'Error reading profile list')
     }

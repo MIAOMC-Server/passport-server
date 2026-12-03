@@ -9,6 +9,8 @@ import {
     insertUser,
     isUserRegisterable,
     readUser,
+    readUserList,
+    ReadUserListFilters,
     readUserWithPasswd,
     updateUser,
     UpdateUserPatch
@@ -260,6 +262,26 @@ export const findUser = async (identifier: 'email' | 'username' | 'id', value: s
         return structuredReturn(true, 200, 'User found successfully', safeUsrData)
     } catch (err) {
         return serviceErrorHandler(err, 'service/user', 'Error finding user')
+    }
+}
+
+export const findUserList = async (
+    offset: number = 0,
+    limit: number = 20,
+    showDel: boolean = false,
+    filters?: ReadUserListFilters
+) => {
+    logger.debug('service/user', 'Listing users', { offset, limit, showDel, filters })
+    if (limit > 100) return structuredReturn(false, 400, 'Limit cannot exceed 100')
+
+    try {
+        const readResult = await readUserList(offset, limit, showDel, filters)
+        if (!readResult.status)
+            return structuredReturn(false, readResult.code || 500, readResult.message || 'Failed to list users')
+
+        return structuredReturn(true, 200, 'Users retrieved successfully', readResult.data)
+    } catch (err) {
+        return serviceErrorHandler(err, 'service/user', 'Error listing users')
     }
 }
 

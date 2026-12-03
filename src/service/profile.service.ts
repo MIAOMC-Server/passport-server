@@ -9,6 +9,7 @@ import {
     ProfileUpdatePatch,
     readProfile,
     readProfileList,
+    ReadProfileListFilters,
     readProfileWithPlayer,
     readProfileWithUser,
     updateProfile
@@ -166,12 +167,12 @@ export const findUserProfileList = async (identity: 'username' | 'id', value: st
     }
 }
 
-export const findProfileList = async (offset: number, limit: number) => {
-    if (limit - offset >= 100) return structuredReturn(false, 400, 'Limit must be less than 100')
-    logger.debug('service/profile', 'Listing profiles', { offset, limit })
+export const findProfileList = async (offset: number = 0, limit: number = 20, filters?: ReadProfileListFilters) => {
+    if (limit > 100) return structuredReturn(false, 400, 'Limit cannot exceed 100')
+    logger.debug('service/profile', 'Listing profiles', { offset, limit, filters })
 
     try {
-        const readResult = await readProfileList(offset, limit)
+        const readResult = await readProfileList(offset, limit, filters)
         if (!readResult.status) return structuredReturn(false, 500, readResult.message || 'Failed to list profiles')
 
         return structuredReturn(true, 200, 'Profiles retrieved successfully', readResult.data)

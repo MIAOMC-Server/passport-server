@@ -1,4 +1,5 @@
-import { SubjectType } from '@generated/prisma/enums'
+import { AppStatus, SubjectType } from '@generated/prisma/enums'
+import { AppWhereInput } from '@generated/prisma/models'
 import { AppScope } from '@passport-types/appScopes.type'
 import { db } from '@repo/index.repo'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
@@ -64,21 +65,55 @@ export const readApp = async (appId: string) => {
     }
 }
 
-export const readAppList = async (offset: number = 0, limit: number = 10) => {
-    logger.debug('repo/apps', 'Reading app list', { offset, limit })
+export interface ReadAppListFilters {
+    search?: string
+    status?: AppStatus
+    isInternal?: boolean
+    createdByUserId?: string
+    includeDeleted?: boolean
+}
+
+export const readAppList = async (offset: number = 0, limit: number = 20, filters?: ReadAppListFilters) => {
+    logger.debug('repo/apps', 'Reading app list', { offset, limit, filters })
     try {
-        const apps = await db.app.findMany({
-            where: {
-                deletedAt: null
-            },
-            skip: offset,
-            take: limit
+        const where: AppWhereInput = {
+            ...(filters?.includeDeleted ? {} : { deletedAt: null }),
+            ...(filters?.status && { status: filters.status }),
+            ...(filters?.isInternal !== undefined && { isInternal: filters.isInternal }),
+            ...(filters?.createdByUserId && { createdByUserId: filters.createdByUserId }),
+            ...(filters?.search && {
+                name: { contains: filters.search, mode: 'insensitive' }
+            })
+        }
+
+        const [total, apps] = await Promise.all([
+            db.app.count({ where }),
+            db.app.findMany({
+                where,
+                skip: offset,
+                take: limit,
+                orderBy: { createdAt: 'desc' },
+                include: {
+                    createdBy: {
+                        select: {
+                            id: true,
+                            username: true,
+                            email: true,
+                            displayName: true
+                        }
+                    }
+                }
+            })
+        ])
+
+        const safeApps = apps.map((app) => omitDeepKeys(app, ['secret']))
+
+        return structuredReturn(true, 200, 'Successfully read app list', {
+            items: safeApps,
+            total,
+            offset,
+            limit
         })
-        if (apps.length < 1) return structuredReturn(true, 200, 'Empty app list', [])
-
-        const safeApps = omitDeepKeys(apps, ['secret'])
-
-        return structuredReturn(true, 200, 'Successfully read app list', safeApps)
     } catch (error) {
         return repoErrorHandler(error, 'repo/apps', 'Error reading app list')
     }
@@ -125,6 +160,8 @@ export const countAppListByUser = async (userId: string) => {
 export type UpdateAppParams = Partial<
     Pick<InsertAppParams, 'secret' | 'scopes' | 'createdByUserId' | 'callbackUrls'> & {
         info?: Partial<InsertAppParams['info']>
+        status?: AppStatus
+        isInternal?: boolean
     }
 >
 
@@ -143,7 +180,9 @@ export const updateApp = async (id: string, patch: UpdateAppParams) => {
         ...(patch.secret !== undefined && { secret: patch.secret }),
         ...(patch.scopes !== undefined && { scopes: patch.scopes }),
         ...(patch.callbackUrls !== undefined && { callbackUrls: patch.callbackUrls }),
-        ...(patch.createdByUserId !== undefined && { createdByUserId: patch.createdByUserId })
+        ...(patch.createdByUserId !== undefined && { createdByUserId: patch.createdByUserId }),
+        ...(patch.status !== undefined && { status: patch.status }),
+        ...(patch.isInternal !== undefined && { isInternal: patch.isInternal })
     }
 
     // 清理 undefined 值

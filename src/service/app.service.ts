@@ -17,6 +17,7 @@ import {
     readApp,
     readAppList,
     readAppListByUser,
+    ReadAppListFilters,
     readProfileAuthorizedAppsList,
     readUserAuthorizedApps,
     updateApp,
@@ -199,12 +200,12 @@ export const findApp = async (appId: string) => {
     }
 }
 
-export const findAppList = async (offset: number = 0, limit: number = 10) => {
-    logger.debug('service/apps', 'reading app list', { offset, limit })
+export const findAppList = async (offset: number = 0, limit: number = 20, filters?: ReadAppListFilters) => {
+    logger.debug('service/apps', 'reading app list', { offset, limit, filters })
     try {
         if (limit > 100) return structuredReturn(false, 400, 'Limit cannot exceed 100')
 
-        const result = await readAppList(offset, limit)
+        const result = await readAppList(offset, limit, filters)
         if (!result.status) return structuredReturn(false, result.code, result.message)
 
         return structuredReturn(true, 200, 'App list retrieved successfully', result.data)

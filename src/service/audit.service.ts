@@ -1,6 +1,16 @@
 import { AuditAction, AuditDetail, SecurityAuditAction, SecurityAuditDetail } from '@passport-types/audit.type'
-import { insertAuditLog, readAuditLogByProfile, readAuditLogByUser, readAuditLogList } from '@repo/audit.repo'
-import { insertSecurityAuditLog } from '@repo/audit.security.repo'
+import {
+    insertAuditLog,
+    readAuditLogByProfile,
+    readAuditLogByUser,
+    readAuditLogList,
+    ReadAuditLogListFilters
+} from '@repo/audit.repo'
+import {
+    insertSecurityAuditLog,
+    readSecurityAuditLogList,
+    ReadSecurityAuditLogListFilters
+} from '@repo/audit.security.repo'
 import { ContextService } from '@service/context.service'
 import { structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -51,7 +61,8 @@ class AuditServiceClass {
             userAgent,
             userId,
             profileId,
-            requestId
+            requestId,
+            operatorId
         ).catch((err) => {
             logger.error('service/audit', 'Failed to insert audit log', { err, data })
         })
@@ -67,9 +78,14 @@ class AuditServiceClass {
         return await readAuditLogByProfile(profileId, offset, limit)
     }
 
-    async listAudits(offset: number = 0, limit: number = 10) {
+    async listAudits(offset: number = 0, limit: number = 20, filters?: ReadAuditLogListFilters) {
         if (limit > 500) return structuredReturn(false, 400, 'Limit cannot exceed 500')
-        return await readAuditLogList(offset, limit)
+        return await readAuditLogList(offset, limit, filters)
+    }
+
+    async listSecurityAudits(offset: number = 0, limit: number = 20, filters?: ReadSecurityAuditLogListFilters) {
+        if (limit > 500) return structuredReturn(false, 400, 'Limit cannot exceed 500')
+        return await readSecurityAuditLogList(offset, limit, filters)
     }
 
     recordSecurityLog<A extends SecurityAuditAction>(data: {

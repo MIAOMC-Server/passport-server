@@ -1,4 +1,5 @@
 import { User } from '@generated/prisma/browser'
+import { UserGlobalRole, UserStatus } from '@generated/prisma/enums'
 import { ProfileWhereInput, UserWhereInput, UserWhereUniqueInput } from '@generated/prisma/models'
 import { db } from '@repo/index.repo'
 import { omitDeepKeys, structuredReturn } from '@util/common.util'
@@ -52,7 +53,15 @@ export const deleteUser = async (userId: string) => {
 export type UpdateUserPatch = Partial<
     Pick<
         User,
-        'email' | 'username' | 'displayName' | 'password' | 'globalRole' | 'lastLoginAt' | 'status' | 'updatedAt'
+        | 'email'
+        | 'username'
+        | 'displayName'
+        | 'password'
+        | 'globalRole'
+        | 'lastLoginAt'
+        | 'status'
+        | 'statusReason'
+        | 'updatedAt'
     >
 >
 
@@ -61,7 +70,10 @@ export const updateUser = async (userId: string, patch: UpdateUserPatch) => {
 
     try {
         const dataToUpdate = Object.fromEntries(
-            Object.entries(patch).filter(([, value]) => value !== null && value !== undefined)
+            Object.entries(patch).filter(([key, value]) => {
+                if (key === 'statusReason') return value !== undefined
+                return value !== null && value !== undefined
+            })
         ) satisfies UpdateUserPatch
 
         const user = await db.user.update({
@@ -123,22 +135,59 @@ export const readUserWithPasswd = async (identifier: 'username' | 'id' | 'email'
     }
 }
 
-export const readUserList = async (offset: number, limit: number, showDel: boolean) => {
-    logger.debug('repo/user', 'Reading user list', { offset, limit, showDel })
+export interface ReadUserListFilters {
+    search?: string
+    status?: UserStatus
+    globalRole?: UserGlobalRole
+}
+
+export const readUserList = async (
+    offset: number = 0,
+    limit: number = 20,
+    showDel: boolean = false,
+    filters?: ReadUserListFilters
+) => {
+    logger.debug('repo/user', 'Reading user list', { offset, limit, showDel, filters })
 
     try {
-        const users = await db.user.findMany({
-            where: {
-                ...(showDel ? null : { deletedAt: null })
-            },
-            skip: offset,
-            take: limit
-        })
+        const where: UserWhereInput = {
+            ...(showDel ? {} : { deletedAt: null }),
+            ...(filters?.status && { status: filters.status }),
+            ...(filters?.globalRole && { globalRole: filters.globalRole }),
+            ...(filters?.search && {
+                OR: [
+                    { email: { contains: filters.search, mode: 'insensitive' } },
+                    { username: { contains: filters.search, mode: 'insensitive' } },
+                    { displayName: { contains: filters.search, mode: 'insensitive' } }
+                ]
+            })
+        }
 
-        if (users.length < 1) return structuredReturn(true, 200, 'Empty user list', [])
+        const [total, users] = await Promise.all([
+            db.user.count({ where }),
+            db.user.findMany({
+                where,
+                skip: offset,
+                take: limit,
+                orderBy: { createdAt: 'desc' },
+                include: {
+                    _count: {
+                        select: {
+                            profiles: { where: { deletedAt: null } },
+                            ownedApps: { where: { deletedAt: null } }
+                        }
+                    }
+                }
+            })
+        ])
 
         const safeUsers = users.map((user) => omitDeepKeys(user, ['password']))
-        return structuredReturn(true, 200, 'User list retrieved successfully', safeUsers)
+        return structuredReturn(true, 200, 'User list retrieved successfully', {
+            items: safeUsers,
+            total,
+            offset,
+            limit
+        })
     } catch (error) {
         return repoErrorHandler(error, 'repo/user', 'Error when reading user list')
     }

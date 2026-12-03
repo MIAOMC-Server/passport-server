@@ -1,3 +1,4 @@
+import { AuditLogWhereInput } from '@generated/prisma/models'
 import { AuditAction, AuditDetail } from '@passport-types/audit.type'
 import { db } from '@repo/index.repo'
 import { structuredReturn } from '@util/common.util'
@@ -10,9 +11,10 @@ export const insertAuditLog = async (
     userAgent?: string,
     userId?: string,
     profileId?: string,
-    requestId?: string
+    requestId?: string,
+    operatorId?: string
 ): Promise<void> => {
-    logger.debug('repo/audit', 'Inserting audit log', { action, userId })
+    logger.debug('repo/audit', 'Inserting audit log', { action, userId, operatorId })
 
     try {
         await db.auditLog.create({
@@ -23,7 +25,8 @@ export const insertAuditLog = async (
                 userAgent,
                 userId,
                 profileId,
-                requestId
+                requestId,
+                operatorId
             }
         })
 
@@ -34,16 +37,52 @@ export const insertAuditLog = async (
     }
 }
 
-export const readAuditLogList = async (offset: number = 0, limit: number = 10) => {
-    logger.debug('repo/audit', 'Reading audit logs', { offset, limit })
-    try {
-        const auditLogs = await db.auditLog.findMany({
-            skip: offset,
-            take: limit
-        })
-        if (auditLogs.length < 1) return structuredReturn(true, 200, 'Empty audit logs', null)
+export interface ReadAuditLogListFilters {
+    userId?: string
+    operatorId?: string
+    profileId?: string
+    action?: string
+    requestId?: string
+    from?: Date
+    to?: Date
+}
 
-        return structuredReturn(true, 200, 'Successfully read audit logs', auditLogs)
+export const readAuditLogList = async (offset: number = 0, limit: number = 20, filters?: ReadAuditLogListFilters) => {
+    logger.debug('repo/audit', 'Reading audit logs', { offset, limit, filters })
+    try {
+        const timestampFilter =
+            filters?.from || filters?.to
+                ? {
+                      ...(filters.from && { gte: filters.from }),
+                      ...(filters.to && { lte: filters.to })
+                  }
+                : undefined
+
+        const where: AuditLogWhereInput = {
+            ...(filters?.userId && { userId: filters.userId }),
+            ...(filters?.operatorId && { operatorId: filters.operatorId }),
+            ...(filters?.profileId && { profileId: filters.profileId }),
+            ...(filters?.requestId && { requestId: filters.requestId }),
+            ...(filters?.action && { action: { contains: filters.action, mode: 'insensitive' } }),
+            ...(timestampFilter && { timestamp: timestampFilter })
+        }
+
+        const [total, items] = await Promise.all([
+            db.auditLog.count({ where }),
+            db.auditLog.findMany({
+                where,
+                skip: offset,
+                take: limit,
+                orderBy: { timestamp: 'desc' }
+            })
+        ])
+
+        return structuredReturn(true, 200, 'Successfully read audit logs', {
+            items,
+            total,
+            offset,
+            limit
+        })
     } catch (err) {
         logger.error('repo/audit', 'Error when reading audit logs', err)
         return structuredReturn(false, 500, 'Error when reading audit logs')
