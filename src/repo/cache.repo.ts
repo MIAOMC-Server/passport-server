@@ -181,7 +181,7 @@ class Cache {
 
     async insertCachePermanently(
         key: CacheRedisKey<'value'>,
-        value: string | number | Buffer | object
+        value: string | number | Buffer | object | boolean
     ): Promise<boolean> {
         try {
             const stringValue = this._serialize(value)

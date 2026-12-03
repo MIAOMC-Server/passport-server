@@ -67,3 +67,26 @@ export const deleteSiteOption = async <A extends SiteOptions>(option: A) => {
         return repoErrorHandler(error, 'repo/siteoptions', 'Error deleting site option')
     }
 }
+
+export const readAllSiteOptions = async () => {
+    logger.debug('repo/siteoptions', 'Reading all site options')
+
+    try {
+        const records = await db.siteOptions.findMany({
+            orderBy: { key: 'asc' }
+        })
+
+        const parsed: Record<string, unknown> = {}
+        for (const record of records) {
+            try {
+                parsed[record.key] = JSON.parse(record.value)
+            } catch {
+                parsed[record.key] = record.value
+            }
+        }
+
+        return structuredReturn(true, 200, 'All site options read successfully', parsed)
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/siteoptions', 'Error reading all site options')
+    }
+}

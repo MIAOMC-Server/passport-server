@@ -37,4 +37,20 @@ type DetailOf<T, Path extends string> = Path extends `${infer Head}.${infer Tail
           : never
       : never
 
-export type SiteOptionValue<A extends SiteOptions> = DetailOf<SiteOptions, A>
+export type SiteOptionValue<A extends SiteOptions> = DetailOf<SiteOptionsSchema, A>
+
+export const SITE_OPTION_KEYS = [
+    'site.brand.title',
+    'site.brand.description',
+    'site.brand.logoUrl',
+    'site.brand.announcement',
+    'site.account.allowRegistrationDirectly'
+] as const satisfies readonly SiteOptions[]
+
+export const SITE_OPTION_DEFAULTS: { [K in SiteOptions]: SiteOptionValue<K> } = {
+    'site.brand.title': 'MIAOMC Passport',
+    'site.brand.description': '',
+    'site.brand.logoUrl': '',
+    'site.brand.announcement': '',
+    'site.account.allowRegistrationDirectly': false
+}
