@@ -38,6 +38,19 @@ const ROLE_RANK: Record<UserGlobalRole, number> = {
 
 const ADMIN_OVERVIEW_CACHE_TTL_SECONDS = 60 * 60
 
+/**
+ * 顺序撤销用户全部 Session 与 Introspect。
+ *
+ * `revokeAllSessionsForUser` 在存在 Session 时已经级联撤销 Introspect（并各自写审计），
+ * 因此这里不能 `Promise.all` 并发调用：两路会同时读到同一个集合，造成重复撤销和重复审计。
+ * 顺序执行时，第二步只兜底“没有 Session 但仍有 Introspect”的情况（此时 Session 侧会提前返回，不会级联）。
+ */
+const revokeUserCredentials = async (userId: string) => {
+    const sessionRes = await revokeAllSessionsForUser(userId)
+    const introspectRes = await revokeAllIntrospectsForUser(userId)
+    return { sessionRes, introspectRes }
+}
+
 const checkOperatorHierarchy = (
     operator: Pick<SessionData, 'userId' | 'globalRole'>,
     target: { id: string; globalRole: UserGlobalRole }
@@ -208,10 +221,7 @@ export const adminEditUserStatus = async (
         let sessionsRevoked = false
         let introspectsRevoked = false
         if (status !== UserStatus.active) {
-            const [sessionRes, introspectRes] = await Promise.all([
-                revokeAllSessionsForUser(targetUserId),
-                revokeAllIntrospectsForUser(targetUserId)
-            ])
+            const { sessionRes, introspectRes } = await revokeUserCredentials(targetUserId)
             sessionsRevoked = sessionRes.status
             introspectsRevoked = introspectRes.status
         }
@@ -277,10 +287,7 @@ export const adminEditUserRole = async (
         })
 
         // 角色变更后撤销旧 Session 与 Introspect，确保降级立即生效且提权重新登录获取最新权限
-        const [sessionRes, introspectRes] = await Promise.all([
-            revokeAllSessionsForUser(targetUserId),
-            revokeAllIntrospectsForUser(targetUserId)
-        ])
+        const { sessionRes, introspectRes } = await revokeUserCredentials(targetUserId)
 
         return structuredReturn(true, 200, 'User role updated successfully', {
             user: updateResult.data,
@@ -312,10 +319,7 @@ export const adminRevokeUserSessions = async (
         const hierarchyCheck = checkOperatorHierarchy(operator, targetResult.data)
         if (!hierarchyCheck.status) return hierarchyCheck
 
-        const [sessionRes, introspectRes] = await Promise.all([
-            revokeAllSessionsForUser(targetUserId),
-            revokeAllIntrospectsForUser(targetUserId)
-        ])
+        const { sessionRes, introspectRes } = await revokeUserCredentials(targetUserId)
 
         if (!sessionRes.status && !introspectRes.status) {
             return structuredReturn(false, 500, 'Failed to revoke user sessions and introspects')

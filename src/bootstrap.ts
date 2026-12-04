@@ -29,7 +29,7 @@ export const bootstrapPassport = async () => {
     app.register(cors, {
         origin: resolvedOrigins,
         credentials: true,
-        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allowedHeaders: '*'
     })
 

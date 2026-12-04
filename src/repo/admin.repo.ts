@@ -23,9 +23,9 @@ export const readAdminOverviewStats = async () => {
                     _count: { _all: true }
                 }),
                 db.player.count(),
+                // App 软删除时 status 与 deletedAt 同时写入，这里不能再按 deletedAt 过滤，否则 deleted 永远为 0
                 db.app.groupBy({
                     by: ['status'],
-                    where: { deletedAt: null },
                     _count: { _all: true }
                 }),
                 db.auditLog.count({
@@ -66,10 +66,11 @@ export const readAdminOverviewStats = async () => {
             suspended: 0,
             deleted: 0
         }
+        // total 只统计未删除的 App，byStatus.deleted 单独反映已删除数量
         let totalApps = 0
         for (const row of appsByStatus) {
             appStatusMap[row.status] = row._count._all
-            totalApps += row._count._all
+            if (row.status !== 'deleted') totalApps += row._count._all
         }
 
         return structuredReturn(true, 200, 'Admin overview stats retrieved successfully', {

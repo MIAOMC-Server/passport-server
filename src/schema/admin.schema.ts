@@ -82,9 +82,15 @@ export const adminUpdateAppBodySchema = z
         is_internal: z.boolean().optional(),
         name: z.string().trim().min(1).max(100).optional(),
         description: z.string().trim().min(1).max(500).optional(),
-        icon_url: z.url().nullable().optional(),
-        app_url: z.url().optional(),
-        callback_urls: z.array(z.url()).max(20).optional(),
+        icon_url: z
+            .url({ protocol: /^https?$/ })
+            .nullable()
+            .optional(),
+        app_url: z.url({ protocol: /^https?$/ }).optional(),
+        callback_urls: z
+            .array(z.url({ protocol: /^https?$/ }))
+            .max(20)
+            .optional(),
         scopes: z.array(z.string().max(256)).max(32).optional()
     })
     .refine((obj) => Object.keys(obj).length > 0, {

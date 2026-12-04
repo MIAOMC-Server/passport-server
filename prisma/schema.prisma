@@ -111,6 +111,7 @@ model AuditLog {
 
   @@index([userId], name: "idx_audit_user_id")
   @@index([operatorId], name: "idx_audit_operator_id")
+  @@index([timestamp], name: "idx_audit_timestamp")
   @@map("audit_logs")
 }
 
@@ -126,6 +127,7 @@ model SecurityAuditLog {
 
   requestId String? @map("request_id")
 
+  @@index([timestamp], name: "idx_security_audit_timestamp")
   @@map("security_audit_logs")
 }
 

@@ -99,7 +99,7 @@ class Cache {
 
     async updateCache(
         key: CacheRedisKey<'value'>,
-        value: string | number | Buffer | object,
+        value: string | number | Buffer | object | boolean,
         expSeconds: number
     ): Promise<boolean> {
         try {

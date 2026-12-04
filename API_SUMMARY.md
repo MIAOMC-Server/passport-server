@@ -578,11 +578,11 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ## 管理员接口 `/api/v1/admin/*`
 
-所有管理员路由统一挂载守卫链：`sessionHook` → `sessionRequiredHook` → `sessionPrimaryGuardHook` → `adminGuardHook`（仅允许 `staff` / `owner` 角色访问，非管理员返回 `404`）。所有写操作自动记录带 `admin.` 前缀和 `operator_id` 的审计日志。
+所有管理员路由统一挂载在 `preValidation` 阶段的守卫链：`sessionHook` → `adminGuardHook` → `sessionPrimaryGuardHook`。守卫早于参数校验，因此**未登录、非管理员（`staff` / `owner` 以外）一律返回 `404`**，不会因参数非法而收到 `400`；只有管理员但持非 Primary Session 时才会收到 `403` 提示提权。所有写操作自动记录带 `admin.` 前缀和 `operator_id` 的审计日志。
 
 | 方法 | 路径 | 说明 | 权限 / 备注 |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/admin/overview` | 概览统计（用户/Profile/Player/App 数量及状态分布、近 24h 审计与安全事件计数；Redis 缓存 1 小时，支持 `?refresh=true` 强制刷新） | `staff` / `owner` |
+| `GET` | `/api/v1/admin/overview` | 概览统计（用户/Profile/Player/App 数量及状态分布，其中 `apps.total` 不含已删除、`apps.by_status.deleted` 为已删除数量；近 24h 审计与安全事件计数；Redis 缓存 1 小时，支持 `?refresh=true` 强制刷新） | `staff` / `owner` |
 | `GET` | `/api/v1/admin/users` | 分页查询用户（支持 `offset`, `limit`, `search`, `status`, `global_role`, `include_deleted`） | `staff` / `owner` |
 | `GET` | `/api/v1/admin/users/:userId` | 获取用户详情及关联 Profiles、Owned Apps、Authorized Apps | `staff` / `owner` |
 | `PATCH` | `/api/v1/admin/users/:userId/status` | 修改用户状态（`status`, `status_reason`），非 `active` 状态自动撤销全部 Session & Introspect | 不能操作自己或同级/更高级角色 |

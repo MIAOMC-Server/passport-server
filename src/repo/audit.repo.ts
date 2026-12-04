@@ -73,7 +73,7 @@ export const readAuditLogList = async (offset: number = 0, limit: number = 20, f
                 where,
                 skip: offset,
                 take: limit,
-                orderBy: { timestamp: 'desc' }
+                orderBy: [{ timestamp: 'desc' }, { id: 'desc' }]
             })
         ])
 

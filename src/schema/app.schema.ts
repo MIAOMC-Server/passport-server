@@ -4,12 +4,15 @@ export const appCreateRequestSchema = z.object({
     subject_type: z.enum(['user', 'profile']),
     name: z.string().min(1).max(100),
     description: z.string().min(1).max(500),
-    url: z.url(),
-    icon_url: z.url().optional(),
+    url: z.url({ protocol: /^https?$/ }),
+    icon_url: z.url({ protocol: /^https?$/ }).optional(),
 
     scopes: z.array(z.string().max(64)).max(20),
     pairwise: z.boolean().default(true),
-    callback_urls: z.array(z.url()).max(20).optional()
+    callback_urls: z
+        .array(z.url({ protocol: /^https?$/ }))
+        .max(20)
+        .optional()
 })
 
 export type AppCreateRequest = z.infer<typeof appCreateRequestSchema>
@@ -19,9 +22,12 @@ export const appEditRequestSchema = z.object({
         .object({
             name: z.string().min(1).max(100).optional(),
             description: z.string().min(1).max(500).optional(),
-            icon_url: z.url().optional(),
-            app_url: z.url().optional(),
-            callback_urls: z.array(z.url()).max(20).optional(),
+            icon_url: z.url({ protocol: /^https?$/ }).optional(),
+            app_url: z.url({ protocol: /^https?$/ }).optional(),
+            callback_urls: z
+                .array(z.url({ protocol: /^https?$/ }))
+                .max(20)
+                .optional(),
             scopes: z.array(z.string().max(256)).max(32).optional()
         })
         .refine((obj) => Object.keys(obj).length > 0, {

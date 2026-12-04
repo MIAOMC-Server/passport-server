@@ -4,7 +4,8 @@ import { logger } from '@util/logger.util'
 import crypto, { randomInt } from 'crypto'
 import z from 'zod'
 
-const URL_TYPE = z.url()
+// 仅允许 http(s) 协议（支持 localhost 开发回调），拒绝 javascript: / data: 等可被用于 XSS 的 scheme
+const URL_TYPE = z.url({ protocol: /^https?$/ })
 
 /**
  * 验证并尝试解析一个字符串是否为合法的 JSON

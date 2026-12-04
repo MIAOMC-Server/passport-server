@@ -129,31 +129,18 @@ export const removeSiteOption = async <A extends SiteOptions>(optionKey: A) => {
 export const editSiteOption = async <A extends SiteOptions>(optionKey: A, value: SiteOptionValue<A>) => {
     logger.debug('service/site', 'Editing site option', { optionKey, value })
     try {
-        // 先查找现有选项，如果不存在则直接创建
-        const existingOptionResult = await findSiteOption(optionKey)
-
-        if (
-            !existingOptionResult.status ||
-            existingOptionResult.code === 404 ||
-            existingOptionResult.data === undefined
-        ) {
-            // 选项不存在，创建新选项
-            logger.warn('service/site', 'Site option not found, creating new one', { optionKey })
-            const createResult = await createSiteOption(optionKey, value)
-            if (!createResult.status || !createResult.data)
-                return structuredReturn(
-                    false,
-                    createResult.code || 500,
-                    createResult.message || 'Error creating site option during update'
-                )
-
-            return structuredReturn(true, 200, 'Site option created successfully during update', {
-                key: optionKey,
-                value
-            })
+        // 直接读库获取旧值（不经缓存）。读库失败必须中止：不能把故障误判成“选项不存在”再去 create
+        const formerResult = await readSiteOption(optionKey)
+        if (!formerResult.status) {
+            return structuredReturn(
+                false,
+                formerResult.code || 500,
+                formerResult.message || 'Error reading site option before update'
+            )
         }
+        const formerValue = formerResult.code === 404 ? null : ((formerResult.data as AuditValue | undefined) ?? null)
 
-        // 选项存在，执行更新
+        // updateSiteOption 内部是 upsert：选项不存在时自动创建，并发首次写入也不会触发主键冲突
         const updateResult = await updateSiteOption(optionKey, value)
         if (!updateResult.status || !updateResult.data)
             return structuredReturn(
@@ -162,15 +149,27 @@ export const editSiteOption = async <A extends SiteOptions>(optionKey: A, value:
                 updateResult.message || 'Error updating site option'
             )
 
-        // 同步刷新永久缓存
-        await cache.insertCachePermanently(cacheKeys.siteOptions(optionKey), value)
+        // 同步刷新永久缓存；刷新失败时退而删除缓存，避免旧值永久滞留
+        const cacheKey = cacheKeys.siteOptions(optionKey)
+        const cacheRefreshed = await cache.insertCachePermanently(cacheKey, value)
+        if (!cacheRefreshed) {
+            const cacheRemoved = await cache.removeCache(cacheKey)
+            if (!cacheRemoved)
+                logger.error(
+                    'service/site',
+                    'Failed to refresh or invalidate site option cache, stale value may remain',
+                    {
+                        optionKey
+                    }
+                )
+        }
 
         AuditService.recordAudit({
             action: 'system.site.options.update.success',
             details: {
                 changes: {
                     [optionKey]: {
-                        former: (existingOptionResult.data as AuditValue) ?? null,
+                        former: formerValue,
                         current: value as AuditValue
                     }
                 }

@@ -307,6 +307,55 @@ describe('Admin Service', () => {
     })
 
     describe('adminRevokeUserSessions', () => {
+        it('revokes sessions before introspects (sequentially) to avoid duplicate cascade and audit', async () => {
+            ;(readUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'member-1',
+                    globalRole: UserGlobalRole.member
+                })
+            )
+            ;(revokeAllSessionsForUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', { revokedCount: 2 })
+            )
+            ;(revokeAllIntrospectsForUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', { revokedCount: 1 })
+            )
+
+            await adminRevokeUserSessions(staffOperator, 'member-1')
+
+            const sessionOrder = (revokeAllSessionsForUser as jest.Mock).mock.invocationCallOrder[0]
+            const introspectOrder = (revokeAllIntrospectsForUser as jest.Mock).mock.invocationCallOrder[0]
+            expect(sessionOrder).toBeLessThan(introspectOrder)
+        })
+
+        it('does not start revoking introspects until the session revoke has resolved', async () => {
+            ;(readUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'member-1',
+                    globalRole: UserGlobalRole.member
+                })
+            )
+
+            let resolveSessions: (value: unknown) => void = () => undefined
+            ;(revokeAllSessionsForUser as jest.Mock).mockReturnValue(
+                new Promise((resolve) => {
+                    resolveSessions = resolve
+                })
+            )
+            ;(revokeAllIntrospectsForUser as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok'))
+
+            const pending = adminRevokeUserSessions(staffOperator, 'member-1')
+            await new Promise((resolve) => setImmediate(resolve))
+
+            expect(revokeAllSessionsForUser).toHaveBeenCalledTimes(1)
+            expect(revokeAllIntrospectsForUser).not.toHaveBeenCalled()
+
+            resolveSessions(structuredReturn(true, 200, 'ok'))
+            await pending
+
+            expect(revokeAllIntrospectsForUser).toHaveBeenCalledTimes(1)
+        })
+
         it('revokes sessions and introspects for lower-ranked user', async () => {
             ;(readUser as jest.Mock).mockResolvedValue(
                 structuredReturn(true, 200, 'ok', {
