@@ -592,8 +592,8 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `PATCH` | `/api/v1/admin/profiles/:profileId/status` | 修改 Profile 状态（`status`, `status_reason`） | 校验所属用户角色层级 |
 | `GET` | `/api/v1/admin/apps` | 分页查询应用（支持 `offset`, `limit`, `search`, `status`, `is_internal`, `owner_id`, `include_deleted`） | `staff` / `owner` |
 | `GET` | `/api/v1/admin/apps/:appId` | 获取应用详情（不含 `secret`） | `staff` / `owner` |
-| `PATCH` | `/api/v1/admin/apps/:appId` | 修改应用属性（`status`, `is_internal`, `name`, `description`, `icon_url`, `app_url`, `callback_urls`, `scopes`） | `scopes` 变更时自动撤销授权 |
-| `POST` | `/api/v1/admin/apps/:appId/delete` | 管理员强制删除应用（可选 `reason`） | `staff` / `owner` |
+| `PATCH` | `/api/v1/admin/apps/:appId` | 修改应用属性（`status`, `is_internal`, `name`, `description`, `icon_url`, `app_url`, `callback_urls`, `scopes`） | 校验归属用户角色层级；内部应用及 `is_internal` 变更仅限 `owner`；`scopes` 变更自动撤销授权 |
+| `POST` | `/api/v1/admin/apps/:appId/delete` | 管理员强制删除应用（可选 `reason`） | 校验归属用户角色层级；内部应用仅限 `owner` |
 | `GET` | `/api/v1/admin/audits` | 倒序分页查询审计日志（支持 `user_id`, `operator_id`, `profile_id`, `action`, `request_id`, `from`, `to`） | `staff` / `owner` |
 | `GET` | `/api/v1/admin/security-audits` | 倒序分页查询安全审计日志（支持 `action`, `ip_address`, `request_id`, `from`, `to`） | `staff` / `owner` |
 | `GET` | `/api/v1/admin/site-options` | 获取全部站点配置项（含当前值与默认值） | `staff` / `owner` |

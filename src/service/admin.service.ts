@@ -452,8 +452,41 @@ export interface AdminEditAppPatch {
     scopes?: string[]
 }
 
-export const adminEditApp = async (appId: string, patch: AdminEditAppPatch) => {
-    logger.debug('service/admin', 'Editing admin app', { appId, patch })
+const checkAppOperatorPermission = async (
+    operator: Pick<SessionData, 'userId' | 'globalRole'>,
+    app: { isInternal: boolean; createdByUserId: string | null },
+    modifyingInternalFlag: boolean = false
+) => {
+    if (app.isInternal || modifyingInternalFlag || !app.createdByUserId) {
+        if (operator.globalRole !== UserGlobalRole.owner) {
+            return structuredReturn(false, 403, 'Only owner can modify internal or ownerless apps')
+        }
+        return structuredReturn(true, 200, 'Allowed')
+    }
+
+    // owner 可以管理自己名下的应用；若目标应用归属其他用户，仍校验层级（防止同级 owner 互操作）
+    if (operator.globalRole === UserGlobalRole.owner && app.createdByUserId === operator.userId) {
+        return structuredReturn(true, 200, 'Allowed')
+    }
+
+    const ownerResult = await readUser('id', app.createdByUserId)
+    if (!ownerResult.status || !ownerResult.data) {
+        return structuredReturn(
+            false,
+            ownerResult.code === 200 ? 404 : ownerResult.code || 404,
+            ownerResult.message || 'App owner not found'
+        )
+    }
+
+    return checkOperatorHierarchy(operator, ownerResult.data)
+}
+
+export const adminEditApp = async (
+    operator: Pick<SessionData, 'userId' | 'globalRole'>,
+    appId: string,
+    patch: AdminEditAppPatch
+) => {
+    logger.debug('service/admin', 'Editing admin app', { operatorId: operator.userId, appId, patch })
 
     try {
         const existingAppResult = await findApp(appId)
@@ -462,6 +495,8 @@ export const adminEditApp = async (appId: string, patch: AdminEditAppPatch) => {
         }
 
         const existingApp = existingAppResult.data
+        const permissionCheck = await checkAppOperatorPermission(operator, existingApp, patch.isInternal !== undefined)
+        if (!permissionCheck.status) return permissionCheck
         const updateParams: UpdateAppParams = {}
         const changes: RecordChange = {}
 
@@ -542,9 +577,21 @@ export const adminEditApp = async (appId: string, patch: AdminEditAppPatch) => {
     }
 }
 
-export const adminRemoveApp = async (appId: string, reason?: string) => {
-    logger.debug('service/admin', 'Removing app by admin', { appId, reason })
+export const adminRemoveApp = async (
+    operator: Pick<SessionData, 'userId' | 'globalRole'>,
+    appId: string,
+    reason?: string
+) => {
+    logger.debug('service/admin', 'Removing app by admin', { operatorId: operator.userId, appId, reason })
     try {
+        const existingAppResult = await findApp(appId)
+        if (!existingAppResult.status || !existingAppResult.data) {
+            return structuredReturn(false, existingAppResult.code || 404, existingAppResult.message || 'App not found')
+        }
+
+        const permissionCheck = await checkAppOperatorPermission(operator, existingAppResult.data)
+        if (!permissionCheck.status) return permissionCheck
+
         const auditReason = reason ?? 'Admin forced app deletion'
         const result = await removeApp(appId, auditReason)
         if (!result.status) {

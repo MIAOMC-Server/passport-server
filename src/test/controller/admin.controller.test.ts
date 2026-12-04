@@ -286,12 +286,14 @@ describe('admin.controller', () => {
             {
                 url: '/api/v1/admin/apps/a1',
                 method: 'PATCH',
+                session: mockOwnerSession,
                 params: { appId: 'a1' },
                 body: { status: 'suspended', is_internal: true }
             } as any,
             createMockReply()
         )
         expect(adminService.adminEditApp).toHaveBeenCalledWith(
+            mockOwnerSession.data,
             'a1',
             expect.objectContaining({ status: 'suspended', isInternal: true })
         )
@@ -300,12 +302,13 @@ describe('admin.controller', () => {
             {
                 url: '/api/v1/admin/apps/a1/delete',
                 method: 'POST',
+                session: mockOwnerSession,
                 params: { appId: 'a1' },
                 body: { reason: 'Abuse' }
             } as any,
             createMockReply()
         )
-        expect(adminService.adminRemoveApp).toHaveBeenCalledWith('a1', 'Abuse')
+        expect(adminService.adminRemoveApp).toHaveBeenCalledWith(mockOwnerSession.data, 'a1', 'Abuse')
     })
 
     it('admin audit and site-option handlers forward parameters', async () => {

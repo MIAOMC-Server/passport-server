@@ -479,10 +479,51 @@ describe('Admin Service', () => {
             createdByUserId: 'member-1'
         }
 
-        it('rejects invalid scopes with 400', async () => {
+        const mockMemberOwner = () => {
+            ;(readUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'member-1',
+                    globalRole: UserGlobalRole.member
+                })
+            )
+        }
+
+        it('rejects staff editing an app owned by owner with 403', async () => {
+            ;(findApp as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', { ...baseApp, createdByUserId: 'owner-1' })
+            )
+            ;(readUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', { id: 'owner-1', globalRole: UserGlobalRole.owner })
+            )
+
+            const res = await adminEditApp(staffOperator, 'app-1', { callbackUrls: ['https://evil.example.com'] })
+
+            expect(res.status).toBe(false)
+            expect(res.code).toBe(403)
+            expect(editApp).not.toHaveBeenCalled()
+        })
+
+        it('rejects staff modifying isInternal flag or an internal app with 403', async () => {
             ;(findApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', baseApp))
 
-            const res = await adminEditApp('app-1', { scopes: ['invalid:scope'] })
+            const resToggle = await adminEditApp(staffOperator, 'app-1', { isInternal: true })
+            expect(resToggle.status).toBe(false)
+            expect(resToggle.code).toBe(403)
+            ;(findApp as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', { ...baseApp, isInternal: true })
+            )
+
+            const resInternal = await adminRemoveApp(staffOperator, 'app-1', 'nope')
+            expect(resInternal.status).toBe(false)
+            expect(resInternal.code).toBe(403)
+            expect(removeApp).not.toHaveBeenCalled()
+        })
+
+        it('rejects invalid scopes with 400', async () => {
+            ;(findApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', baseApp))
+            mockMemberOwner()
+
+            const res = await adminEditApp(staffOperator, 'app-1', { scopes: ['invalid:scope'] })
 
             expect(res.status).toBe(false)
             expect(res.code).toBe(400)
@@ -491,8 +532,9 @@ describe('Admin Service', () => {
 
         it('rejects invalid callbackUrls with 400', async () => {
             ;(findApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', baseApp))
+            mockMemberOwner()
 
-            const res = await adminEditApp('app-1', { callbackUrls: ['not-a-valid-url'] })
+            const res = await adminEditApp(staffOperator, 'app-1', { callbackUrls: ['not-a-valid-url'] })
 
             expect(res.status).toBe(false)
             expect(res.code).toBe(400)
@@ -508,15 +550,16 @@ describe('Admin Service', () => {
                         scopes: ['passport:identity:basic']
                     })
                 )
+            mockMemberOwner()
             ;(editApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok'))
 
-            const res = await adminEditApp('app-1', { scopes: ['passport:identity:basic'] })
+            const res = await adminEditApp(staffOperator, 'app-1', { scopes: ['passport:identity:basic'] })
 
             expect(res.status).toBe(true)
             expect(editApp).toHaveBeenCalledWith('app-1', { scopes: ['passport:identity:basic'] }, true)
         })
 
-        it('updates app status and isInternal and records audit', async () => {
+        it('allows owner to update app status and isInternal and records audit', async () => {
             ;(findApp as jest.Mock)
                 .mockResolvedValueOnce(structuredReturn(true, 200, 'ok', baseApp))
                 .mockResolvedValueOnce(
@@ -528,7 +571,7 @@ describe('Admin Service', () => {
                 )
             ;(editApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok'))
 
-            const res = await adminEditApp('app-1', {
+            const res = await adminEditApp(ownerOperator, 'app-1', {
                 status: AppStatus.suspended,
                 isInternal: true
             })
@@ -545,9 +588,11 @@ describe('Admin Service', () => {
         })
 
         it('passes admin deletion reason to removeApp for accurate audit logging', async () => {
+            ;(findApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', baseApp))
+            mockMemberOwner()
             ;(removeApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'App deleted successfully'))
 
-            const res = await adminRemoveApp('app-1', 'Policy violation')
+            const res = await adminRemoveApp(staffOperator, 'app-1', 'Policy violation')
 
             expect(res.status).toBe(true)
             expect(res.code).toBe(200)
@@ -556,9 +601,11 @@ describe('Admin Service', () => {
         })
 
         it('uses default admin deletion reason when none is provided', async () => {
+            ;(findApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', baseApp))
+            mockMemberOwner()
             ;(removeApp as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'App deleted successfully'))
 
-            const res = await adminRemoveApp('app-1')
+            const res = await adminRemoveApp(staffOperator, 'app-1')
 
             expect(res.status).toBe(true)
             expect(removeApp).toHaveBeenCalledWith('app-1', 'Admin forced app deletion')

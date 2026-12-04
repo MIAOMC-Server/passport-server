@@ -237,8 +237,9 @@ export const adminUpdateAppHandler = async (
     reply: FastifyReply
 ) => {
     logger.debug('controller/admin', 'Admin update app handler triggered', { url: req.url, method: req.method })
+    const operator = req.session!.data
     try {
-        const result = await adminEditApp(req.params.appId, {
+        const result = await adminEditApp(operator, req.params.appId, {
             status: req.body.status,
             isInternal: req.body.is_internal,
             name: req.body.name,
@@ -261,8 +262,9 @@ export const adminDeleteAppHandler = async (
     reply: FastifyReply
 ) => {
     logger.debug('controller/admin', 'Admin delete app handler triggered', { url: req.url, method: req.method })
+    const operator = req.session!.data
     try {
-        const result = await adminRemoveApp(req.params.appId, req.body?.reason)
+        const result = await adminRemoveApp(operator, req.params.appId, req.body?.reason)
         return reply
             .status(result.code)
             .send(structuredResponse(result.status, result.code, result.message, result.data))
