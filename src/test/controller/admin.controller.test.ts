@@ -18,8 +18,27 @@ import {
     adminUpdateUserStatusHandler
 } from '@controller/admin.controller'
 import { UserGlobalRole } from '@generated/prisma/enums'
+import {
+    AdminAppDetailResponse,
+    AdminAppsListResponse,
+    AdminAuditsListResponse,
+    AdminDeleteAppResponse,
+    AdminOverviewResponse,
+    adminOverviewResponseSchema,
+    AdminProfilesListResponse,
+    AdminRevokeUserSessionsResponse,
+    AdminSecurityAuditsListResponse,
+    AdminSiteOptionsListResponse,
+    AdminUpdateAppResponse,
+    AdminUpdateProfileStatusResponse,
+    AdminUpdateSiteOptionResponse,
+    AdminUpdateUserRoleResponse,
+    AdminUpdateUserStatusResponse,
+    AdminUserDetailResponse,
+    AdminUsersListResponse
+} from '@schema/api/admin/response.schema'
 import * as adminService from '@service/admin.service'
-import { structuredReturn } from '@util/common.util'
+import { SnakeCaseProps, structuredReturn } from '@util/common.util'
 
 jest.mock('@service/admin.service', () => ({
     adminFindOverview: jest.fn(),
@@ -78,10 +97,105 @@ describe('admin.controller', () => {
         jest.clearAllMocks()
     })
 
-    it('adminOverviewHandler returns 200 with snake_case payload', async () => {
+    // ─── 0. 静态类型契约校验 (Compile-Time Type Contract) ───────────────
+    it('verifies admin service return types match API response schemas after snake_case transformation', () => {
+        type Check<T extends U, U> = T
+
+        type TOverview = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindOverview>>['data']>>,
+            AdminOverviewResponse
+        >
+        type TUsers = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindUserList>>['data']>>,
+            AdminUsersListResponse
+        >
+        type TUserDetail = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindUserDetail>>['data']>>,
+            AdminUserDetailResponse
+        >
+        type TUserStatus = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminEditUserStatus>>['data']>>,
+            AdminUpdateUserStatusResponse
+        >
+        type TUserRole = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminEditUserRole>>['data']>>,
+            AdminUpdateUserRoleResponse
+        >
+        type TRevokeSessions = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminRevokeUserSessions>>['data']>>,
+            AdminRevokeUserSessionsResponse
+        >
+        type TProfiles = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindProfileList>>['data']>>,
+            AdminProfilesListResponse
+        >
+        type TProfileStatus = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminEditProfileStatus>>['data']>>,
+            AdminUpdateProfileStatusResponse
+        >
+        type TApps = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindAppList>>['data']>>,
+            AdminAppsListResponse
+        >
+        type TAppDetail = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindAppDetail>>['data']>>,
+            AdminAppDetailResponse
+        >
+        type TAppUpdate = Check<
+            SnakeCaseProps<Awaited<ReturnType<typeof adminService.adminEditApp>>['data']>,
+            AdminUpdateAppResponse | undefined
+        >
+        type TAppDelete = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminRemoveApp>>['data']>>,
+            AdminDeleteAppResponse
+        >
+        type TAudits = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindAuditList>>['data']>>,
+            AdminAuditsListResponse
+        >
+        type TSecAudits = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindSecurityAuditList>>['data']>>,
+            AdminSecurityAuditsListResponse
+        >
+        type TSiteOptions = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminFindSiteOptionList>>['data']>>,
+            AdminSiteOptionsListResponse
+        >
+        type TSiteOptionUpdate = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof adminService.adminEditSiteOption>>['data']>>,
+            AdminUpdateSiteOptionResponse
+        >
+
+        const dummy: [
+            TOverview,
+            TUsers,
+            TUserDetail,
+            TUserStatus,
+            TUserRole,
+            TRevokeSessions,
+            TProfiles,
+            TProfileStatus,
+            TApps,
+            TAppDetail,
+            TAppUpdate,
+            TAppDelete,
+            TAudits,
+            TSecAudits,
+            TSiteOptions,
+            TSiteOptionUpdate
+        ] = null as any
+        expect(dummy).toBeNull()
+    })
+
+    it('adminOverviewHandler returns 200 with snake_case payload matching adminOverviewResponseSchema', async () => {
         ;(adminService.adminFindOverview as jest.Mock).mockResolvedValue(
             structuredReturn(true, 200, 'ok', {
-                users: { total: 10, byStatus: { active: 9, inactive: 0, suspended: 0, banned: 1 } }
+                users: { total: 10, byStatus: { active: 9, inactive: 0, suspended: 0, banned: 1 } },
+                profiles: { total: 8, byStatus: { active: 8, inactive: 0, suspended: 0, banned: 0 } },
+                players: { total: 8 },
+                apps: { total: 3, byStatus: { active: 2, inactive: 1, suspended: 0, deleted: 1 } },
+                audits: { last24h: 15, securityLast24h: 2 },
+                cachedAt: '2026-12-05T10:00:00.000Z'
             })
         )
         const reply = createMockReply()
@@ -91,9 +205,7 @@ describe('admin.controller', () => {
         expect(adminService.adminFindOverview).toHaveBeenCalledWith(false)
         expect(reply.statusCode).toBe(200)
         expect(reply.payload.status).toBe(true)
-        expect(reply.payload.data).toEqual({
-            users: { total: 10, by_status: { active: 9, inactive: 0, suspended: 0, banned: 1 } }
-        })
+        expect(adminOverviewResponseSchema.safeParse(reply.payload.data).success).toBe(true)
     })
 
     it('adminListUsersHandler maps snake_case query params to service filters', async () => {

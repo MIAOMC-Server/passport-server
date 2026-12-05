@@ -121,6 +121,29 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `GET`  | `/api/v1/challenge` | 获取 PoW 挑战（根据 PassportGuard 风险等级调整难度） | ❌   |
 | `POST` | `/api/v1/challenge` | 提交挑战答案，验证通过后下发 passKey Cookie          | ❌   |
 
+### 9. 管理员模块 (`/admin`)
+
+统一守卫链（挂载于 `preValidation`，早于参数校验）：`sessionHook` → `adminGuardHook` → `sessionPrimaryGuardHook`。未登录或非 `staff` / `owner` 一律返回 `404`；管理员但非 Primary Session 返回 `403` 提示提权。所有写操作自动记录带 `admin.` 前缀和 `operator_id` 的审计日志。
+
+| 方法    | 路径                                        | 说明                                                                 | 权限 / 备注                                                         |
+| ------- | ------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `GET`   | `/api/v1/admin/overview`                    | 概览统计（Redis 缓存 1 小时，支持 `?refresh=true` 强制刷新）         | `staff` / `owner`                                                   |
+| `GET`   | `/api/v1/admin/users`                       | 分页查询用户（支持搜索、角色、状态、含已删除筛选）                   | `staff` / `owner`                                                   |
+| `GET`   | `/api/v1/admin/users/:userId`               | 获取用户详情（含关联 Profiles、Owned Apps、Authorized Apps）         | `staff` / `owner`                                                   |
+| `PATCH` | `/api/v1/admin/users/:userId/status`        | 修改用户状态及理由，非 `active` 自动撤销全部 Session & Introspect    | 不能操作自己或同级/更高级角色                                       |
+| `PATCH` | `/api/v1/admin/users/:userId/role`          | 修改用户全局角色，变更后自动撤销全部 Session & Introspect            | 仅 `owner`，不能操作自己或其他 `owner`                              |
+| `POST`  | `/api/v1/admin/users/:userId/revoke-sessions` | 强制撤销目标用户全部 Session 和 Introspect Token                   | 不能操作自己或同级/更高级角色                                       |
+| `GET`   | `/api/v1/admin/profiles`                    | 分页查询 Profile（支持按用户、状态、玩家名/UUID 搜索）               | `staff` / `owner`                                                   |
+| `PATCH` | `/api/v1/admin/profiles/:profileId/status`  | 修改 Profile 状态及理由                                              | 校验所属用户角色层级（fail-closed）                                 |
+| `GET`   | `/api/v1/admin/apps`                        | 分页查询应用（支持名称、状态、`is_internal`、归属用户筛选）          | `staff` / `owner`                                                   |
+| `GET`   | `/api/v1/admin/apps/:appId`                 | 获取应用详情（不含 `secret`）                                        | `staff` / `owner`                                                   |
+| `PATCH` | `/api/v1/admin/apps/:appId`                 | 修改应用状态、内部标识、基本信息、回调白名单或 `scopes`              | 校验归属用户层级；内部应用及 `is_internal` 仅限 `owner`             |
+| `POST`  | `/api/v1/admin/apps/:appId/delete`          | 管理员强制删除应用（可选 `reason` 写入审计）                         | 校验归属用户层级；内部应用仅限 `owner`                              |
+| `GET`   | `/api/v1/admin/audits`                      | 倒序分页查询操作审计日志（支持多维筛选与时间范围）                   | `staff` / `owner`                                                   |
+| `GET`   | `/api/v1/admin/security-audits`             | 倒序分页查询安全审计日志（支持 `action`、`ip_address` 与时间范围）   | `staff` / `owner`                                                   |
+| `GET`   | `/api/v1/admin/site-options`                | 获取全部站点配置项（含当前值、默认值与 `is_default` 标记）           | `staff` / `owner`                                                   |
+| `PUT`   | `/api/v1/admin/site-options/:key`           | 更新单个站点配置项（按 key 校验类型/长度/URL 协议并刷新缓存）        | `staff` / `owner`                                                   |
+
 ---
 
 ## 接口详细说明
@@ -501,6 +524,84 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
     6. 验证通过 → 标记 `challengeVerified: true`，请求正常继续
 - **禁用机制**: 在路由所在 `router.register` 作用域内通过 `addHook('onRequest', (req) => { req.challenge = { enabled: false } })` 关闭。当前 `/api/v1/challenge` 及 App HMAC 服务端接口（ticket、pairwise、introspect）均关闭 Challenge Hook。
 
+### Admin — 概览统计 `GET /api/v1/admin/overview`
+
+- **Query**: `{ refresh?: "true" | "false" }`
+- **说明**: 聚合统计用户、Profile、Player、App 数量与状态分布，以及近 24 小时审计与安全事件数。默认命中 1 小时 Redis 缓存（`admin:overview:stats`）；传 `?refresh=true` 强制查库并刷新缓存。
+- **返回**:
+    ```json
+    {
+        "users": { "total": 100, "by_status": { "active": 95, "inactive": 2, "suspended": 1, "banned": 2 } },
+        "profiles": { "total": 120, "by_status": { "active": 118, "inactive": 0, "suspended": 1, "banned": 1 } },
+        "players": { "total": 120 },
+        "apps": { "total": 12, "by_status": { "active": 10, "inactive": 1, "suspended": 1, "deleted": 3 } },
+        "audits": { "last24h": 42, "security_last24h": 5 },
+        "cached_at": "2026-12-05T10:00:00.000Z"
+    }
+    ```
+    （`apps.total` 不含已删除应用，`apps.by_status.deleted` 单独统计已删除数量。）
+
+### Admin — 用户列表 & 详情 `GET /api/v1/admin/users` & `GET /api/v1/admin/users/:userId`
+
+- **列表 Query**: `{ offset?: number(0), limit?: number(1..100, 默认 20), search?, status?, global_role?, include_deleted?: "true" | "false" }`
+    - `search` 对 `email` / `username` / `display_name` 做大小写不敏感包含匹配。
+- **列表返回**: `{ items: AdminUserListItem[], total, offset, limit }`（剔除 `password`，每项附带 `count: { profiles, owned_apps }`）。
+- **详情返回**: `{ user, profiles, owned_apps, authorized_apps }`。
+
+### Admin — 修改用户状态 / 角色 / 踢下线
+
+- **`PATCH /api/v1/admin/users/:userId/status`**
+    - **Body**: `{ status: "active" | "inactive" | "suspended" | "banned", status_reason?: string | null }`
+    - **说明**: 恢复为 `active` 且未显式传 `status_reason` 时自动清空理由；设为非 `active` 时顺序撤销全部 Session 与 Introspect Token。
+    - **返回**: `{ user, revoked: { sessions: boolean, introspects: boolean } }`
+- **`PATCH /api/v1/admin/users/:userId/role`**（仅 `owner`）
+    - **Body**: `{ global_role: "member" | "moderator" | "staff" | "owner" }`
+    - **说明**: 变更后自动顺序撤销全部 Session 与 Introspect Token，使降级立刻生效。
+    - **返回**: `{ user, revoked: { sessions: boolean, introspects: boolean } }`
+- **`POST /api/v1/admin/users/:userId/revoke-sessions`**
+    - **返回**: `{ sessions: { revoked, failed } | null, introspects: { revoked, failed } | null }`
+
+### Admin — Profile 列表 & 状态变更
+
+- **`GET /api/v1/admin/profiles`**
+    - **Query**: `{ offset?, limit?, user_id?, status?, search?, include_deleted? }`（`search` 匹配玩家名或 UUID）
+    - **返回**: `{ items: (Profile & { player, user })[], total, offset, limit }`
+- **`PATCH /api/v1/admin/profiles/:profileId/status`**
+    - **Body**: `{ status: "active" | "inactive" | "suspended" | "banned", status_reason?: string | null }`
+    - **返回**: `{ profile }`
+
+### Admin — 应用列表 / 详情 / 编辑 / 强制删除
+
+- **`GET /api/v1/admin/apps`**
+    - **Query**: `{ offset?, limit?, search?, status?, is_internal?, owner_id?, include_deleted? }`（查询 `status=deleted` 时自动包含已软删除记录）
+    - **返回**: `{ items: (App & { created_by })[], total, offset, limit }`（不含 `secret`）
+- **`GET /api/v1/admin/apps/:appId`**: 返回单个 `App`（不含 `secret`）。
+- **`PATCH /api/v1/admin/apps/:appId`**
+    - **Body**（至少传一个字段）: `{ status?: "active" | "inactive" | "suspended", is_internal?, name?, description?, icon_url?: string | null, app_url?, callback_urls?: string[], scopes?: string[] }`
+    - **说明**: 所有 URL 字段仅允许 `http(s)` 协议；修改 `scopes` 自动撤销授权并清理缓存；内部应用、无归属应用及 `is_internal` 字段变更仅限 `owner`。
+    - **返回**: 更新后的 `App`（不含 `secret`）。
+- **`POST /api/v1/admin/apps/:appId/delete`**
+    - **Body**（可选）: `{ reason?: string }`（默认 `"Admin forced app deletion"`，写入审计日志）
+    - **返回**: `{ app_id, reason }`
+
+### Admin — 审计日志 & 安全审计日志
+
+- **`GET /api/v1/admin/audits`**
+    - **Query**: `{ offset?, limit?, user_id?, operator_id?, profile_id?, action?, request_id?, from?(ISO), to?(ISO) }`
+    - **返回**: `{ items: AuditLog[], total, offset, limit }`（按 `timestamp DESC, id DESC` 稳定排序）
+- **`GET /api/v1/admin/security-audits`**
+    - **Query**: `{ offset?, limit?, action?, ip_address?, request_id?, from?(ISO), to?(ISO) }`
+    - **返回**: `{ items: SecurityAuditLog[], total, offset, limit }`（按 `timestamp DESC, id DESC` 稳定排序）
+
+### Admin — 站点配置
+
+- **`GET /api/v1/admin/site-options`**
+    - **返回**: `Array<{ key, value, default_value, is_default }>`
+    - **支持的 Key**: `site.brand.title`（string ≤100）、`site.brand.description`（string ≤500）、`site.brand.logoUrl`（空串或 `http(s)` URL ≤2000）、`site.brand.announcement`（string ≤2000）、`site.account.allowRegistrationDirectly`（boolean）
+- **`PUT /api/v1/admin/site-options/:key`**
+    - **Body**: `{ value: string | boolean }`
+    - **返回**: `{ key, value }`（写入 DB 并同步刷新永久 Redis 缓存，写缓存失败时降级删除旧缓存）
+
 ---
 
 ## 中间件与 Hook
@@ -508,9 +609,10 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | Hook                      | 说明                                                                                           | 挂载位置                                                                                          |
 | ------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `globalHook`              | 全局请求拦截，设置请求上下文（IP/UA/RequestID），PassportGuard IP 封禁检查                     | 所有请求                                                                                          |
-| `sessionHook`             | 从 Cookie 解析并验证 Session，挂载 `req.session`，支持自动轮换                                 | `/auth/*`, `/user/*`, `/profile/*`, `/bind/*` 等                                                  |
+| `sessionHook`             | 从 Cookie 解析并验证 Session，挂载 `req.session`，支持自动轮换                                 | `/auth/*`, `/user/*`, `/profile/*`, `/bind/*`, `/admin/*` 等                                      |
 | `sessionRequiredHook`     | 校验请求必须携带有效的已登录 Session，未登录返回 HTTP 401                                      | 所有需要登录态的路由                                                                              |
-| `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/user/me/authorization/*`, `/profile/set-primary`, `/app/*` 管理路由           |
+| `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/user/me/authorization/*`, `/profile/set-primary`, `/app/*`, `/admin/*`        |
+| `adminGuardHook`          | Fail-closed 管理员守卫，校验 `staff`/`owner` 并注入 `isAdminOperation`/`operatorId`，否则返回 404 | `/admin/*`（`preValidation`，早于参数校验与 `sessionPrimaryGuardHook`）                           |
 | `appHook`                 | 通过 HMAC-SHA256 签名验证 App 身份，挂载 `req.app`                                             | `/oauth/ticket/*`, `/oauth/introspect/*`                                                          |
 | `introspectHook`          | 验证 Introspect Token，检查 App 归属与有效期，挂载 `req.introspect`（未携带 Header 则放行置为 undefined） | `/oauth/introspect/*`                                                                             |
 | `bindHook`                | 从 Cookie 读取并验证 Bind Session Token，挂载 `req.bind`                                       | `/bind/*`                                                                                         |
@@ -573,28 +675,3 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **PassportGuard**: 安全计数器与评估系统，追踪可疑行为，支持 IP 封禁与 Challenge 质询
 - **Pairwise**: 用户在不同应用中使用不同的匿名标识（Profile ID 一对一映射），保护隐私
 - **签名防重放**: App Hook nonce + signature 组合去重（Redis lock）
-
----
-
-## 管理员接口 `/api/v1/admin/*`
-
-所有管理员路由统一挂载在 `preValidation` 阶段的守卫链：`sessionHook` → `adminGuardHook` → `sessionPrimaryGuardHook`。守卫早于参数校验，因此**未登录、非管理员（`staff` / `owner` 以外）一律返回 `404`**，不会因参数非法而收到 `400`；只有管理员但持非 Primary Session 时才会收到 `403` 提示提权。所有写操作自动记录带 `admin.` 前缀和 `operator_id` 的审计日志。
-
-| 方法 | 路径 | 说明 | 权限 / 备注 |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/admin/overview` | 概览统计（用户/Profile/Player/App 数量及状态分布，其中 `apps.total` 不含已删除、`apps.by_status.deleted` 为已删除数量；近 24h 审计与安全事件计数；Redis 缓存 1 小时，支持 `?refresh=true` 强制刷新） | `staff` / `owner` |
-| `GET` | `/api/v1/admin/users` | 分页查询用户（支持 `offset`, `limit`, `search`, `status`, `global_role`, `include_deleted`） | `staff` / `owner` |
-| `GET` | `/api/v1/admin/users/:userId` | 获取用户详情及关联 Profiles、Owned Apps、Authorized Apps | `staff` / `owner` |
-| `PATCH` | `/api/v1/admin/users/:userId/status` | 修改用户状态（`status`, `status_reason`），非 `active` 状态自动撤销全部 Session & Introspect | 不能操作自己或同级/更高级角色 |
-| `PATCH` | `/api/v1/admin/users/:userId/role` | 修改用户全局角色（`global_role`），变更后自动撤销全部 Session & Introspect | 仅 `owner`，不能操作自己或其他 `owner` |
-| `POST` | `/api/v1/admin/users/:userId/revoke-sessions` | 强制撤销目标用户全部 Session 和 Introspect Token | 不能操作自己或同级/更高级角色 |
-| `GET` | `/api/v1/admin/profiles` | 分页查询 Profile（支持 `offset`, `limit`, `user_id`, `status`, `search`, `include_deleted`） | `staff` / `owner` |
-| `PATCH` | `/api/v1/admin/profiles/:profileId/status` | 修改 Profile 状态（`status`, `status_reason`） | 校验所属用户角色层级 |
-| `GET` | `/api/v1/admin/apps` | 分页查询应用（支持 `offset`, `limit`, `search`, `status`, `is_internal`, `owner_id`, `include_deleted`） | `staff` / `owner` |
-| `GET` | `/api/v1/admin/apps/:appId` | 获取应用详情（不含 `secret`） | `staff` / `owner` |
-| `PATCH` | `/api/v1/admin/apps/:appId` | 修改应用属性（`status`, `is_internal`, `name`, `description`, `icon_url`, `app_url`, `callback_urls`, `scopes`） | 校验归属用户角色层级；内部应用及 `is_internal` 变更仅限 `owner`；`scopes` 变更自动撤销授权 |
-| `POST` | `/api/v1/admin/apps/:appId/delete` | 管理员强制删除应用（可选 `reason`） | 校验归属用户角色层级；内部应用仅限 `owner` |
-| `GET` | `/api/v1/admin/audits` | 倒序分页查询审计日志（支持 `user_id`, `operator_id`, `profile_id`, `action`, `request_id`, `from`, `to`） | `staff` / `owner` |
-| `GET` | `/api/v1/admin/security-audits` | 倒序分页查询安全审计日志（支持 `action`, `ip_address`, `request_id`, `from`, `to`） | `staff` / `owner` |
-| `GET` | `/api/v1/admin/site-options` | 获取全部站点配置项（含当前值与默认值） | `staff` / `owner` |
-| `PUT` | `/api/v1/admin/site-options/:key` | 更新单个站点配置项（`{ value }`，按 key 校验类型、长度及 URL 协议并刷新缓存） | `staff` / `owner` |

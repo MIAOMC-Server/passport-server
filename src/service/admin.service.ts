@@ -101,22 +101,30 @@ const validateSiteOptionValue = (key: SiteOptions, value: AuditValue): string | 
     return null
 }
 
+export type AdminOverviewStats = NonNullable<Awaited<ReturnType<typeof readAdminOverviewStats>>['data']>
+export type AdminOverviewData = AdminOverviewStats & { cachedAt: string }
+
 export const adminFindOverview = async (forceRefresh: boolean = false) => {
     logger.debug('service/admin', 'Finding admin overview', { forceRefresh })
     const cacheKey = buildCacheKey('admin.overview', {})
 
     try {
         if (!forceRefresh) {
-            const cached = await cache.readCache<Record<string, unknown>>(cacheKey)
+            const cached = await cache.readCache<AdminOverviewData>(cacheKey)
             if (cached) {
                 return structuredReturn(true, 200, 'Admin overview stats retrieved successfully (cache)', cached)
             }
         }
 
         const statsResult = await readAdminOverviewStats()
-        if (!statsResult.status || !statsResult.data) return statsResult
+        if (!statsResult.status || !statsResult.data)
+            return structuredReturn(
+                false,
+                statsResult.code || 500,
+                statsResult.message || 'Error finding admin overview'
+            )
 
-        const payload = {
+        const payload: AdminOverviewData = {
             ...statsResult.data,
             cachedAt: new Date().toISOString()
         }
