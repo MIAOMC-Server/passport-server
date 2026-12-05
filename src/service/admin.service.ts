@@ -45,10 +45,18 @@ const ADMIN_OVERVIEW_CACHE_TTL_SECONDS = 60 * 60
  * 因此这里不能 `Promise.all` 并发调用：两路会同时读到同一个集合，造成重复撤销和重复审计。
  * 顺序执行时，第二步只兜底“没有 Session 但仍有 Introspect”的情况（此时 Session 侧会提前返回，不会级联）。
  */
+const isFullyRevoked = (res: { status: boolean; data?: { failed?: number } | null }) =>
+    res.status && (res.data?.failed ?? 0) === 0
+
 const revokeUserCredentials = async (userId: string) => {
     const sessionRes = await revokeAllSessionsForUser(userId)
     const introspectRes = await revokeAllIntrospectsForUser(userId)
-    return { sessionRes, introspectRes }
+    return {
+        sessionRes,
+        introspectRes,
+        sessionsRevoked: isFullyRevoked(sessionRes),
+        introspectsRevoked: isFullyRevoked(introspectRes)
+    }
 }
 
 const checkOperatorHierarchy = (
@@ -229,9 +237,9 @@ export const adminEditUserStatus = async (
         let sessionsRevoked = false
         let introspectsRevoked = false
         if (status !== UserStatus.active) {
-            const { sessionRes, introspectRes } = await revokeUserCredentials(targetUserId)
-            sessionsRevoked = sessionRes.status
-            introspectsRevoked = introspectRes.status
+            const revoked = await revokeUserCredentials(targetUserId)
+            sessionsRevoked = revoked.sessionsRevoked
+            introspectsRevoked = revoked.introspectsRevoked
         }
 
         return structuredReturn(true, 200, 'User status updated successfully', {
@@ -260,6 +268,10 @@ export const adminEditUserRole = async (
     try {
         if (operator.globalRole !== UserGlobalRole.owner) {
             return structuredReturn(false, 403, 'Only owner can update user global role')
+        }
+
+        if (globalRole === UserGlobalRole.owner) {
+            return structuredReturn(false, 403, 'Cannot assign owner role via admin API')
         }
 
         const targetResult = await readUser('id', targetUserId)
@@ -295,13 +307,13 @@ export const adminEditUserRole = async (
         })
 
         // 角色变更后撤销旧 Session 与 Introspect，确保降级立即生效且提权重新登录获取最新权限
-        const { sessionRes, introspectRes } = await revokeUserCredentials(targetUserId)
+        const { sessionsRevoked, introspectsRevoked } = await revokeUserCredentials(targetUserId)
 
         return structuredReturn(true, 200, 'User role updated successfully', {
             user: updateResult.data,
             revoked: {
-                sessions: sessionRes.status,
-                introspects: introspectRes.status
+                sessions: sessionsRevoked,
+                introspects: introspectsRevoked
             }
         })
     } catch (error) {

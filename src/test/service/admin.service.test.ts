@@ -225,6 +225,36 @@ describe('Admin Service', () => {
             expect(res.data?.revoked).toEqual({ sessions: true, introspects: true })
         })
 
+        it('reports revoked.sessions as false when partial revocation failures occur', async () => {
+            ;(readUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'member-1',
+                    status: UserStatus.active,
+                    statusReason: null,
+                    globalRole: UserGlobalRole.member
+                })
+            )
+            ;(updateUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'member-1',
+                    status: UserStatus.banned,
+                    statusReason: 'Partial fail test',
+                    globalRole: UserGlobalRole.member
+                })
+            )
+            ;(revokeAllSessionsForUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', { revoked: 1, failed: 1 })
+            )
+            ;(revokeAllIntrospectsForUser as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', { revoked: 2, failed: 0 })
+            )
+
+            const res = await adminEditUserStatus(staffOperator, 'member-1', UserStatus.banned, 'Partial fail test')
+
+            expect(res.status).toBe(true)
+            expect(res.data?.revoked).toEqual({ sessions: false, introspects: true })
+        })
+
         it('clears statusReason when restoring to active without explicit reason', async () => {
             ;(readUser as jest.Mock).mockResolvedValue(
                 structuredReturn(true, 200, 'ok', {
@@ -262,6 +292,15 @@ describe('Admin Service', () => {
             expect(res.status).toBe(false)
             expect(res.code).toBe(403)
             expect(readUser).not.toHaveBeenCalled()
+        })
+
+        it('rejects promoting a user to owner via admin API with 403', async () => {
+            const res = await adminEditUserRole(ownerOperator, 'member-1', UserGlobalRole.owner)
+
+            expect(res.status).toBe(false)
+            expect(res.code).toBe(403)
+            expect(readUser).not.toHaveBeenCalled()
+            expect(updateUser).not.toHaveBeenCalled()
         })
 
         it('allows owner to promote member to staff, records audit, and revokes sessions + introspects', async () => {

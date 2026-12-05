@@ -1,4 +1,4 @@
-import { PlayerRole, SubjectType } from '@generated/prisma/enums'
+import { AppStatus, PlayerRole, SubjectType } from '@generated/prisma/enums'
 import { AppScope, RequiredIdentityDataShape, ScopeRequired } from '@passport-types/appScopes.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { processIntrospectGeneration } from '@processor/introspect.processor'
@@ -44,6 +44,10 @@ export const processAppTicketInitialization = async (appId: string, redirectUrl:
         if (!findAppResult.status || !findAppResult.data) {
             logger.warn('processor/app', 'App not found during ticket initialization', { appId })
             return structuredReturn(false, findAppResult.code, findAppResult.message)
+        }
+
+        if (findAppResult.data.status !== AppStatus.active) {
+            return structuredReturn(false, 403, `App is ${findAppResult.data.status}`)
         }
 
         // 校验 redirectUrl 是否在 App 的 callbackUrls 中（callbackUrls 已在入库时 normalize）

@@ -1,4 +1,4 @@
-import { UserGlobalRole } from '@generated/prisma/enums'
+import { ProfileStatus, UserGlobalRole, UserStatus } from '@generated/prisma/enums'
 import { buildCacheKey, CacheRedisKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { AuditService } from '@service/audit.service'
@@ -63,6 +63,10 @@ export const createSession = async (
             )
         }
 
+        if (findUserResult.data.status !== UserStatus.active) {
+            return structuredReturn(false, 403, `Account is ${findUserResult.data.status}`)
+        }
+
         const userId = findUserResult.data.id
         lockKey = buildCacheKey('session.create.lock', { userId })
         lockToken = randomUUID()
@@ -88,6 +92,9 @@ export const createSession = async (
                     findProfileResult.code || 500,
                     findProfileResult.message || 'Failed to find profile for session creation'
                 )
+            }
+            if (findProfileResult.data.status !== ProfileStatus.active) {
+                return structuredReturn(false, 403, `Profile is ${findProfileResult.data.status}`)
             }
             if (findProfileResult.data.userId !== userId) {
                 // 攻击行为：使用 guard 对该 IP 进行计数，触发暴力攻击防护机制

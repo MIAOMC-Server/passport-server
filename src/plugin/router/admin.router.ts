@@ -44,13 +44,13 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod'
 export const adminRouter: FastifyPluginAsync = async (fastify: FastifyInstance, _options: FastifyPluginOptions) => {
     const router = fastify.withTypeProvider<ZodTypeProvider>()
 
-    // 管理员路由统一守卫链，挂在 preValidation 而非 preHandler：
-    //   - 早于 Zod 参数校验，未授权请求不会因参数非法拿到 400，从而泄露路由存在
-    //   - adminGuardHook 对无 Session / 非管理员统一返回 404，因此不再挂 sessionRequiredHook（否则未登录会先得到 401）
+    // 管理员路由统一守卫链，挂在 preParsing 而非 preValidation/preHandler：
+    //   - 早于 Body JSON 解析与 Zod 校验，未授权请求即使发坏 JSON / 错 Content-Type / 非法参数也一律返回 404
+    //   - 三个钩子仅读取 Cookie 与 req.session，不依赖已解析的请求体
     //   - 顺序必须是 sessionHook → adminGuardHook → sessionPrimaryGuardHook：先排除非管理员，管理员才会看到“需要提权”的 403
-    router.addHook('preValidation', sessionHook)
-    router.addHook('preValidation', adminGuardHook)
-    router.addHook('preValidation', sessionPrimaryGuardHook)
+    router.addHook('preParsing', sessionHook)
+    router.addHook('preParsing', adminGuardHook)
+    router.addHook('preParsing', sessionPrimaryGuardHook)
 
     // 1. 概览统计
     router.get('/overview', { schema: { querystring: adminOverviewQuerySchema } }, adminOverviewHandler)

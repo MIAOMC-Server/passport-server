@@ -78,6 +78,24 @@ describe('admin.router guard chain', () => {
         expect(res.statusCode).toBe(404)
     })
 
+    it('returns 404 (not 400/415) for unauthenticated requests with malformed JSON or invalid Content-Type', async () => {
+        const badJson = await app.inject({
+            method: 'PATCH',
+            url: `${VALID_UUID_URL}/status`,
+            headers: { 'content-type': 'application/json' },
+            payload: '{bad json'
+        })
+        expect(badJson.statusCode).toBe(404)
+
+        const badContentType = await app.inject({
+            method: 'PATCH',
+            url: `${VALID_UUID_URL}/status`,
+            headers: { 'content-type': 'text/plain' },
+            payload: 'hello'
+        })
+        expect(badContentType.statusCode).toBe(404)
+    })
+
     it.each([UserGlobalRole.member, UserGlobalRole.moderator])(
         'returns 404 for %s even without a primary session, never hinting at elevation',
         async (role) => {

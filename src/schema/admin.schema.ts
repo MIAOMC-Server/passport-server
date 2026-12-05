@@ -37,7 +37,7 @@ export const adminUpdateUserStatusBodySchema = z.object({
 export type AdminUpdateUserStatusBody = z.infer<typeof adminUpdateUserStatusBodySchema>
 
 export const adminUpdateUserRoleBodySchema = z.object({
-    global_role: z.enum(['member', 'moderator', 'staff', 'owner'])
+    global_role: z.enum(['member', 'moderator', 'staff'])
 })
 export type AdminUpdateUserRoleBody = z.infer<typeof adminUpdateUserRoleBodySchema>
 

@@ -1,4 +1,4 @@
-import { Player, SubjectType } from '@generated/prisma/browser'
+import { AppStatus, Player, ProfileStatus, SubjectType, UserStatus } from '@generated/prisma/browser'
 import { AppScope, RequiredIdentityDataShape } from '@passport-types/appScopes.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
@@ -79,6 +79,10 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
                 findUserResult.message || 'Error finding user for introspect creation'
             )
 
+        if (findUserResult.data.status !== UserStatus.active) {
+            return structuredReturn(false, 403, `Account is ${findUserResult.data.status}`)
+        }
+
         let finalSubjectId: string = subjectId
         if (pairwiseData.enabled) {
             finalSubjectId = pairwiseData.identifier
@@ -125,6 +129,10 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
                 findProfileResult.message || 'Error finding profile for introspect creation'
             )
 
+        if (findProfileResult.data.status !== ProfileStatus.active) {
+            return structuredReturn(false, 403, `Profile is ${findProfileResult.data.status}`)
+        }
+
         const playerData = findProfileResult.data.player
 
         let finalSubjectId: string = subjectId
@@ -167,6 +175,10 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
         if (!appMetaDataResult.status || !appMetaDataResult.data)
             return structuredReturn(false, appMetaDataResult.code || 400, appMetaDataResult.message || 'App not found')
 
+        if (appMetaDataResult.data.status !== AppStatus.active) {
+            return structuredReturn(false, 403, `App is ${appMetaDataResult.data.status}`)
+        }
+
         const appMetaData = {
             isInternal: appMetaDataResult.data.isInternal,
             appScope: appMetaDataResult.data.scopes as AppScope[]
@@ -189,14 +201,22 @@ export const createIntrospect = async (appId: string, subjectType: SubjectType, 
             case 'user': {
                 const constructionResult = await constructUserIntrospect(pairwiseData, appMetaData)
                 if (!constructionResult.status || !constructionResult.data)
-                    return structuredReturn(false, 500, 'Internal Error')
+                    return structuredReturn(
+                        false,
+                        constructionResult.code || 500,
+                        constructionResult.message || 'Internal Error'
+                    )
                 constructedData = constructionResult.data
                 break
             }
             case 'profile': {
                 const constructionResult = await constructProfileIntrospect(pairwiseData, appMetaData)
                 if (!constructionResult.status || !constructionResult.data)
-                    return structuredReturn(false, 500, 'Internal Error')
+                    return structuredReturn(
+                        false,
+                        constructionResult.code || 500,
+                        constructionResult.message || 'Internal Error'
+                    )
                 constructedData = constructionResult.data
                 break
             }

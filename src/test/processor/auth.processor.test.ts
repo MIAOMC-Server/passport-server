@@ -281,8 +281,26 @@ describe('auth.processor', () => {
             expect(result.code).toBe(404)
         })
 
+        it('blocks non-active (banned/suspended) user from logging in with 403', async () => {
+            const bannedUser = {
+                id: 'user-banned',
+                username: 'cheater',
+                email: 'banned@example.com',
+                status: 'banned'
+            } as any
+            ;(PassportGuard.evaluateAction as jest.Mock).mockResolvedValue({ allowed: true })
+            mockVerifyPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', { compare: true }))
+            mockFindUser.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', bannedUser))
+
+            const result = await processUserLogin('email', 'banned@example.com', 'pass')
+
+            expect(result.status).toBe(false)
+            expect(result.code).toBe(403)
+            expect(mockCreateSession).not.toHaveBeenCalled()
+        })
+
         it('returns error when session creation fails', async () => {
-            const fullUser = { id: 'user-1', username: 'testuser', email: 'user@example.com' } as any
+            const fullUser = { id: 'user-1', username: 'testuser', email: 'user@example.com', status: 'active' } as any
             ;(PassportGuard.evaluateAction as jest.Mock).mockResolvedValue({ allowed: true })
             mockVerifyPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', { compare: true }))
             mockFindUser.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', fullUser))
@@ -295,7 +313,7 @@ describe('auth.processor', () => {
         })
 
         it('logs in successfully', async () => {
-            const fullUser = { id: 'user-1', username: 'testuser', email: 'user@example.com' } as any
+            const fullUser = { id: 'user-1', username: 'testuser', email: 'user@example.com', status: 'active' } as any
             ;(PassportGuard.evaluateAction as jest.Mock).mockResolvedValue({ allowed: true })
             mockVerifyPasswd.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', { compare: true }))
             mockFindUser.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', fullUser))

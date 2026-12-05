@@ -123,7 +123,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 
 ### 9. 管理员模块 (`/admin`)
 
-统一守卫链（挂载于 `preValidation`，早于参数校验）：`sessionHook` → `adminGuardHook` → `sessionPrimaryGuardHook`。未登录或非 `staff` / `owner` 一律返回 `404`；管理员但非 Primary Session 返回 `403` 提示提权。所有写操作自动记录带 `admin.` 前缀和 `operator_id` 的审计日志。
+统一守卫链（挂载于 `preParsing`，早于 Body 解析与参数校验）：`sessionHook` → `adminGuardHook` → `sessionPrimaryGuardHook`。未登录或非 `staff` / `owner` 一律返回 `404`；管理员但非 Primary Session 返回 `403` 提示提权。所有写操作自动记录带 `admin.` 前缀和 `operator_id` 的审计日志。
 
 | 方法    | 路径                                        | 说明                                                                 | 权限 / 备注                                                         |
 | ------- | ------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -555,7 +555,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
     - **说明**: 恢复为 `active` 且未显式传 `status_reason` 时自动清空理由；设为非 `active` 时顺序撤销全部 Session 与 Introspect Token。
     - **返回**: `{ user, revoked: { sessions: boolean, introspects: boolean } }`
 - **`PATCH /api/v1/admin/users/:userId/role`**（仅 `owner`）
-    - **Body**: `{ global_role: "member" | "moderator" | "staff" | "owner" }`
+    - **Body**: `{ global_role: "member" | "moderator" | "staff" }`（不支持通过 API 提拔为 `owner`）
     - **说明**: 变更后自动顺序撤销全部 Session 与 Introspect Token，使降级立刻生效。
     - **返回**: `{ user, revoked: { sessions: boolean, introspects: boolean } }`
 - **`POST /api/v1/admin/users/:userId/revoke-sessions`**
@@ -612,7 +612,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `sessionHook`             | 从 Cookie 解析并验证 Session，挂载 `req.session`，支持自动轮换                                 | `/auth/*`, `/user/*`, `/profile/*`, `/bind/*`, `/admin/*` 等                                      |
 | `sessionRequiredHook`     | 校验请求必须携带有效的已登录 Session，未登录返回 HTTP 401                                      | 所有需要登录态的路由                                                                              |
 | `sessionPrimaryGuardHook` | 校验请求必须携带 **Primary Session**，非 Primary 会话拦截并返回 HTTP 403 提示提权              | `/user/settings`, `/user/me/authorization/*`, `/profile/set-primary`, `/app/*`, `/admin/*`        |
-| `adminGuardHook`          | Fail-closed 管理员守卫，校验 `staff`/`owner` 并注入 `isAdminOperation`/`operatorId`，否则返回 404 | `/admin/*`（`preValidation`，早于参数校验与 `sessionPrimaryGuardHook`）                           |
+| `adminGuardHook`          | Fail-closed 管理员守卫，校验 `staff`/`owner` 并注入 `isAdminOperation`/`operatorId`，否则返回 404 | `/admin/*`（`preParsing`，早于 Body 解析、参数校验与 `sessionPrimaryGuardHook`）                  |
 | `appHook`                 | 通过 HMAC-SHA256 签名验证 App 身份，挂载 `req.app`                                             | `/oauth/ticket/*`, `/oauth/introspect/*`                                                          |
 | `introspectHook`          | 验证 Introspect Token，检查 App 归属与有效期，挂载 `req.introspect`（未携带 Header 则放行置为 undefined） | `/oauth/introspect/*`                                                                             |
 | `bindHook`                | 从 Cookie 读取并验证 Bind Session Token，挂载 `req.bind`                                       | `/bind/*`                                                                                         |

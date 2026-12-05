@@ -1,4 +1,4 @@
-import { App, SubjectType } from '@generated/prisma/browser'
+import { App, AppStatus, SubjectType } from '@generated/prisma/browser'
 import { AppScope } from '@passport-types/appScopes.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import {
@@ -41,6 +41,10 @@ export const findAppSecret = async (appId: string) => {
 
         const dbResult = await readApp(appId)
         if (!dbResult.status || !dbResult.data) return structuredReturn(false, dbResult.code, dbResult.message)
+
+        if (dbResult.data.status !== AppStatus.active) {
+            return structuredReturn(false, 403, `App is ${dbResult.data.status}`)
+        }
 
         const cacheResult = await cache.insertCache(
             buildCacheKey('app.secret', { appId }),
@@ -256,10 +260,16 @@ export const editApp = async (appId: string, updateData: UpdateAppParams, revoke
             if (!batchRevokeConsentsResult.status) return structuredReturn(false, 500, 'Failed to revoke user consents')
         }
 
-        // 删除 App 缓存
+        // 删除 App 缓存（若状态发生变更，同步清除 app.secret 缓存，确保停用/封禁在下次验签时立刻生效）
         const cacheDeleteResult = await cache.removeCache(appCacheKey)
         if (!cacheDeleteResult)
             logger.error('service/apps', 'failed to delete app info cache after app update', { appId })
+
+        if (updateData.status !== undefined && updateData.status !== appResult.data.status) {
+            const secretCacheDeleteResult = await cache.removeCache(buildCacheKey('app.secret', { appId }))
+            if (!secretCacheDeleteResult)
+                logger.error('service/apps', 'failed to delete app secret cache after app status update', { appId })
+        }
 
         return structuredReturn(true, 200, 'App basic info updated successfully')
     } catch (error) {

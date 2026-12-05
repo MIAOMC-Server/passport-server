@@ -1,3 +1,4 @@
+import { UserStatus } from '@generated/prisma/enums'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { AuthRegistrationData } from '@schema/auth.schema'
 import { AuditService } from '@service/audit.service'
@@ -187,6 +188,18 @@ export const processUserLogin = async (identifier: 'email' | 'username', value: 
             return structuredReturn(false, 404, 'User not found')
         }
         const userData = findUserResult.data
+
+        if (userData.status !== UserStatus.active) {
+            AuditService.recordAudit({
+                action: 'user.account.login.failed',
+                details: {
+                    identifier: `${identifier}:${value}`,
+                    errorReason: `Account is ${userData.status}`
+                },
+                userId: userData.id
+            })
+            return structuredReturn(false, 403, `Account is ${userData.status}`)
+        }
 
         const sessionResult = await createSession('id', userData.id, true)
         if (!sessionResult.status || !sessionResult.data) {
