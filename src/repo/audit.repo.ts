@@ -42,6 +42,7 @@ export interface ReadAuditLogListFilters {
     operatorId?: string
     profileId?: string
     action?: string
+    actions?: string[]
     requestId?: string
     from?: Date
     to?: Date
@@ -58,12 +59,21 @@ export const readAuditLogList = async (offset: number = 0, limit: number = 20, f
                   }
                 : undefined
 
+        const actionFilter =
+            filters?.actions !== undefined && filters?.action
+                ? { in: filters.actions, contains: filters.action, mode: 'insensitive' as const }
+                : filters?.actions !== undefined
+                  ? { in: filters.actions }
+                  : filters?.action
+                    ? { contains: filters.action, mode: 'insensitive' as const }
+                    : undefined
+
         const where: AuditLogWhereInput = {
             ...(filters?.userId && { userId: filters.userId }),
             ...(filters?.operatorId && { operatorId: filters.operatorId }),
             ...(filters?.profileId && { profileId: filters.profileId }),
             ...(filters?.requestId && { requestId: filters.requestId }),
-            ...(filters?.action && { action: { contains: filters.action, mode: 'insensitive' } }),
+            ...(actionFilter && { action: actionFilter }),
             ...(timestampFilter && { timestamp: timestampFilter })
         }
 

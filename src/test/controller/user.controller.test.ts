@@ -1,12 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
     fetchCurrentProfileHandler,
+    listUserActivitiesHandler,
     listUserAuthorizedAppsHandler,
     revokeUserAuthorizedAppHandler,
     updateUserHandler
 } from '@controller/user.controller'
 import * as userProcessor from '@processor/user.processor'
 import {
+    UserActivitiesResponse,
+    userActivitiesResponseSchema,
     UserAuthorizedAppsResponse,
     userAuthorizedAppsResponseSchema,
     UserMeResponse,
@@ -22,7 +25,8 @@ jest.mock('@processor/user.processor', () => ({
     processReadCurrent: jest.fn(),
     processUserUpdate: jest.fn(),
     processReadUserAuthorizations: jest.fn(),
-    processUserRevokeAuthorizedApp: jest.fn()
+    processUserRevokeAuthorizedApp: jest.fn(),
+    processReadUserActivities: jest.fn()
 }))
 
 jest.mock('@util/logger.util', () => ({
@@ -78,8 +82,12 @@ describe('user.controller response contract test', () => {
             >,
             UserRevokeAuthorizedAppResponse
         >
+        type TActivities = Check<
+            SnakeCaseProps<NonNullable<Awaited<ReturnType<typeof userProcessor.processReadUserActivities>>['data']>>,
+            UserActivitiesResponse
+        >
 
-        const dummy: [TMe, TUpdate, TAuthorizations, TRevoke] = null as any
+        const dummy: [TMe, TUpdate, TAuthorizations, TRevoke, TActivities] = null as any
         expect(dummy).toBeNull()
     })
 
@@ -286,6 +294,88 @@ describe('user.controller response contract test', () => {
             expect(reply.payload.data).toEqual({
                 revoked: true,
                 is_record_exist: true
+            })
+        })
+    })
+
+    // ─── 5. listUserActivitiesHandler ──────────────────────────────────
+    describe('listUserActivitiesHandler', () => {
+        it('returns 200 and reply.payload.data strictly matches userActivitiesResponseSchema', async () => {
+            const now = new Date('2026-12-19T12:00:00.000Z')
+            const mockData = {
+                items: [
+                    {
+                        id: 10,
+                        category: 'auth' as const,
+                        action: 'user.account.login.success' as const,
+                        method: 'password' as const,
+                        timestamp: now,
+                        ipAddress: '1.2.3.4',
+                        userAgent: 'Mozilla/5.0',
+                        profile: null
+                    },
+                    {
+                        id: 9,
+                        category: 'auth' as const,
+                        action: 'user.verifier.login.success' as const,
+                        method: 'verifier' as const,
+                        timestamp: now,
+                        ipAddress: '5.6.7.8',
+                        userAgent: 'Mozilla/5.0',
+                        profile: {
+                            id: 'prof-1',
+                            playerName: 'Steve',
+                            playerUuid: 'player-uuid-1'
+                        }
+                    }
+                ],
+                total: 2,
+                offset: 0,
+                limit: 20
+            }
+            ;(userProcessor.processReadUserActivities as jest.Mock).mockResolvedValueOnce(
+                structuredReturn(true, 200, 'User activities fetched successfully', mockData)
+            )
+
+            const req: any = {
+                url: '/api/v1/user/me/activities',
+                method: 'GET',
+                session: { data: { userId: 'user-uuid-1', isPrimary: true } },
+                query: {
+                    offset: 0,
+                    limit: 20,
+                    from: '2026-12-01T00:00:00.000Z',
+                    to: '2026-12-19T23:59:59.000Z'
+                }
+            }
+            const reply = createMockReply()
+
+            await listUserActivitiesHandler(req, reply)
+
+            expect(userProcessor.processReadUserActivities).toHaveBeenCalledWith('user-uuid-1', {
+                offset: 0,
+                limit: 20,
+                from: new Date('2026-12-01T00:00:00.000Z'),
+                to: new Date('2026-12-19T23:59:59.000Z')
+            })
+            expect(reply.status).toHaveBeenCalledWith(200)
+            expect(reply.payload.status).toBe(true)
+
+            const parsed = userActivitiesResponseSchema.strict().safeParse(reply.payload.data)
+            expect(parsed.success).toBe(true)
+            expect(reply.payload.data.items[1]).toEqual({
+                id: 9,
+                category: 'auth',
+                action: 'user.verifier.login.success',
+                method: 'verifier',
+                timestamp: now,
+                ip_address: '5.6.7.8',
+                user_agent: 'Mozilla/5.0',
+                profile: {
+                    id: 'prof-1',
+                    player_name: 'Steve',
+                    player_uuid: 'player-uuid-1'
+                }
             })
         })
     })

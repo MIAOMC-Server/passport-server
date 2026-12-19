@@ -68,6 +68,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `PATCH` | `/api/v1/user/settings`                | 更新用户设置（邮箱/密码/显示名，支持 OTP 验证）   | ✅ **Primary Session** |
 | `GET`   | `/api/v1/user/me/authorization`        | 获取已授权应用列表（按主体分组）                  | ✅ **Primary Session** |
 | `POST`  | `/api/v1/user/me/authorization/revoke` | 撤销指定主体对应用的授权（支持 profile / user）   | ✅ **Primary Session** |
+| `GET`   | `/api/v1/user/me/activities`           | 获取当前用户的近期登录活动记录（分页、时间筛选）  | ✅ **Primary Session** |
 
 ### 3. Profile 模块 (`/profile`)
 
@@ -279,6 +280,49 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 - **返回**: `{ revoked: true, is_record_exist: boolean }`（HTTP 200）
     - `revoked`: 固定为 `true`，表示当前状态已确认为未授权；
     - `is_record_exist`: `true` 表示实际删除了已有记录，`false` 表示命中幂等（记录原先已不存在或已被撤销）。
+
+### User — 获取近期活动 `/api/v1/user/me/activities`
+
+- **Query**:
+    - `offset`（可选，默认 `0`，最小 `0`）
+    - `limit`（可选，默认 `20`，范围 `1`–`50`）
+    - `from` / `to`（可选，ISO 8601 时间戳；若 `from > to` 返回 HTTP 400）
+- **认证**: ✅ **Primary Session**（非 Primary 会话将被 `sessionPrimaryGuardHook` 拦截为 403）
+- **说明**: 按时间倒序返回当前用户的近期登录活动（当前白名单包含 `user.account.login.success` 与 `user.verifier.login.success`），自动剥离内部审计字段，并在 Verifier 登录记录中回填关联的 Profile/玩家名。
+- **返回**:
+    ```json
+    {
+        "items": [
+            {
+                "id": 102,
+                "category": "auth",
+                "action": "user.account.login.success",
+                "method": "password",
+                "timestamp": "2026-12-19T13:50:00.000Z",
+                "ip_address": "1.2.3.4",
+                "user_agent": "Mozilla/5.0 ...",
+                "profile": null
+            },
+            {
+                "id": 101,
+                "category": "auth",
+                "action": "user.verifier.login.success",
+                "method": "verifier",
+                "timestamp": "2026-12-19T12:10:00.000Z",
+                "ip_address": "1.2.3.4",
+                "user_agent": "Mozilla/5.0 ...",
+                "profile": {
+                    "id": "profile-uuid",
+                    "player_name": "Steve",
+                    "player_uuid": "00000000-0000-0000-0000-000000000000"
+                }
+            }
+        ],
+        "total": 2,
+        "offset": 0,
+        "limit": 20
+    }
+    ```
 
 ### Profile — Profile 列表 `/api/v1/profile/list`
 

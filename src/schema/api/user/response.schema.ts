@@ -136,3 +136,34 @@ export const userRevokeAuthorizedAppResponseSchema = z.object({
 })
 
 export type UserRevokeAuthorizedAppResponse = z.infer<typeof userRevokeAuthorizedAppResponseSchema>
+
+// ============================================================
+// GET /api/v1/user/me/activities
+// ============================================================
+
+const userActivityProfileSchema = z.object({
+    id: z.string(),
+    player_name: z.string().nullable(),
+    player_uuid: z.string().nullable()
+})
+
+export const userActivityItemSchema = z.object({
+    id: z.number(),
+    category: z.enum(['auth']),
+    action: z.enum(['user.account.login.success', 'user.verifier.login.success']),
+    method: z.enum(['password', 'verifier']),
+    timestamp: z.date(),
+    ip_address: z.string().nullable(),
+    user_agent: z.string().nullable(),
+    profile: userActivityProfileSchema.nullable()
+})
+
+export const userActivitiesResponseSchema = z.object({
+    items: z.array(userActivityItemSchema),
+    total: z.number(),
+    offset: z.number(),
+    limit: z.number()
+})
+
+export type UserActivityItemResponse = z.infer<typeof userActivityItemSchema>
+export type UserActivitiesResponse = z.infer<typeof userActivitiesResponseSchema>

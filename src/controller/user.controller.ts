@@ -1,11 +1,12 @@
 import {
     processReadCurrent,
+    processReadUserActivities,
     processReadUserAuthorizations,
     processUserRevokeAuthorizedApp,
     processUserUpdate,
     ProcessUserUpdatePatch
 } from '@processor/user.processor'
-import { UserRevokeAuthorizedAppRequest, UserSettingsRequest } from '@schema/user.schema'
+import { UserActivitiesQuery, UserRevokeAuthorizedAppRequest, UserSettingsRequest } from '@schema/user.schema'
 import { structuredResponse } from '@util/common.util'
 import { controllerErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
@@ -118,5 +119,33 @@ export const revokeUserAuthorizedAppHandler = async (
             .send(structuredResponse(result.status, result.code, result.message, result.data))
     } catch (error) {
         return controllerErrorHandler(error, 'controller/user', 'Error revoking your authorized app', reply)
+    }
+}
+
+export const listUserActivitiesHandler = async (
+    req: FastifyRequest<{ Querystring: UserActivitiesQuery }>,
+    reply: FastifyReply
+) => {
+    logger.debug('controller/user', 'List user activities handler triggered', { url: req.url, method: req.method })
+
+    const { session } = req
+    // 经过 sessionRequiredHook 必然存在
+    const sessionData = session!.data
+
+    const { offset, limit, from, to } = req.query ?? {}
+
+    try {
+        const result = await processReadUserActivities(sessionData.userId, {
+            offset,
+            limit,
+            from: from ? new Date(from) : undefined,
+            to: to ? new Date(to) : undefined
+        })
+
+        return reply
+            .status(result.code)
+            .send(structuredResponse(result.status, result.code, result.message, result.data))
+    } catch (error) {
+        return controllerErrorHandler(error, 'controller/user', 'Error listing your recent activities', reply)
     }
 }

@@ -1,5 +1,6 @@
 import { Player } from '@generated/prisma/browser'
 import { Profile, User } from '@generated/prisma/client'
+import { AuditAction } from '@passport-types/audit.type'
 import { findProfileAuthorizedList, findUserAuthorizedList, revokeAppAuthorization } from '@service/app.service'
 import { AuditService } from '@service/audit.service'
 import { verifyPasswd } from '@service/auth.service'
@@ -482,5 +483,153 @@ export const processUserRevokeAuthorizedApp = async (
         }
     } catch (error) {
         return serviceErrorHandler(error, 'processor/user', 'Error processing revoke user authorization')
+    }
+}
+
+export const USER_ACTIVITY_LOGIN_ACTIONS = [
+    'user.account.login.success',
+    'user.verifier.login.success'
+] as const satisfies readonly AuditAction[]
+
+export type UserActivityAction = (typeof USER_ACTIVITY_LOGIN_ACTIONS)[number]
+export type UserActivityCategory = 'auth'
+export type UserLoginMethod = 'password' | 'verifier'
+
+export interface UserActivityProfileInfo {
+    id: string
+    playerName: string | null
+    playerUuid: string | null
+}
+
+export interface UserActivityItem {
+    id: number
+    category: UserActivityCategory
+    action: UserActivityAction
+    method: UserLoginMethod
+    timestamp: Date
+    ipAddress: string | null
+    userAgent: string | null
+    profile: UserActivityProfileInfo | null
+}
+
+export interface ReadUserActivitiesParams {
+    offset?: number
+    limit?: number
+    from?: Date
+    to?: Date
+}
+
+export interface UserActivitiesResult {
+    items: UserActivityItem[]
+    total: number
+    offset: number
+    limit: number
+}
+
+const extractVerifierActivityDetails = (details: unknown): { profileId?: string; playerUuid?: string } => {
+    if (!details || typeof details !== 'object' || Array.isArray(details)) return {}
+    const record = details as Record<string, unknown>
+    return {
+        profileId: typeof record.profileId === 'string' ? record.profileId : undefined,
+        playerUuid: typeof record.playerUUID === 'string' ? record.playerUUID : undefined
+    }
+}
+
+export const processReadUserActivities = async (userId: string, params: ReadUserActivitiesParams = {}) => {
+    logger.debug('processor/user', 'Processing read user activities', { userId, params })
+
+    const offset = params.offset ?? 0
+    const limit = params.limit ?? 20
+
+    if (offset < 0) return structuredReturn(false, 400, 'Offset must be greater than or equal to 0')
+    if (limit < 1 || limit > 50) return structuredReturn(false, 400, 'Limit must be between 1 and 50')
+    if (params.from && params.to && params.from > params.to) {
+        return structuredReturn(false, 400, 'Invalid time range: from must be earlier than or equal to to')
+    }
+
+    try {
+        const auditResult = await AuditService.listAudits(offset, limit, {
+            userId,
+            actions: [...USER_ACTIVITY_LOGIN_ACTIONS],
+            from: params.from,
+            to: params.to
+        })
+
+        if (!auditResult.status || !auditResult.data) {
+            return structuredReturn(
+                false,
+                auditResult.code || 500,
+                auditResult.message || 'Failed to fetch user activities'
+            )
+        }
+
+        const rawItems = auditResult.data.items
+        const hasVerifierLogs = rawItems.some((item) => item.action === 'user.verifier.login.success')
+
+        const profileMap = new Map<string, { playerName: string | null; playerUuid: string | null }>()
+        if (hasVerifierLogs) {
+            const profilesResult = await findProfileListByUser(userId)
+            if (profilesResult.status && profilesResult.data) {
+                for (const profile of profilesResult.data) {
+                    profileMap.set(profile.id, {
+                        playerName: profile.player?.playerName ?? null,
+                        playerUuid: profile.player?.uuid ?? null
+                    })
+                }
+            } else {
+                logger.warn('processor/user', 'Failed to enrich profiles for user activities, falling back', {
+                    userId,
+                    message: profilesResult.message
+                })
+            }
+        }
+
+        const items: UserActivityItem[] = []
+        for (const log of rawItems) {
+            if (log.action === 'user.account.login.success') {
+                items.push({
+                    id: log.id,
+                    category: 'auth',
+                    action: 'user.account.login.success',
+                    method: 'password',
+                    timestamp: log.timestamp,
+                    ipAddress: log.ipAddress ?? null,
+                    userAgent: log.userAgent ?? null,
+                    profile: null
+                })
+            } else if (log.action === 'user.verifier.login.success') {
+                const detailInfo = extractVerifierActivityDetails(log.details)
+                const profileId = log.profileId ?? detailInfo.profileId ?? null
+                const matchedProfile = profileId ? profileMap.get(profileId) : undefined
+
+                items.push({
+                    id: log.id,
+                    category: 'auth',
+                    action: 'user.verifier.login.success',
+                    method: 'verifier',
+                    timestamp: log.timestamp,
+                    ipAddress: log.ipAddress ?? null,
+                    userAgent: log.userAgent ?? null,
+                    profile: profileId
+                        ? {
+                              id: profileId,
+                              playerName: matchedProfile?.playerName ?? null,
+                              playerUuid: matchedProfile?.playerUuid ?? detailInfo.playerUuid ?? null
+                          }
+                        : null
+                })
+            }
+        }
+
+        const resultData: UserActivitiesResult = {
+            items,
+            total: auditResult.data.total,
+            offset: auditResult.data.offset,
+            limit: auditResult.data.limit
+        }
+
+        return structuredReturn(true, 200, 'User activities fetched successfully', resultData)
+    } catch (error) {
+        return serviceErrorHandler(error, 'processor/user', 'Error processing read user activities')
     }
 }

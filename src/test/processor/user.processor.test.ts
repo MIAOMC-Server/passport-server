@@ -1,6 +1,11 @@
 import { UserGlobalRole } from '@generated/prisma/enums'
-import { processReadUserAuthorizations, processUserRevokeAuthorizedApp } from '@processor/user.processor'
-import { userRevokeAuthorizedAppRequestSchema } from '@schema/user.schema'
+import {
+    processReadUserActivities,
+    processReadUserAuthorizations,
+    processUserRevokeAuthorizedApp,
+    USER_ACTIVITY_LOGIN_ACTIONS
+} from '@processor/user.processor'
+import { userActivitiesQuerySchema, userRevokeAuthorizedAppRequestSchema } from '@schema/user.schema'
 import { findProfileAuthorizedList, findUserAuthorizedList, revokeAppAuthorization } from '@service/app.service'
 import { AuditService } from '@service/audit.service'
 import { PassportGuard } from '@service/passportguard.service'
@@ -55,7 +60,8 @@ jest.mock('@service/passportguard.service', () => ({
 jest.mock('@service/audit.service', () => ({
     AuditService: {
         recordAudit: jest.fn(),
-        recordSecurityLog: jest.fn()
+        recordSecurityLog: jest.fn(),
+        listAudits: jest.fn()
     }
 }))
 
@@ -503,6 +509,209 @@ describe('User Processor - Authorized Apps & Revocation', () => {
                 subject_id: 'user-1'
             })
             expect(validUser.success).toBe(true)
+        })
+    })
+
+    describe('6. 用户近期活动 (processReadUserActivities)', () => {
+        it('返回账号密码登录与 Verifier 登录记录，回填玩家名并剥离内部审计字段', async () => {
+            const t1 = new Date('2026-12-19T12:00:00.000Z')
+            const t2 = new Date('2026-12-19T10:00:00.000Z')
+
+            ;(AuditService.listAudits as jest.Mock).mockResolvedValueOnce(
+                structuredReturn(true, 200, 'Successfully read audit logs', {
+                    items: [
+                        {
+                            id: 102,
+                            action: 'user.account.login.success',
+                            details: { userId: 'user-1', internalSecret: 'should-not-leak' },
+                            timestamp: t1,
+                            ipAddress: '1.2.3.4',
+                            userAgent: 'Mozilla/5.0 Chrome',
+                            requestId: 'req-102',
+                            userId: 'user-1',
+                            profileId: null,
+                            operatorId: null
+                        },
+                        {
+                            id: 101,
+                            action: 'user.verifier.login.success',
+                            details: { playerUUID: 'player-uuid-1', profileId: 'prof-1' },
+                            timestamp: t2,
+                            ipAddress: '5.6.7.8',
+                            userAgent: 'Mozilla/5.0 Firefox',
+                            requestId: 'req-101',
+                            userId: 'user-1',
+                            profileId: 'prof-1',
+                            operatorId: null
+                        }
+                    ],
+                    total: 2,
+                    offset: 0,
+                    limit: 20
+                })
+            )
+            ;(findProfileListByUser as jest.Mock).mockResolvedValueOnce(
+                structuredReturn(true, 200, 'Success', [
+                    {
+                        id: 'prof-1',
+                        status: 'active',
+                        isPrimary: true,
+                        player: {
+                            id: 'player-1',
+                            uuid: 'player-uuid-1',
+                            playerName: 'Steve',
+                            role: 'member'
+                        }
+                    }
+                ])
+            )
+
+            const result = await processReadUserActivities('user-1', { offset: 0, limit: 20 })
+
+            expect(AuditService.listAudits).toHaveBeenCalledWith(0, 20, {
+                userId: 'user-1',
+                actions: [...USER_ACTIVITY_LOGIN_ACTIONS],
+                from: undefined,
+                to: undefined
+            })
+            expect(findProfileListByUser).toHaveBeenCalledWith('user-1')
+            expect(result.status).toBe(true)
+            expect(result.code).toBe(200)
+            expect(result.data).toEqual({
+                items: [
+                    {
+                        id: 102,
+                        category: 'auth',
+                        action: 'user.account.login.success',
+                        method: 'password',
+                        timestamp: t1,
+                        ipAddress: '1.2.3.4',
+                        userAgent: 'Mozilla/5.0 Chrome',
+                        profile: null
+                    },
+                    {
+                        id: 101,
+                        category: 'auth',
+                        action: 'user.verifier.login.success',
+                        method: 'verifier',
+                        timestamp: t2,
+                        ipAddress: '5.6.7.8',
+                        userAgent: 'Mozilla/5.0 Firefox',
+                        profile: {
+                            id: 'prof-1',
+                            playerName: 'Steve',
+                            playerUuid: 'player-uuid-1'
+                        }
+                    }
+                ],
+                total: 2,
+                offset: 0,
+                limit: 20
+            })
+            expect(result.data?.items[0]).not.toHaveProperty('details')
+            expect(result.data?.items[0]).not.toHaveProperty('requestId')
+            expect(result.data?.items[0]).not.toHaveProperty('operatorId')
+        })
+
+        it('仅有密码登录记录时不触发 findProfileListByUser 额外查询', async () => {
+            const t1 = new Date('2026-12-19T12:00:00.000Z')
+            ;(AuditService.listAudits as jest.Mock).mockResolvedValueOnce(
+                structuredReturn(true, 200, 'Successfully read audit logs', {
+                    items: [
+                        {
+                            id: 201,
+                            action: 'user.account.login.success',
+                            details: { userId: 'user-1' },
+                            timestamp: t1,
+                            ipAddress: '10.0.0.1',
+                            userAgent: null,
+                            requestId: 'req-201',
+                            userId: 'user-1',
+                            profileId: null,
+                            operatorId: null
+                        }
+                    ],
+                    total: 1,
+                    offset: 0,
+                    limit: 10
+                })
+            )
+
+            const result = await processReadUserActivities('user-1', { offset: 0, limit: 10 })
+
+            expect(result.status).toBe(true)
+            expect(findProfileListByUser).not.toHaveBeenCalled()
+            expect(result.data?.items).toHaveLength(1)
+        })
+
+        it('Verifier 登录对应的 Profile 已删除或查询失败时优雅降级保留 profileId 与 playerUuid', async () => {
+            const t1 = new Date('2026-12-19T12:00:00.000Z')
+            ;(AuditService.listAudits as jest.Mock).mockResolvedValueOnce(
+                structuredReturn(true, 200, 'Successfully read audit logs', {
+                    items: [
+                        {
+                            id: 301,
+                            action: 'user.verifier.login.success',
+                            details: { playerUUID: 'deleted-player-uuid', profileId: 'deleted-prof' },
+                            timestamp: t1,
+                            ipAddress: '9.9.9.9',
+                            userAgent: 'UA',
+                            requestId: 'req-301',
+                            userId: 'user-1',
+                            profileId: 'deleted-prof',
+                            operatorId: null
+                        }
+                    ],
+                    total: 1,
+                    offset: 0,
+                    limit: 20
+                })
+            )
+            ;(findProfileListByUser as jest.Mock).mockResolvedValueOnce(structuredReturn(false, 500, 'DB hiccup'))
+
+            const result = await processReadUserActivities('user-1')
+
+            expect(result.status).toBe(true)
+            expect(result.code).toBe(200)
+            expect(result.data?.items[0].profile).toEqual({
+                id: 'deleted-prof',
+                playerName: null,
+                playerUuid: 'deleted-player-uuid'
+            })
+        })
+
+        it('非法分页或时间范围返回 400 且不查询审计表', async () => {
+            const invalidLimit = await processReadUserActivities('user-1', { limit: 51 })
+            expect(invalidLimit.status).toBe(false)
+            expect(invalidLimit.code).toBe(400)
+
+            const invalidRange = await processReadUserActivities('user-1', {
+                from: new Date('2026-12-20T00:00:00.000Z'),
+                to: new Date('2026-12-19T00:00:00.000Z')
+            })
+            expect(invalidRange.status).toBe(false)
+            expect(invalidRange.code).toBe(400)
+            expect(AuditService.listAudits).not.toHaveBeenCalled()
+        })
+
+        it('userActivitiesQuerySchema 校验默认值与边界条件', () => {
+            const defaults = userActivitiesQuerySchema.safeParse({})
+            expect(defaults.success).toBe(true)
+            if (defaults.success) {
+                expect(defaults.data).toEqual({ offset: 0, limit: 20 })
+            }
+
+            expect(userActivitiesQuerySchema.safeParse({ limit: 51 }).success).toBe(false)
+            expect(userActivitiesQuerySchema.safeParse({ offset: -1 }).success).toBe(false)
+            expect(userActivitiesQuerySchema.safeParse({ from: 'not-a-date' }).success).toBe(false)
+            expect(
+                userActivitiesQuerySchema.safeParse({
+                    offset: '10',
+                    limit: '25',
+                    from: '2026-12-01T00:00:00.000Z',
+                    to: '2026-12-19T00:00:00.000Z'
+                }).success
+            ).toBe(true)
         })
     })
 })
