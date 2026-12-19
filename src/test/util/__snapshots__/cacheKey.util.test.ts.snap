@@ -43,6 +43,7 @@ exports[`Cache Key 注册的 key 集合应该保持稳定（新增 key 时此快
   "session.edit.lock",
   "session.rotate.lock",
   "site.option",
+  "site.publicConfigs",
   "ticket.data",
   "user.create.lock",
   "user.delete.lock",

@@ -90,6 +90,15 @@ const validateSiteOptionValue = (key: SiteOptions, value: AuditValue): string | 
             case 'site.brand.announcement':
                 if (value.length > 2000) return 'site.brand.announcement must be at most 2000 characters'
                 break
+            case 'site.landing.heroSubtitle':
+                if (value.length > 100) return 'site.landing.heroSubtitle must be at most 100 characters'
+                break
+            case 'site.landing.heroTitle':
+                if (value.length > 100) return 'site.landing.heroTitle must be at most 100 characters'
+                break
+            case 'site.landing.heroDescription':
+                if (value.length > 500) return 'site.landing.heroDescription must be at most 500 characters'
+                break
             case 'site.brand.logoUrl': {
                 if (value.length > 2000) return 'site.brand.logoUrl must be at most 2000 characters'
                 if (value !== '') {

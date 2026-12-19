@@ -178,7 +178,8 @@ export const CacheKey = {
     },
 
     site: {
-        option: defineCacheKey('site:option:{optionKey}')
+        option: defineCacheKey('site:option:{optionKey}'),
+        publicConfigs: defineCacheKey('site:public:configs')
     },
 
     admin: {

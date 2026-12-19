@@ -5,6 +5,7 @@ import { bindRouter } from '@plugin/router/bind.router'
 import { challengeRouter } from '@plugin/router/challenge.router'
 import { oauthRouter } from '@plugin/router/oauth.router'
 import { profileRouter } from '@plugin/router/profile.router'
+import { siteRouter } from '@plugin/router/site.router'
 import { userRouter } from '@plugin/router/user.router'
 import { verifierRouter } from '@plugin/router/verifier.router'
 import { viewRouter } from '@plugin/router/view.router'
@@ -25,6 +26,7 @@ export const mainRouter = (app: FastifyInstance, _options: FastifyPluginOptions)
             v1.register(profileRouter, { prefix: '/profile' })
             v1.register(oauthRouter, { prefix: '/oauth' })
             v1.register(adminRouter, { prefix: '/admin' })
+            v1.register(siteRouter, { prefix: '/site' })
 
             v1.register(
                 async (router) => {

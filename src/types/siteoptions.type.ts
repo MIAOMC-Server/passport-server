@@ -13,6 +13,11 @@ export interface SiteOptionsSchema {
             logoUrl: SiteOptionItemType<string>
             announcement: SiteOptionItemType<string>
         }
+        landing: {
+            heroSubtitle: SiteOptionItemType<string>
+            heroTitle: SiteOptionItemType<string>
+            heroDescription: SiteOptionItemType<string>
+        }
         account: {
             allowRegistrationDirectly: SiteOptionItemType<boolean>
         }
@@ -44,6 +49,9 @@ export const SITE_OPTION_KEYS = [
     'site.brand.description',
     'site.brand.logoUrl',
     'site.brand.announcement',
+    'site.landing.heroSubtitle',
+    'site.landing.heroTitle',
+    'site.landing.heroDescription',
     'site.account.allowRegistrationDirectly'
 ] as const satisfies readonly SiteOptions[]
 
@@ -52,5 +60,43 @@ export const SITE_OPTION_DEFAULTS: { [K in SiteOptions]: SiteOptionValue<K> } = 
     'site.brand.description': '',
     'site.brand.logoUrl': '',
     'site.brand.announcement': '',
+    'site.landing.heroSubtitle': '一个账号即可访问',
+    'site.landing.heroTitle': '所有 MIAOMC 服务',
+    'site.landing.heroDescription':
+        '安全、可信的 MIAOMC 统一鉴权服务。\n使用统一控制台来畅游生态，构建并管理您的身份。',
     'site.account.allowRegistrationDirectly': false
+}
+
+/**
+ * 显式声明允许向匿名访客公开的站点配置白名单。
+ * 未来若在 SiteOptions 中新增内部或敏感配置，默认不会暴露给公开接口。
+ */
+export const PUBLIC_SITE_OPTION_KEYS = [
+    'site.brand.title',
+    'site.brand.description',
+    'site.brand.logoUrl',
+    'site.brand.announcement',
+    'site.landing.heroSubtitle',
+    'site.landing.heroTitle',
+    'site.landing.heroDescription',
+    'site.account.allowRegistrationDirectly'
+] as const satisfies readonly SiteOptions[]
+
+export type PublicSiteOptionKey = (typeof PUBLIC_SITE_OPTION_KEYS)[number]
+
+export interface PublicSiteConfigs {
+    brand: {
+        title: string
+        description: string
+        logoUrl: string
+        announcement: string
+    }
+    landing: {
+        heroSubtitle: string
+        heroTitle: string
+        heroDescription: string
+    }
+    account: {
+        allowRegistrationDirectly: boolean
+    }
 }

@@ -1,7 +1,8 @@
+import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
-import { insertSiteOption, readSiteOption, updateSiteOption } from '@repo/siteoptions.repo'
+import { insertSiteOption, readAllSiteOptions, readSiteOption, updateSiteOption } from '@repo/siteoptions.repo'
 import { AuditService } from '@service/audit.service'
-import { editSiteOption, findSiteOption } from '@service/site.service'
+import { editSiteOption, findPublicSiteConfigs, findSiteOption } from '@service/site.service'
 import { structuredReturn } from '@util/common.util'
 
 jest.mock('@repo/siteoptions.repo', () => ({
@@ -116,7 +117,7 @@ describe('Site Service', () => {
             )
         })
 
-        it('invalidates the cache when refreshing it fails', async () => {
+        it('invalidates both option cache and public configs cache when refreshing fails', async () => {
             ;(readSiteOption as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', false))
             ;(updateSiteOption as jest.Mock).mockResolvedValue(
                 structuredReturn(true, 200, 'ok', { id: 'site.account.allowRegistrationDirectly' })
@@ -127,7 +128,75 @@ describe('Site Service', () => {
             const res = await editSiteOption('site.account.allowRegistrationDirectly', true)
 
             expect(res.status).toBe(true)
-            expect(cache.removeCache).toHaveBeenCalledTimes(1)
+            expect(cache.removeCache).toHaveBeenCalledWith(
+                buildCacheKey('site.option', { optionKey: 'site.account.allowRegistrationDirectly' })
+            )
+            expect(cache.removeCache).toHaveBeenCalledWith(buildCacheKey('site.publicConfigs', {}))
+        })
+    })
+
+    describe('findPublicSiteConfigs', () => {
+        it('returns cached public site configs directly on cache hit', async () => {
+            const cachedConfigs = {
+                brand: {
+                    title: 'Cached Title',
+                    description: 'Cached Desc',
+                    logoUrl: 'https://example.com/logo.png',
+                    announcement: 'Hello'
+                },
+                landing: {
+                    heroSubtitle: '一个账号即可访问',
+                    heroTitle: '所有 MIAOMC 服务',
+                    heroDescription: '安全、可信的统一鉴权服务'
+                },
+                account: {
+                    allowRegistrationDirectly: true
+                }
+            }
+            ;(cache.readCache as jest.Mock).mockResolvedValue(cachedConfigs)
+
+            const res = await findPublicSiteConfigs()
+
+            expect(res.status).toBe(true)
+            expect(res.code).toBe(200)
+            expect(res.data).toEqual(cachedConfigs)
+            expect(readAllSiteOptions).not.toHaveBeenCalled()
+        })
+
+        it('reads database, applies defaults, strips unknown keys, and caches on miss', async () => {
+            ;(cache.readCache as jest.Mock).mockResolvedValue(null)
+            ;(readAllSiteOptions as jest.Mock).mockResolvedValue(
+                structuredReturn(true, 200, 'ok', {
+                    'site.brand.title': 'MIAOMC Custom',
+                    'site.brand.announcement': 'Welcome!',
+                    'site.account.allowRegistrationDirectly': true,
+                    'site.internal.secretKey': 'should-never-leak'
+                })
+            )
+            ;(cache.insertCachePermanently as jest.Mock).mockResolvedValue(true)
+
+            const res = await findPublicSiteConfigs()
+
+            expect(res.status).toBe(true)
+            expect(res.code).toBe(200)
+            expect(res.data).toEqual({
+                brand: {
+                    title: 'MIAOMC Custom',
+                    description: '',
+                    logoUrl: '',
+                    announcement: 'Welcome!'
+                },
+                landing: {
+                    heroSubtitle: '一个账号即可访问',
+                    heroTitle: '所有 MIAOMC 服务',
+                    heroDescription:
+                        '安全、可信的 MIAOMC 统一鉴权服务。\n使用统一控制台来畅游生态，构建并管理您的身份。'
+                },
+                account: {
+                    allowRegistrationDirectly: true
+                }
+            })
+            expect(cache.insertCachePermanently).toHaveBeenCalledWith(buildCacheKey('site.publicConfigs', {}), res.data)
         })
     })
 })

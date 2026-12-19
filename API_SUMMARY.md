@@ -122,7 +122,13 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 | `GET`  | `/api/v1/challenge` | 获取 PoW 挑战（根据 PassportGuard 风险等级调整难度） | ❌   |
 | `POST` | `/api/v1/challenge` | 提交挑战答案，验证通过后下发 passKey Cookie          | ❌   |
 
-### 9. 管理员模块 (`/admin`)
+### 9. 站点公开配置模块 (`/site`)
+
+| 方法  | 路径                   | 说明                                                         | 认证 |
+| ----- | ---------------------- | ------------------------------------------------------------ | ---- |
+| `GET` | `/api/v1/site/configs` | 获取公开站点配置（品牌标题、简介、Logo、公告等，豁免人机质询） | ❌   |
+
+### 10. 管理员模块 (`/admin`)
 
 统一守卫链（挂载于 `preParsing`，早于 Body 解析与参数校验）：`sessionHook` → `adminGuardHook` → `sessionPrimaryGuardHook`。未登录或非 `staff` / `owner` 一律返回 `404`；管理员但非 Primary Session 返回 `403` 提示提权。所有写操作自动记录带 `admin.` 前缀和 `operator_id` 的审计日志。
 
@@ -567,7 +573,31 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
     4. 通过 `findChallengePassKey` 验证 passKey 有效性及 IP 绑定
     5. 验证失败 → 返回 **HTTP 999** `{ code: 999, message: "CHALLENGE REQUIRED" }`，清除无效 passKey Cookie
     6. 验证通过 → 标记 `challengeVerified: true`，请求正常继续
-- **禁用机制**: 在路由所在 `router.register` 作用域内通过 `addHook('onRequest', (req) => { req.challenge = { enabled: false } })` 关闭。当前 `/api/v1/challenge` 及 App HMAC 服务端接口（ticket、pairwise、introspect）均关闭 Challenge Hook。
+- **禁用机制**: 在路由所在 `router.register` 作用域内通过 `addHook('onRequest', (req) => { req.challenge = { enabled: false } })` 关闭。当前 `/api/v1/challenge`、`/api/v1/site/configs` 及 App HMAC 服务端接口（ticket、pairwise、introspect）均关闭 Challenge Hook。
+
+### Site — 获取公开站点配置 `GET /api/v1/site/configs`
+
+- **认证**: ❌（豁免人机质询）
+- **说明**: 按显式白名单返回面向前端的公开站点配置，未配置项自动回落至默认值；结果写入 Redis 汇总缓存（`site:public:configs`），管理员通过 `/api/v1/admin/site-options/:key` 修改配置时自动失效缓存，确保更新即时生效。
+- **返回**:
+    ```json
+    {
+        "brand": {
+            "title": "MIAOMC Passport",
+            "description": "",
+            "logo_url": "",
+            "announcement": ""
+        },
+        "landing": {
+            "hero_subtitle": "一个账号即可访问",
+            "hero_title": "所有 MIAOMC 服务",
+            "hero_description": "安全、可信的 MIAOMC 统一鉴权服务。\n使用统一控制台来畅游生态，构建并管理您的身份。"
+        },
+        "account": {
+            "allow_registration_directly": false
+        }
+    }
+    ```
 
 ### Admin — 概览统计 `GET /api/v1/admin/overview`
 
