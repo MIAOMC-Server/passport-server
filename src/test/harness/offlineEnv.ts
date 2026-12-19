@@ -40,8 +40,11 @@ export const applyTestEnvDefaults = () => {
         }
     }
 
-    // 测试环境统一用 4 轮 bcrypt，既跑真实哈希校验又保持毫秒级速度
-    process.env.APP_HASH_SALT_ROUNDS = '4'
+    // 测试环境统一用低开销 Argon2id，既跑真实哈希校验又保持毫秒级速度
+    process.env.APP_ARGON2_MEMORY_COST = '1024'
+    process.env.APP_ARGON2_TIME_COST = '1'
+    process.env.APP_ARGON2_PARALLELISM = '1'
+    process.env.APP_ARGON2_MAX_CONCURRENCY = '16'
     process.env.APP_LOG_LEVEL = 'ERROR'
 }
 

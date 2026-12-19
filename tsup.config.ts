@@ -29,7 +29,7 @@ export default defineConfig({
     target: 'node22',
     tsconfig: './tsconfig.json',
 
-    external: ['@prisma/client', 'bcrypt', '@fastify/cookie', '@fastify/cors', '@fastify/static'],
+    external: ['@prisma/client', '@fastify/cookie', '@fastify/cors', '@fastify/static'],
 
     env: {
         version: currentVersion,

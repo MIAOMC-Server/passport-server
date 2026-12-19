@@ -70,9 +70,8 @@ export const appConfigs = (configMap: Record<string, ConfigDefinition>) => {
     return result
 }
 
-// 🔥 修复在这里！！！
 export const getPrivateKey = () => {
-    const privateKeyPath = path.join(projectRoot, 'keys/private.key') // 🔥 直接从根目录找
+    const privateKeyPath = path.join(projectRoot, 'keys/private.key')
     if (!fs.existsSync(privateKeyPath)) {
         console.error(
             '\x1b[35m' +
@@ -90,7 +89,9 @@ export const verifyCriticalConfigs = () => {
     const criticalConfigs = [
         'APP_PORT',
         'APP_SECRET',
-        'APP_HASH_SALT_ROUNDS',
+        'APP_ARGON2_MEMORY_COST',
+        'APP_ARGON2_TIME_COST',
+        'APP_ARGON2_PARALLELISM',
         'APP_DATABASE_URL',
         'APP_CACHE_TYPE',
         'APP_REDIS_HOST',

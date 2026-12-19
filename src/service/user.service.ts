@@ -296,9 +296,12 @@ export const findUserPasswd = async (identifier: 'email' | 'username' | 'id', va
         if (!findResult.status)
             return structuredReturn(false, findResult.code || 500, findResult.message || 'Failed to find user')
 
-        if (!findResult.data) return structuredReturn(false, 404, 'User not found')
+        if (!findResult.data) return structuredReturn(true, 404, 'User not found', null)
 
-        return structuredReturn(true, 200, 'User password retrieved successfully', findResult.data.password)
+        return structuredReturn(true, 200, 'User password retrieved successfully', {
+            userId: findResult.data.id,
+            password: findResult.data.password
+        })
     } catch (err) {
         return serviceErrorHandler(err, 'service/user', 'Error finding user password')
     }

@@ -1,9 +1,8 @@
 import { updateUser } from '@repo/user.repo'
-import { checkPasswd, hashPasswd } from '@service/passwd.service'
+import { checkPasswd, comparePasswd, dummyComparePasswd, hashPasswd } from '@service/passwd.service'
 import { findUser, findUserPasswd } from '@service/user.service'
 import { randomDelay, structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
-import bcrypt from 'bcrypt'
 
 export const verifyPasswd = async (identifier: 'email' | 'username' | 'id', value: string, passwd: string) => {
     logger.debug('service/passwd', `verifying passwd for ${identifier}`, { identifier, value: '[REDACTED]' })
@@ -15,15 +14,45 @@ export const verifyPasswd = async (identifier: 'email' | 'username' | 'id', valu
         if (!usrPasswd.status) return structuredReturn(false, 500, usrPasswd.message || 'Error to verify user password')
 
         if (!usrPasswd.data) {
-            await bcrypt.compare(passwd, '$2b$12$VlQhKi8v4z0LNMwpRz0/lO/3aX9qLmN5yYfP7eTcXhGjK3sDp8Wu')
+            await dummyComparePasswd(passwd)
             return structuredReturn(false, usrPasswd.code, 'Unable to find user passwd')
         }
 
-        const compareResult = await bcrypt.compare(passwd, usrPasswd.data)
-        if (!compareResult) {
-            return structuredReturn(false, 401, 'Invalid password')
+        const { userId, password: storedPassword } = usrPasswd.data
+        const compareResult = await comparePasswd(passwd, storedPassword)
+
+        if (!compareResult.status) {
+            if (compareResult.code === 401) {
+                return structuredReturn(false, 401, 'Invalid password')
+            }
+
+            return structuredReturn(
+                false,
+                compareResult.code || 500,
+                compareResult.message || 'Error to verify user password'
+            )
         }
-        return structuredReturn(true, 200, 'Password is valid', { compare: compareResult })
+
+        if (compareResult.data?.needUpdate && compareResult.data.newHash) {
+            try {
+                const migrateResult = await updateUser(userId, { password: compareResult.data.newHash })
+                if (!migrateResult.status) {
+                    logger.warn('service/auth', 'Failed to persist migrated argon2id password hash', {
+                        userId,
+                        message: migrateResult.message
+                    })
+                } else {
+                    logger.info('service/auth', 'Migrated user password hash from bcrypt to argon2id', { userId })
+                }
+            } catch (migrateErr) {
+                logger.warn('service/auth', 'Error persisting migrated argon2id password hash', {
+                    userId,
+                    error: migrateErr
+                })
+            }
+        }
+
+        return structuredReturn(true, 200, 'Password is valid', { compare: Boolean(compareResult.data?.isMatch) })
     } catch (err) {
         logger.error('service/passwd', 'Unable to verify user passwd', err)
         return structuredReturn(false, 500, 'Error to verify user password')

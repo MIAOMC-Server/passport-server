@@ -2,8 +2,8 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 
 import { AppStatus, PlayerRole, ProfileStatus, SubjectType, UserGlobalRole, UserStatus } from '@generated/prisma/enums'
 import { createSession } from '@service/session.service'
+import { argon2 } from '@util/argon2.util'
 import { currentTimestamp } from '@util/common.util'
-import bcrypt from 'bcrypt'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 
 import { buildApp } from '../../bootstrap'
@@ -64,7 +64,7 @@ export const createTestHarness = async () => {
     const seedUser = async (opts: SeedUserOptions = {}) => {
         const suffix = randomBytes(4).toString('hex')
         const rawPassword = opts.password ?? 'TestPass123!'
-        const passwordHash = await bcrypt.hash(rawPassword, 4)
+        const passwordHash = await argon2.hash(rawPassword)
         const username = opts.username ?? `user_${suffix}`
         const email = (opts.email ?? `${username}@example.com`).toLowerCase()
 
