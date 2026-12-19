@@ -535,7 +535,7 @@ const extractVerifierActivityDetails = (details: unknown): { profileId?: string;
     }
 }
 
-const MAX_USER_ACTIVITIES_OFFSET = 10000
+const MAX_USER_ACTIVITIES_OFFSET = 256
 const MAX_USER_ACTIVITIES_LIMIT = 50
 
 export const processReadUserActivities = async (userId: string, params: ReadUserActivitiesParams = {}) => {

@@ -693,7 +693,7 @@ describe('User Processor - Authorized Apps & Revocation', () => {
             expect(floatOffset.status).toBe(false)
             expect(floatOffset.code).toBe(400)
 
-            const hugeOffset = await processReadUserActivities('user-1', { offset: 10001 })
+            const hugeOffset = await processReadUserActivities('user-1', { offset: 257 })
             expect(hugeOffset.status).toBe(false)
             expect(hugeOffset.code).toBe(400)
 
@@ -719,7 +719,7 @@ describe('User Processor - Authorized Apps & Revocation', () => {
 
             expect(userActivitiesQuerySchema.safeParse({ limit: 51 }).success).toBe(false)
             expect(userActivitiesQuerySchema.safeParse({ offset: -1 }).success).toBe(false)
-            expect(userActivitiesQuerySchema.safeParse({ offset: 10001 }).success).toBe(false)
+            expect(userActivitiesQuerySchema.safeParse({ offset: 257 }).success).toBe(false)
             expect(userActivitiesQuerySchema.safeParse({ from: 'not-a-date' }).success).toBe(false)
             expect(
                 userActivitiesQuerySchema.safeParse({

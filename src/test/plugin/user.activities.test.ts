@@ -196,7 +196,7 @@ describe('GET /api/v1/user/me/activities (black-box integration)', () => {
 
         const badOffset = await h.app.inject({
             method: 'GET',
-            url: '/api/v1/user/me/activities?offset=10001',
+            url: '/api/v1/user/me/activities?offset=257',
             headers: { cookie: cookieHeader }
         })
         expect(badOffset.statusCode).toBe(400)
