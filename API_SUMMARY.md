@@ -578,7 +578,7 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 ### Site — 获取公开站点配置 `GET /api/v1/site/configs`
 
 - **认证**: ❌（豁免人机质询）
-- **说明**: 按显式白名单返回面向前端的公开站点配置，未配置项自动回落至默认值；结果写入 Redis 汇总缓存（`site:public:configs`），管理员通过 `/api/v1/admin/site-options/:key` 修改配置时自动失效缓存，确保更新即时生效。
+- **说明**: 按显式白名单返回面向前端的公开站点配置，未配置项自动回落至默认值；结果写入 Redis 汇总缓存（`site:public:configs`，TTL 300 秒），管理员通过 `/api/v1/admin/site-options/:key` 修改配置时主动失效缓存，确保更新即时生效。
 - **返回**:
     ```json
     {

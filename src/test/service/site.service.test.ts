@@ -16,6 +16,7 @@ jest.mock('@repo/siteoptions.repo', () => ({
 jest.mock('@repo/cache.repo', () => ({
     cache: {
         readCache: jest.fn(),
+        insertCache: jest.fn(),
         insertCachePermanently: jest.fn(),
         removeCache: jest.fn()
     }
@@ -163,17 +164,19 @@ describe('Site Service', () => {
             expect(readAllSiteOptions).not.toHaveBeenCalled()
         })
 
-        it('reads database, applies defaults, strips unknown keys, and caches on miss', async () => {
+        it('reads database, applies defaults, falls back on malformed value types, strips unknown keys, and caches with TTL on miss', async () => {
             ;(cache.readCache as jest.Mock).mockResolvedValue(null)
             ;(readAllSiteOptions as jest.Mock).mockResolvedValue(
                 structuredReturn(true, 200, 'ok', {
                     'site.brand.title': 'MIAOMC Custom',
+                    'site.brand.description': null,
                     'site.brand.announcement': 'Welcome!',
+                    'site.landing.heroTitle': 12345,
                     'site.account.allowRegistrationDirectly': true,
                     'site.internal.secretKey': 'should-never-leak'
                 })
             )
-            ;(cache.insertCachePermanently as jest.Mock).mockResolvedValue(true)
+            ;(cache.insertCache as jest.Mock).mockResolvedValue(true)
 
             const res = await findPublicSiteConfigs()
 
@@ -196,7 +199,7 @@ describe('Site Service', () => {
                     allowRegistrationDirectly: true
                 }
             })
-            expect(cache.insertCachePermanently).toHaveBeenCalledWith(buildCacheKey('site.publicConfigs', {}), res.data)
+            expect(cache.insertCache).toHaveBeenCalledWith(buildCacheKey('site.publicConfigs', {}), res.data, 300)
         })
     })
 })

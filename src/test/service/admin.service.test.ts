@@ -777,5 +777,21 @@ describe('Admin Service', () => {
             expect(res.code).toBe(200)
             expect(editSiteOption).toHaveBeenCalledWith('site.account.allowRegistrationDirectly', false)
         })
+
+        it('rejects overly long values for site.landing.* options with 400', async () => {
+            const badSubtitle = await adminEditSiteOption('site.landing.heroSubtitle', 'a'.repeat(101))
+            expect(badSubtitle.status).toBe(false)
+            expect(badSubtitle.code).toBe(400)
+
+            const badTitle = await adminEditSiteOption('site.landing.heroTitle', 'b'.repeat(101))
+            expect(badTitle.status).toBe(false)
+            expect(badTitle.code).toBe(400)
+
+            const badDesc = await adminEditSiteOption('site.landing.heroDescription', 'c'.repeat(501))
+            expect(badDesc.status).toBe(false)
+            expect(badDesc.code).toBe(400)
+
+            expect(editSiteOption).not.toHaveBeenCalled()
+        })
     })
 })

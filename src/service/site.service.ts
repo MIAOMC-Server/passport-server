@@ -1,6 +1,7 @@
 import { AuditValue } from '@passport-types/audit.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import {
+    PUBLIC_SITE_OPTION_KEYS,
     PublicSiteConfigs,
     PublicSiteOptionKey,
     SITE_OPTION_DEFAULTS,
@@ -21,15 +22,19 @@ import { structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
 import { logger } from '@util/logger.util'
 
+const PUBLIC_SITE_CONFIGS_CACHE_TTL_SECONDS = 300
+const PUBLIC_SITE_OPTION_KEY_SET = new Set<string>(PUBLIC_SITE_OPTION_KEYS)
+
 const cacheKeys = {
     siteOptions: (optionKey: string) => buildCacheKey('site.option', { optionKey }),
     publicConfigs: () => buildCacheKey('site.publicConfigs', {})
 }
 
-const invalidatePublicSiteConfigsCache = async () => {
+const invalidatePublicSiteConfigsCache = async (optionKey: SiteOptions) => {
+    if (!PUBLIC_SITE_OPTION_KEY_SET.has(optionKey)) return
     const removed = await cache.removeCache(cacheKeys.publicConfigs())
     if (!removed) {
-        logger.warn('service/site', 'Failed to invalidate public site configs cache')
+        logger.warn('service/site', 'Failed to invalidate public site configs cache', { optionKey })
     }
 }
 
@@ -46,7 +51,7 @@ export const createSiteOption = async <A extends SiteOptions>(optionKey: A, valu
 
         // 创建成功后将选项缓存起来，永久有效（除非被更新或删除）
         await cache.insertCachePermanently(cacheKeys.siteOptions(optionKey), value)
-        await invalidatePublicSiteConfigsCache()
+        await invalidatePublicSiteConfigsCache(optionKey)
 
         AuditService.recordAudit({
             action: 'system.site.options.create.success',
@@ -142,10 +147,12 @@ export const findPublicSiteConfigs = async () => {
         }
 
         const stored = readResult.data
-        const pickValue = <K extends PublicSiteOptionKey>(key: K): SiteOptionValue<K> =>
-            Object.prototype.hasOwnProperty.call(stored, key)
-                ? (stored[key] as SiteOptionValue<K>)
-                : SITE_OPTION_DEFAULTS[key]
+        const pickValue = <K extends PublicSiteOptionKey>(key: K): SiteOptionValue<K> => {
+            const fallback = SITE_OPTION_DEFAULTS[key]
+            if (!Object.prototype.hasOwnProperty.call(stored, key)) return fallback
+            const raw = stored[key]
+            return typeof raw === typeof fallback ? (raw as SiteOptionValue<K>) : fallback
+        }
 
         const configs: PublicSiteConfigs = {
             brand: {
@@ -164,7 +171,7 @@ export const findPublicSiteConfigs = async () => {
             }
         }
 
-        await cache.insertCachePermanently(cacheKeys.publicConfigs(), configs)
+        await cache.insertCache(cacheKeys.publicConfigs(), configs, PUBLIC_SITE_CONFIGS_CACHE_TTL_SECONDS)
 
         return structuredReturn(true, 200, 'Public site configs retrieved successfully', configs)
     } catch (error) {
@@ -183,7 +190,7 @@ export const removeSiteOption = async <A extends SiteOptions>(optionKey: A) => {
 
         // 删除成功后清除相关缓存
         await cache.removeCache(cacheKeys.siteOptions(optionKey))
-        await invalidatePublicSiteConfigsCache()
+        await invalidatePublicSiteConfigsCache(optionKey)
 
         logger.debug('service/site', 'Site option removed successfully', { optionKey })
         return structuredReturn(true, 200, 'Site option removed successfully')
@@ -229,7 +236,7 @@ export const editSiteOption = async <A extends SiteOptions>(optionKey: A, value:
                     }
                 )
         }
-        await invalidatePublicSiteConfigsCache()
+        await invalidatePublicSiteConfigsCache(optionKey)
 
         AuditService.recordAudit({
             action: 'system.site.options.update.success',
