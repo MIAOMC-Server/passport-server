@@ -43,6 +43,10 @@ const mockBcryptCompare = bcrypt.compare as unknown as jest.MockedFunction<
 
 const makeArgon2Stub = (tag = 'stub') => ['', 'argon2id', 'v=19', 'm=19456,t=2,p=1', 'mock-salt', tag].join('$')
 const makeBcryptStub = (tag = 'stub') => ['', '2b', '12', tag].join('$')
+const TEST_STRONG_PASSWORD = 'Strong@123' // ggignore
+const TEST_WRONG_PASSWORD = 'Wrong@123' // ggignore
+const TEST_LEGACY_PASSWORD = 'LegacyInput1' // ggignore
+const TEST_LEGACY_WRONG_PASSWORD = 'WrongInput1' // ggignore
 
 describe('passwd.service', () => {
     beforeEach(() => {
@@ -102,7 +106,7 @@ describe('passwd.service', () => {
         })
 
         it('accepts strong passwords', async () => {
-            const result = await passwdService.checkPasswd('Strong@123')
+            const result = await passwdService.checkPasswd(TEST_STRONG_PASSWORD)
 
             expect(result.status).toBe(true)
             expect(result.code).toBe(200)
@@ -141,9 +145,9 @@ describe('passwd.service', () => {
             )
             mockArgon2Hash.mockResolvedValueOnce(expectedHash)
 
-            const result = await passwdService.hashPasswd('Strong@123')
+            const result = await passwdService.hashPasswd(TEST_STRONG_PASSWORD)
 
-            expect(mockArgon2Hash).toHaveBeenCalledWith('Strong@123')
+            expect(mockArgon2Hash).toHaveBeenCalledWith(TEST_STRONG_PASSWORD)
             expect(result).toEqual(structuredReturn(true, 200, 'Passwd hashed successfully', expectedHash))
         })
 
@@ -159,7 +163,7 @@ describe('passwd.service', () => {
             )
             mockArgon2Hash.mockRejectedValueOnce(new Error('boom'))
 
-            const result = await passwdService.hashPasswd('Strong@123')
+            const result = await passwdService.hashPasswd(TEST_STRONG_PASSWORD)
 
             expect(result).toEqual(structuredReturn(false, 500, 'Internal hashing error'))
         })
@@ -167,7 +171,7 @@ describe('passwd.service', () => {
 
     describe('comparePasswd', () => {
         it('returns 500 for unknown hash format', async () => {
-            const result = await passwdService.comparePasswd('Strong@123', 'plain-or-unknown')
+            const result = await passwdService.comparePasswd(TEST_STRONG_PASSWORD, 'plain-or-unknown')
 
             expect(result).toEqual(
                 structuredReturn(false, 500, 'Unknown hashed password type, please contact the administrator')
@@ -178,7 +182,7 @@ describe('passwd.service', () => {
             mockArgon2IsValidHash.mockReturnValueOnce(false)
             const corruptedHash = ['', 'argon2id', 'v=16', 'corrupted'].join('$')
 
-            const result = await passwdService.comparePasswd('Strong@123', corruptedHash)
+            const result = await passwdService.comparePasswd(TEST_STRONG_PASSWORD, corruptedHash)
 
             expect(mockArgon2Compare).not.toHaveBeenCalled()
             expect(result).toEqual(
@@ -191,9 +195,9 @@ describe('passwd.service', () => {
             mockArgon2Compare.mockResolvedValueOnce(true)
             mockArgon2NeedsRehash.mockReturnValueOnce(false)
 
-            const result = await passwdService.comparePasswd('Strong@123', argonHash)
+            const result = await passwdService.comparePasswd(TEST_STRONG_PASSWORD, argonHash)
 
-            expect(mockArgon2Compare).toHaveBeenCalledWith('Strong@123', argonHash)
+            expect(mockArgon2Compare).toHaveBeenCalledWith(TEST_STRONG_PASSWORD, argonHash)
             expect(mockArgon2Hash).not.toHaveBeenCalled()
             expect(result).toEqual(
                 structuredReturn(true, 200, 'Password comparison successful', {
@@ -212,9 +216,9 @@ describe('passwd.service', () => {
             mockArgon2NeedsRehash.mockReturnValueOnce(true)
             mockArgon2Hash.mockResolvedValueOnce(upgradedHash)
 
-            const result = await passwdService.comparePasswd('Strong@123', outdatedHash)
+            const result = await passwdService.comparePasswd(TEST_STRONG_PASSWORD, outdatedHash)
 
-            expect(mockArgon2Hash).toHaveBeenCalledWith('Strong@123')
+            expect(mockArgon2Hash).toHaveBeenCalledWith(TEST_STRONG_PASSWORD)
             expect(result).toEqual(
                 structuredReturn(true, 200, 'Password comparison successful', {
                     isMatch: true,
@@ -228,7 +232,7 @@ describe('passwd.service', () => {
         it('returns 401 when argon2 hash does not match', async () => {
             mockArgon2Compare.mockResolvedValueOnce(false)
 
-            const result = await passwdService.comparePasswd('Wrong@123', makeArgon2Stub('current'))
+            const result = await passwdService.comparePasswd(TEST_WRONG_PASSWORD, makeArgon2Stub('current'))
 
             expect(result).toEqual(structuredReturn(false, 401, 'Incorrect password'))
         })
@@ -239,10 +243,10 @@ describe('passwd.service', () => {
             mockBcryptCompare.mockResolvedValueOnce(true)
             mockArgon2Hash.mockResolvedValueOnce(upgradedHash)
 
-            const result = await passwdService.comparePasswd('LegacyInput1', legacyHash)
+            const result = await passwdService.comparePasswd(TEST_LEGACY_PASSWORD, legacyHash)
 
-            expect(mockBcryptCompare).toHaveBeenCalledWith('LegacyInput1', legacyHash)
-            expect(mockArgon2Hash).toHaveBeenCalledWith('LegacyInput1')
+            expect(mockBcryptCompare).toHaveBeenCalledWith(TEST_LEGACY_PASSWORD, legacyHash)
+            expect(mockArgon2Hash).toHaveBeenCalledWith(TEST_LEGACY_PASSWORD)
             expect(result).toEqual(
                 structuredReturn(true, 200, 'Password comparison successful', {
                     isMatch: true,
@@ -256,7 +260,7 @@ describe('passwd.service', () => {
         it('does not generate upgraded hash when legacy bcrypt does not match', async () => {
             mockBcryptCompare.mockResolvedValueOnce(false)
 
-            const result = await passwdService.comparePasswd('WrongInput1', makeBcryptStub('legacy'))
+            const result = await passwdService.comparePasswd(TEST_LEGACY_WRONG_PASSWORD, makeBcryptStub('legacy'))
 
             expect(mockArgon2Hash).not.toHaveBeenCalled()
             expect(result).toEqual(structuredReturn(false, 401, 'Incorrect password'))
@@ -267,9 +271,9 @@ describe('passwd.service', () => {
         it('delegates to argon2.dummyCompare and returns false', async () => {
             mockArgon2DummyCompare.mockResolvedValueOnce(false)
 
-            const result = await passwdService.dummyComparePasswd('Strong@123')
+            const result = await passwdService.dummyComparePasswd(TEST_STRONG_PASSWORD)
 
-            expect(mockArgon2DummyCompare).toHaveBeenCalledWith('Strong@123')
+            expect(mockArgon2DummyCompare).toHaveBeenCalledWith(TEST_STRONG_PASSWORD)
             expect(result).toBe(false)
         })
     })

@@ -25,22 +25,25 @@ const buildPhc = (parts: string[]) => ['', ...parts].join('$')
 describe('argon2.util', () => {
     const validSalt = toBase64NoPad(Buffer.alloc(16, 1))
     const validTag = toBase64NoPad(Buffer.alloc(32, 2))
+    const testPassword = 'Strong@123' // ggignore
+    const wrongPassword = 'Wrong@123' // ggignore
+    const dummyInputPassword = 'AnyInput@123' // ggignore
 
     describe('hash, compare, and dummyCompare', () => {
         it('hashes and verifies a password round-trip', async () => {
             const instance = useArgon2({ memoryCost: 1024, timeCost: 1, parallelism: 1 })
-            const encoded = await instance.hash('Strong@123')
+            const encoded = await instance.hash(testPassword)
 
             expect(encoded.startsWith('$argon2id$v=19$m=1024,t=1,p=1$')).toBe(true)
             expect(instance.isValidHash(encoded)).toBe(true)
-            await expect(instance.compare('Strong@123', encoded)).resolves.toBe(true)
-            await expect(instance.compare('Wrong@123', encoded)).resolves.toBe(false)
+            await expect(instance.compare(testPassword, encoded)).resolves.toBe(true)
+            await expect(instance.compare(wrongPassword, encoded)).resolves.toBe(false)
         })
 
         it('verifies legacy argon2i PHC hash and flags needsRehash', async () => {
             const salt = crypto.randomBytes(16)
             const derived = crypto.argon2Sync('argon2i', {
-                message: 'Strong@123',
+                message: testPassword,
                 nonce: salt,
                 memory: 1024,
                 passes: 1,
@@ -57,13 +60,13 @@ describe('argon2.util', () => {
 
             const instance = useArgon2({ memoryCost: 1024, timeCost: 1, parallelism: 1 })
             expect(instance.isValidHash(argon2iHash)).toBe(true)
-            await expect(instance.compare('Strong@123', argon2iHash)).resolves.toBe(true)
+            await expect(instance.compare(testPassword, argon2iHash)).resolves.toBe(true)
             expect(instance.needsRehash(argon2iHash)).toBe(true)
         })
 
         it('always returns false from dummyCompare', async () => {
             const instance = useArgon2({ memoryCost: 1024, timeCost: 1, parallelism: 1 })
-            await expect(instance.dummyCompare('AnyInput@123')).resolves.toBe(false)
+            await expect(instance.dummyCompare(dummyInputPassword)).resolves.toBe(false)
         })
     })
 
@@ -142,19 +145,19 @@ describe('argon2.util', () => {
         it('rejects options exceeding upper limits consistent with parseArgon2Phc', async () => {
             const instance = useArgon2()
 
-            await expect(instance.hash('Strong@123', { memoryCost: ARGON2_LIMITS.maxMemoryCost + 1 })).rejects.toThrow(
+            await expect(instance.hash(testPassword, { memoryCost: ARGON2_LIMITS.maxMemoryCost + 1 })).rejects.toThrow(
                 /memoryCost/
             )
-            await expect(instance.hash('Strong@123', { timeCost: ARGON2_LIMITS.maxTimeCost + 1 })).rejects.toThrow(
+            await expect(instance.hash(testPassword, { timeCost: ARGON2_LIMITS.maxTimeCost + 1 })).rejects.toThrow(
                 /timeCost/
             )
             await expect(
-                instance.hash('Strong@123', { parallelism: ARGON2_LIMITS.maxParallelism + 1 })
+                instance.hash(testPassword, { parallelism: ARGON2_LIMITS.maxParallelism + 1 })
             ).rejects.toThrow(/parallelism/)
-            await expect(instance.hash('Strong@123', { saltLength: ARGON2_LIMITS.maxSaltLength + 1 })).rejects.toThrow(
+            await expect(instance.hash(testPassword, { saltLength: ARGON2_LIMITS.maxSaltLength + 1 })).rejects.toThrow(
                 /saltLength/
             )
-            await expect(instance.hash('Strong@123', { hashLength: ARGON2_LIMITS.minHashLength - 1 })).rejects.toThrow(
+            await expect(instance.hash(testPassword, { hashLength: ARGON2_LIMITS.minHashLength - 1 })).rejects.toThrow(
                 /hashLength/
             )
         })
@@ -169,7 +172,7 @@ describe('argon2.util', () => {
     describe('needsRehash', () => {
         it('returns false when hash matches current parameters and true when parameters drift', async () => {
             const instance = useArgon2({ memoryCost: 1024, timeCost: 1, parallelism: 1 })
-            const encoded = await instance.hash('Strong@123')
+            const encoded = await instance.hash(testPassword)
 
             expect(instance.needsRehash(encoded)).toBe(false)
             expect(instance.needsRehash(encoded, { memoryCost: 2048 })).toBe(true)

@@ -680,10 +680,26 @@ describe('User Processor - Authorized Apps & Revocation', () => {
             })
         })
 
-        it('非法分页或时间范围返回 400 且不查询审计表', async () => {
+        it('非法分页、非整数、NaN 或无效日期返回 400 且不查询审计表', async () => {
             const invalidLimit = await processReadUserActivities('user-1', { limit: 51 })
             expect(invalidLimit.status).toBe(false)
             expect(invalidLimit.code).toBe(400)
+
+            const nanLimit = await processReadUserActivities('user-1', { limit: Number.NaN })
+            expect(nanLimit.status).toBe(false)
+            expect(nanLimit.code).toBe(400)
+
+            const floatOffset = await processReadUserActivities('user-1', { offset: 1.5 })
+            expect(floatOffset.status).toBe(false)
+            expect(floatOffset.code).toBe(400)
+
+            const hugeOffset = await processReadUserActivities('user-1', { offset: 10001 })
+            expect(hugeOffset.status).toBe(false)
+            expect(hugeOffset.code).toBe(400)
+
+            const invalidDate = await processReadUserActivities('user-1', { from: new Date('invalid') })
+            expect(invalidDate.status).toBe(false)
+            expect(invalidDate.code).toBe(400)
 
             const invalidRange = await processReadUserActivities('user-1', {
                 from: new Date('2026-12-20T00:00:00.000Z'),
@@ -694,7 +710,7 @@ describe('User Processor - Authorized Apps & Revocation', () => {
             expect(AuditService.listAudits).not.toHaveBeenCalled()
         })
 
-        it('userActivitiesQuerySchema 校验默认值与边界条件', () => {
+        it('userActivitiesQuerySchema 校验默认值、偏移上限与带时区偏移的 ISO 8601 时间戳', () => {
             const defaults = userActivitiesQuerySchema.safeParse({})
             expect(defaults.success).toBe(true)
             if (defaults.success) {
@@ -703,13 +719,14 @@ describe('User Processor - Authorized Apps & Revocation', () => {
 
             expect(userActivitiesQuerySchema.safeParse({ limit: 51 }).success).toBe(false)
             expect(userActivitiesQuerySchema.safeParse({ offset: -1 }).success).toBe(false)
+            expect(userActivitiesQuerySchema.safeParse({ offset: 10001 }).success).toBe(false)
             expect(userActivitiesQuerySchema.safeParse({ from: 'not-a-date' }).success).toBe(false)
             expect(
                 userActivitiesQuerySchema.safeParse({
                     offset: '10',
                     limit: '25',
                     from: '2026-12-01T00:00:00.000Z',
-                    to: '2026-12-19T00:00:00.000Z'
+                    to: '2026-12-19T20:00:00+08:00'
                 }).success
             ).toBe(true)
         })

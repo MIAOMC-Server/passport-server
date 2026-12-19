@@ -535,14 +535,22 @@ const extractVerifierActivityDetails = (details: unknown): { profileId?: string;
     }
 }
 
+const MAX_USER_ACTIVITIES_OFFSET = 10000
+const MAX_USER_ACTIVITIES_LIMIT = 50
+
 export const processReadUserActivities = async (userId: string, params: ReadUserActivitiesParams = {}) => {
     logger.debug('processor/user', 'Processing read user activities', { userId, params })
 
     const offset = params.offset ?? 0
     const limit = params.limit ?? 20
 
-    if (offset < 0) return structuredReturn(false, 400, 'Offset must be greater than or equal to 0')
-    if (limit < 1 || limit > 50) return structuredReturn(false, 400, 'Limit must be between 1 and 50')
+    if (!Number.isInteger(offset) || offset < 0 || offset > MAX_USER_ACTIVITIES_OFFSET)
+        return structuredReturn(false, 400, `Offset must be an integer between 0 and ${MAX_USER_ACTIVITIES_OFFSET}`)
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_USER_ACTIVITIES_LIMIT)
+        return structuredReturn(false, 400, `Limit must be an integer between 1 and ${MAX_USER_ACTIVITIES_LIMIT}`)
+    if ((params.from && Number.isNaN(params.from.getTime())) || (params.to && Number.isNaN(params.to.getTime()))) {
+        return structuredReturn(false, 400, 'Invalid time range: from and to must be valid dates')
+    }
     if (params.from && params.to && params.from > params.to) {
         return structuredReturn(false, 400, 'Invalid time range: from must be earlier than or equal to to')
     }

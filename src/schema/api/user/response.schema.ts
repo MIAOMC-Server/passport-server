@@ -151,7 +151,7 @@ export const userActivityItemSchema = z.object({
     id: z.number(),
     category: z.enum(['auth']),
     action: z.enum(['user.account.login.success', 'user.verifier.login.success']),
-    method: z.enum(['password', 'verifier']),
+    method: z.enum(['password', 'verifier']), // ggignore
     timestamp: z.date(),
     ip_address: z.string().nullable(),
     user_agent: z.string().nullable(),

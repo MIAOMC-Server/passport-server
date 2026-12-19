@@ -152,10 +152,23 @@ describe('GET /api/v1/user/me/activities (black-box integration)', () => {
             }
         })
 
-        // 分页 + 时间范围过滤
+        // 翻页查询（offset=1&limit=1 应返回较早的那条 verifier 记录）
+        const secondPage = await h.app.inject({
+            method: 'GET',
+            url: '/api/v1/user/me/activities?offset=1&limit=1',
+            headers: { cookie: cookieHeader }
+        })
+        expect(secondPage.statusCode).toBe(200)
+        expect(secondPage.json().data.total).toBe(2)
+        expect(secondPage.json().data.offset).toBe(1)
+        expect(secondPage.json().data.limit).toBe(1)
+        expect(secondPage.json().data.items).toHaveLength(1)
+        expect(secondPage.json().data.items[0].method).toBe('verifier')
+
+        // 时间范围过滤（验证支持带时区偏移的 ISO 8601 时间戳）
         const filtered = await h.app.inject({
             method: 'GET',
-            url: '/api/v1/user/me/activities?from=2026-12-19T00:00:00.000Z&to=2026-12-19T23:59:59.000Z',
+            url: `/api/v1/user/me/activities?from=${encodeURIComponent('2026-12-19T08:00:00+08:00')}&to=${encodeURIComponent('2026-12-20T07:59:59+08:00')}`,
             headers: { cookie: cookieHeader }
         })
         expect(filtered.statusCode).toBe(200)
@@ -163,7 +176,7 @@ describe('GET /api/v1/user/me/activities (black-box integration)', () => {
         expect(filtered.json().data.items[0].method).toBe('password')
     })
 
-    it('returns 400 when from is later than to or limit exceeds max', async () => {
+    it('returns 400 when from is later than to, limit exceeds max, or offset exceeds max', async () => {
         const user = await h.seedUser({ username: 'alice', email: 'alice@example.com' })
         const { cookieHeader } = await h.issueSessionCookie(user.id, { isPrimary: true })
 
@@ -180,5 +193,12 @@ describe('GET /api/v1/user/me/activities (black-box integration)', () => {
             headers: { cookie: cookieHeader }
         })
         expect(badLimit.statusCode).toBe(400)
+
+        const badOffset = await h.app.inject({
+            method: 'GET',
+            url: '/api/v1/user/me/activities?offset=10001',
+            headers: { cookie: cookieHeader }
+        })
+        expect(badOffset.statusCode).toBe(400)
     })
 })

@@ -217,7 +217,7 @@ describe('Auth API (black-box integration)', () => {
         })
 
         it('logs in a legacy bcrypt user and silently migrates stored hash to argon2id', async () => {
-            const legacyRawPassword = 'LegacyUser123!'
+            const legacyRawPassword = 'LegacyUser123!' // ggignore
             const legacyBcryptHash = await bcrypt.hash(legacyRawPassword, 4)
             const seeded = await h.seedUser({
                 email: 'legacy@example.com',

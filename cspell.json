@@ -18,6 +18,7 @@
         "Decrypto",
         "Decryptor",
         "fkey",
+        "ggignore",
         "HMAC",
         "infoclient",
         "mailmask",

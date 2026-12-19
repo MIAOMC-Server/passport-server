@@ -52,10 +52,10 @@ export const userRevokeAuthorizedAppRequestSchema = z.object({
 export type UserRevokeAuthorizedAppRequest = z.infer<typeof userRevokeAuthorizedAppRequestSchema>
 
 export const userActivitiesQuerySchema = z.object({
-    offset: z.coerce.number().int().min(0).default(0),
+    offset: z.coerce.number().int().min(0).max(256).default(0),
     limit: z.coerce.number().int().min(1).max(50).default(20),
-    from: z.iso.datetime().optional(),
-    to: z.iso.datetime().optional()
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional()
 })
 
 export type UserActivitiesQuery = z.infer<typeof userActivitiesQuerySchema>

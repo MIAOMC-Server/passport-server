@@ -284,9 +284,9 @@ Controller (路由处理) → Processor (业务编排) → Service (领域逻辑
 ### User — 获取近期活动 `/api/v1/user/me/activities`
 
 - **Query**:
-    - `offset`（可选，默认 `0`，最小 `0`）
+    - `offset`（可选，默认 `0`，范围 `0`–`256`）
     - `limit`（可选，默认 `20`，范围 `1`–`50`）
-    - `from` / `to`（可选，ISO 8601 时间戳；若 `from > to` 返回 HTTP 400）
+    - `from` / `to`（可选，ISO 8601 时间戳，支持 `Z` 与 `+08:00` 等时区偏移；若 `from > to` 返回 HTTP 400）
 - **认证**: ✅ **Primary Session**（非 Primary 会话将被 `sessionPrimaryGuardHook` 拦截为 403）
 - **说明**: 按时间倒序返回当前用户的近期登录活动（当前白名单包含 `user.account.login.success` 与 `user.verifier.login.success`），自动剥离内部审计字段，并在 Verifier 登录记录中回填关联的 Profile/玩家名。
 - **返回**:
