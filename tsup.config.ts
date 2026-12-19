@@ -26,7 +26,7 @@ export default defineConfig({
     minifyIdentifiers: true,
     sourcemap: true,
 
-    target: 'node22',
+    target: 'node24',
     tsconfig: './tsconfig.json',
 
     external: ['@prisma/client', '@fastify/cookie', '@fastify/cors', '@fastify/static'],

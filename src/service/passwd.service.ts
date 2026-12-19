@@ -1,7 +1,14 @@
-import { argon2 } from '@util/argon2.util'
+import { argon2, createConcurrencyLimiter } from '@util/argon2.util'
 import { structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
 import bcrypt from 'bcryptjs'
+
+// 纯 JS bcryptjs 运行在主线程分片上，限制存量 bcrypt 校验并发避免拖慢整个事件循环
+const legacyBcryptLimiter = createConcurrencyLimiter(
+    () => 2,
+    () => 32,
+    'Legacy bcrypt concurrency queue is full'
+)
 
 export const checkPasswd = async (passwd: string) => {
     logger.debug('service/passwd', 'checking user passwd', { passwd: '[REDACTED]' })
@@ -91,14 +98,18 @@ export const comparePasswd = async (passwd: string, hashedPasswd: string) => {
         // 根据密码类型进行比较
         let isMatch: boolean = false
         if (getPasswdType === 'bcrypt') {
-            isMatch = await bcrypt.compare(passwd, hashedPasswd)
+            isMatch = await legacyBcryptLimiter.run(() => bcrypt.compare(passwd, hashedPasswd))
         } else if (getPasswdType === 'argon2') {
+            if (!argon2.isValidHash(hashedPasswd)) {
+                logger.error('service/passwd', 'Corrupted or unsupported Argon2 password hash format')
+                return structuredReturn(false, 500, 'Unknown hashed password type, please contact the administrator')
+            }
             isMatch = await argon2.compare(passwd, hashedPasswd)
         }
 
         if (!isMatch) return structuredReturn(false, 401, 'Incorrect password')
 
-        const needUpdate = getPasswdType === 'bcrypt'
+        const needUpdate = getPasswdType === 'bcrypt' || argon2.needsRehash(hashedPasswd)
         let newHash: string | undefined
         if (needUpdate) {
             try {

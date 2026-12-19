@@ -1,4 +1,4 @@
-import { updateUser } from '@repo/user.repo'
+import { migrateUserPasswdHash, updateUser } from '@repo/user.repo'
 import { checkPasswd, comparePasswd, dummyComparePasswd, hashPasswd } from '@service/passwd.service'
 import { findUser, findUserPasswd } from '@service/user.service'
 import { randomDelay, structuredReturn } from '@util/common.util'
@@ -35,14 +35,21 @@ export const verifyPasswd = async (identifier: 'email' | 'username' | 'id', valu
 
         if (compareResult.data?.needUpdate && compareResult.data.newHash) {
             try {
-                const migrateResult = await updateUser(userId, { password: compareResult.data.newHash })
+                const migrateResult = await migrateUserPasswdHash(userId, storedPassword, compareResult.data.newHash)
                 if (!migrateResult.status) {
                     logger.warn('service/auth', 'Failed to persist migrated argon2id password hash', {
                         userId,
                         message: migrateResult.message
                     })
+                } else if (migrateResult.data?.updated) {
+                    logger.info('service/auth', 'Migrated user password hash to latest argon2id parameters', {
+                        userId,
+                        from: compareResult.data.hashMethod
+                    })
                 } else {
-                    logger.info('service/auth', 'Migrated user password hash from bcrypt to argon2id', { userId })
+                    logger.info('service/auth', 'Skipped password hash migration due to concurrent password update', {
+                        userId
+                    })
                 }
             } catch (migrateErr) {
                 logger.warn('service/auth', 'Error persisting migrated argon2id password hash', {

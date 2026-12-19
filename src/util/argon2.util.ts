@@ -16,7 +16,7 @@ export interface Argon2HashOptions {
 }
 
 export interface Argon2InstanceOptions extends Argon2HashOptions {
-    /** 最大同时执行的 Argon2 派生并发数，默认从 APP_ARGON2_MAX_CONCURRENCY 读取（默认 16） */
+    /** 最大同时执行的 Argon2 派生并发数，默认从 APP_ARGON2_MAX_CONCURRENCY 读取（默认 4，与 libuv 线程池对齐） */
     maxConcurrency?: number
     /** 并发满载时允许排队等待的最大请求数，默认 128，超出快速失败以防积压 */
     maxQueueSize?: number
@@ -26,6 +26,62 @@ export interface Argon2Instance {
     hash: (passwd: string, options?: Argon2HashOptions) => Promise<string>
     compare: (passwd: string, hashedPasswd: string) => Promise<boolean>
     dummyCompare: (passwd: string, options?: Argon2HashOptions) => Promise<false>
+    isValidHash: (hashedPasswd: string) => boolean
+    needsRehash: (hashedPasswd: string, options?: Argon2HashOptions) => boolean
+}
+
+export interface ConcurrencyLimiter {
+    run: <T>(task: () => Promise<T>) => Promise<T>
+}
+
+export const createConcurrencyLimiter = (
+    getMaxConcurrency: () => number,
+    getMaxQueueSize: () => number,
+    queueFullMessage = 'Concurrency queue is full'
+): ConcurrencyLimiter => {
+    let activeCount = 0
+    const waitQueue: Array<() => void> = []
+
+    const acquireSlot = async () => {
+        const maxConcurrency = getMaxConcurrency()
+        const maxQueueSize = getMaxQueueSize()
+
+        if (activeCount < maxConcurrency) {
+            activeCount++
+            return
+        }
+
+        if (waitQueue.length >= maxQueueSize) {
+            throw new Error(queueFullMessage)
+        }
+
+        await new Promise<void>((resolve) => {
+            waitQueue.push(resolve)
+        })
+    }
+
+    const releaseSlot = () => {
+        const maxConcurrency = getMaxConcurrency()
+        if (waitQueue.length > 0 && activeCount <= maxConcurrency) {
+            const next = waitQueue.shift()
+            if (next) {
+                next()
+                return
+            }
+        }
+        activeCount = Math.max(0, activeCount - 1)
+    }
+
+    return {
+        run: async <T>(task: () => Promise<T>): Promise<T> => {
+            await acquireSlot()
+            try {
+                return await task()
+            } finally {
+                releaseSlot()
+            }
+        }
+    }
 }
 
 const DEFAULT_ARGON2_OPTIONS: Required<Argon2HashOptions> = {
@@ -36,13 +92,22 @@ const DEFAULT_ARGON2_OPTIONS: Required<Argon2HashOptions> = {
     hashLength: 32
 }
 
-const DEFAULT_MAX_CONCURRENCY = 16
+const DEFAULT_MAX_CONCURRENCY = 4
 const DEFAULT_MAX_QUEUE_SIZE = 128
 
-// PHC 解析安全上限，防止异常/脏数据触发超大内存或 CPU 消耗
-const MAX_PHC_MEMORY_COST = 262144 // 256 MiB
-const MAX_PHC_TIME_COST = 20
-const MAX_PHC_PARALLELISM = 16
+// 统一的参数安全上限（同时用于生成校验与 PHC 解析校验，防止生成后无法校验锁死用户或触发 OOM）
+export const ARGON2_LIMITS = {
+    maxMemoryCost: 262144, // 256 MiB
+    maxTimeCost: 20,
+    maxParallelism: 16,
+    minSaltLength: 8,
+    maxSaltLength: 64,
+    minHashLength: 16,
+    maxHashLength: 128
+} as const
+
+const POSITIVE_INT_RE = /^[1-9]\d*$/
+const BASE64_NO_PAD_RE = /^[A-Za-z0-9+/]+$/
 
 const resolveMaxConcurrency = (override?: number): number => {
     const value = override ?? (appConfig('ARGON2_MAX_CONCURRENCY', 'number', DEFAULT_MAX_CONCURRENCY) as number)
@@ -79,20 +144,36 @@ const resolveHashOptions = (
     const saltLength = overrideOptions.saltLength ?? baseOptions.saltLength ?? DEFAULT_ARGON2_OPTIONS.saltLength
     const hashLength = overrideOptions.hashLength ?? baseOptions.hashLength ?? DEFAULT_ARGON2_OPTIONS.hashLength
 
-    if (!Number.isSafeInteger(parallelism) || parallelism < 1) {
-        throw new Error(`Invalid Argon2 parallelism: ${parallelism}`)
+    if (!Number.isSafeInteger(parallelism) || parallelism < 1 || parallelism > ARGON2_LIMITS.maxParallelism) {
+        throw new Error(
+            `Invalid Argon2 parallelism: ${parallelism} (must be between 1 and ${ARGON2_LIMITS.maxParallelism})`
+        )
     }
-    if (!Number.isSafeInteger(timeCost) || timeCost < 1) {
-        throw new Error(`Invalid Argon2 timeCost: ${timeCost}`)
+    if (!Number.isSafeInteger(timeCost) || timeCost < 1 || timeCost > ARGON2_LIMITS.maxTimeCost) {
+        throw new Error(`Invalid Argon2 timeCost: ${timeCost} (must be between 1 and ${ARGON2_LIMITS.maxTimeCost})`)
     }
-    if (!Number.isSafeInteger(memoryCost) || memoryCost < 8 * parallelism) {
-        throw new Error(`Invalid Argon2 memoryCost: ${memoryCost} (must be >= ${8 * parallelism})`)
+    if (!Number.isSafeInteger(memoryCost) || memoryCost < 8 * parallelism || memoryCost > ARGON2_LIMITS.maxMemoryCost) {
+        throw new Error(
+            `Invalid Argon2 memoryCost: ${memoryCost} (must be between ${8 * parallelism} and ${ARGON2_LIMITS.maxMemoryCost})`
+        )
     }
-    if (!Number.isSafeInteger(saltLength) || saltLength < 8) {
-        throw new Error(`Invalid Argon2 saltLength: ${saltLength}`)
+    if (
+        !Number.isSafeInteger(saltLength) ||
+        saltLength < ARGON2_LIMITS.minSaltLength ||
+        saltLength > ARGON2_LIMITS.maxSaltLength
+    ) {
+        throw new Error(
+            `Invalid Argon2 saltLength: ${saltLength} (must be between ${ARGON2_LIMITS.minSaltLength} and ${ARGON2_LIMITS.maxSaltLength})`
+        )
     }
-    if (!Number.isSafeInteger(hashLength) || hashLength < 4) {
-        throw new Error(`Invalid Argon2 hashLength: ${hashLength}`)
+    if (
+        !Number.isSafeInteger(hashLength) ||
+        hashLength < ARGON2_LIMITS.minHashLength ||
+        hashLength > ARGON2_LIMITS.maxHashLength
+    ) {
+        throw new Error(
+            `Invalid Argon2 hashLength: ${hashLength} (must be between ${ARGON2_LIMITS.minHashLength} and ${ARGON2_LIMITS.maxHashLength})`
+        )
     }
 
     return { memoryCost, timeCost, parallelism, saltLength, hashLength }
@@ -100,9 +181,29 @@ const resolveHashOptions = (
 
 const toBase64NoPad = (buf: Buffer) => buf.toString('base64').replace(/=+$/, '')
 
-const parsePhc = (phc: string) => {
+const decodeStrictBase64NoPad = (raw: string): Buffer | null => {
+    if (!raw || raw.length % 4 === 1 || !BASE64_NO_PAD_RE.test(raw)) {
+        return null
+    }
+    const buf = Buffer.from(raw, 'base64')
+    if (toBase64NoPad(buf) !== raw) {
+        return null
+    }
+    return buf
+}
+
+export interface ParsedArgon2Phc {
+    algorithm: crypto.Argon2Algorithm
+    memory: number
+    passes: number
+    parallelism: number
+    salt: Buffer
+    hash: Buffer
+}
+
+export const parseArgon2Phc = (phc: string): ParsedArgon2Phc | null => {
     // 标准 PHC 格式：$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>（兼容省略 v=19 的情况）
-    if (!phc.startsWith('$')) return null
+    if (!phc || !phc.startsWith('$')) return null
     const parts = phc.split('$')
     if (parts.length !== 5 && parts.length !== 6) return null
 
@@ -122,12 +223,19 @@ const parsePhc = (phc: string) => {
     const rawHash = parts[cursor + 2]
     if (!rawParams || !rawSalt || !rawHash) return null
 
-    const paramMap: Record<string, number> = {}
-    for (const pair of rawParams.split(',')) {
-        const [k, v] = pair.split('=')
-        if (!k || !v) return null
+    const paramPairs = rawParams.split(',')
+    if (paramPairs.length !== 3) return null
+
+    const paramMap: Partial<Record<'m' | 't' | 'p', number>> = {}
+    for (const pair of paramPairs) {
+        const kv = pair.split('=')
+        if (kv.length !== 2) return null
+        const [k, v] = kv
+        if (k !== 'm' && k !== 't' && k !== 'p') return null
+        if (paramMap[k] !== undefined) return null
+        if (!POSITIVE_INT_RE.test(v)) return null
         const num = Number(v)
-        if (!Number.isSafeInteger(num) || num <= 0) return null
+        if (!Number.isSafeInteger(num)) return null
         paramMap[k] = num
     }
 
@@ -139,16 +247,25 @@ const parsePhc = (phc: string) => {
         !passes ||
         !parallelism ||
         memory < 8 * parallelism ||
-        memory > MAX_PHC_MEMORY_COST ||
-        passes > MAX_PHC_TIME_COST ||
-        parallelism > MAX_PHC_PARALLELISM
+        memory > ARGON2_LIMITS.maxMemoryCost ||
+        passes > ARGON2_LIMITS.maxTimeCost ||
+        parallelism > ARGON2_LIMITS.maxParallelism
     ) {
         return null
     }
 
-    const salt = Buffer.from(rawSalt, 'base64')
-    const hash = Buffer.from(rawHash, 'base64')
-    if (salt.length < 8 || hash.length < 4) return null
+    const salt = decodeStrictBase64NoPad(rawSalt)
+    const hash = decodeStrictBase64NoPad(rawHash)
+    if (
+        !salt ||
+        !hash ||
+        salt.length < ARGON2_LIMITS.minSaltLength ||
+        salt.length > ARGON2_LIMITS.maxSaltLength ||
+        hash.length < ARGON2_LIMITS.minHashLength ||
+        hash.length > ARGON2_LIMITS.maxHashLength
+    ) {
+        return null
+    }
 
     return {
         algorithm: algorithm as crypto.Argon2Algorithm,
@@ -176,54 +293,30 @@ const derive = (algorithm: crypto.Argon2Algorithm, params: crypto.Argon2Paramete
     })
 }
 
+/**
+ * 启动期前置校验：确保当前运行时支持 node:crypto argon2，且环境变量中的参数合法在安全范围内。
+ */
+export const validateArgon2Runtime = (options: Argon2InstanceOptions = {}) => {
+    if (typeof crypto.argon2 !== 'function') {
+        throw new Error('Current runtime does not support node:crypto argon2 (requires Node.js >= 24.7.0 or Bun)')
+    }
+    resolveHashOptions(options, {})
+    resolveMaxConcurrency(options.maxConcurrency)
+    resolveMaxQueueSize(options.maxQueueSize)
+}
+
 export const useArgon2 = (defaultOptions: Argon2InstanceOptions = {}): Argon2Instance => {
-    let activeCount = 0
-    const waitQueue: Array<() => void> = []
-
-    const acquireSlot = async () => {
-        const maxConcurrency = resolveMaxConcurrency(defaultOptions.maxConcurrency)
-        const maxQueueSize = resolveMaxQueueSize(defaultOptions.maxQueueSize)
-
-        if (activeCount < maxConcurrency) {
-            activeCount++
-            return
-        }
-
-        if (waitQueue.length >= maxQueueSize) {
-            throw new Error('Argon2 concurrency queue is full')
-        }
-
-        await new Promise<void>((resolve) => {
-            waitQueue.push(resolve)
-        })
-    }
-
-    const releaseSlot = () => {
-        const maxConcurrency = resolveMaxConcurrency(defaultOptions.maxConcurrency)
-        if (waitQueue.length > 0 && activeCount <= maxConcurrency) {
-            const next = waitQueue.shift()
-            if (next) {
-                next()
-                return
-            }
-        }
-        activeCount = Math.max(0, activeCount - 1)
-    }
-
-    const runWithLimit = async <T>(task: () => Promise<T>): Promise<T> => {
-        await acquireSlot()
-        try {
-            return await task()
-        } finally {
-            releaseSlot()
-        }
-    }
+    const limiter = createConcurrencyLimiter(
+        () => resolveMaxConcurrency(defaultOptions.maxConcurrency),
+        () => resolveMaxQueueSize(defaultOptions.maxQueueSize),
+        'Argon2 concurrency queue is full'
+    )
 
     return {
         hash: async (passwd: string, options: Argon2HashOptions = {}) => {
             const merged = resolveHashOptions(defaultOptions, options)
             const salt = crypto.randomBytes(merged.saltLength)
-            const derivedKey = await runWithLimit(() =>
+            const derivedKey = await limiter.run(() =>
                 derive('argon2id', {
                     message: passwd,
                     nonce: salt,
@@ -237,10 +330,10 @@ export const useArgon2 = (defaultOptions: Argon2InstanceOptions = {}): Argon2Ins
             return `$argon2id$v=19$m=${merged.memoryCost},t=${merged.timeCost},p=${merged.parallelism}$${toBase64NoPad(salt)}$${toBase64NoPad(derivedKey)}`
         },
         compare: async (passwd: string, hashedPasswd: string) => {
-            const parsed = parsePhc(hashedPasswd)
+            const parsed = parseArgon2Phc(hashedPasswd)
             if (!parsed) return false
 
-            const derivedKey = await runWithLimit(() =>
+            const derivedKey = await limiter.run(() =>
                 derive(parsed.algorithm, {
                     message: passwd,
                     nonce: parsed.salt,
@@ -255,7 +348,7 @@ export const useArgon2 = (defaultOptions: Argon2InstanceOptions = {}): Argon2Ins
         },
         dummyCompare: async (passwd: string, options: Argon2HashOptions = {}) => {
             const merged = resolveHashOptions(defaultOptions, options)
-            await runWithLimit(() =>
+            await limiter.run(() =>
                 derive('argon2id', {
                     message: passwd,
                     nonce: Buffer.alloc(merged.saltLength),
@@ -266,6 +359,20 @@ export const useArgon2 = (defaultOptions: Argon2InstanceOptions = {}): Argon2Ins
                 })
             )
             return false
+        },
+        isValidHash: (hashedPasswd: string) => parseArgon2Phc(hashedPasswd) !== null,
+        needsRehash: (hashedPasswd: string, options: Argon2HashOptions = {}) => {
+            const parsed = parseArgon2Phc(hashedPasswd)
+            if (!parsed) return false
+
+            const target = resolveHashOptions(defaultOptions, options)
+            return (
+                parsed.algorithm !== 'argon2id' ||
+                parsed.memory !== target.memoryCost ||
+                parsed.passes !== target.timeCost ||
+                parsed.parallelism !== target.parallelism ||
+                parsed.hash.length !== target.hashLength
+            )
         }
     }
 }

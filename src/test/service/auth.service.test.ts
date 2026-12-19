@@ -1,4 +1,4 @@
-import { updateUser } from '@repo/user.repo'
+import { migrateUserPasswdHash, updateUser } from '@repo/user.repo'
 import * as authService from '@service/auth.service'
 import { checkPasswd, comparePasswd, dummyComparePasswd, hashPasswd } from '@service/passwd.service'
 import { findUser, findUserPasswd } from '@service/user.service'
@@ -17,7 +17,8 @@ jest.mock('@service/passwd.service', () => ({
 }))
 
 jest.mock('@repo/user.repo', () => ({
-    updateUser: jest.fn()
+    updateUser: jest.fn(),
+    migrateUserPasswdHash: jest.fn()
 }))
 
 jest.mock('@util/common.util', () => {
@@ -44,6 +45,10 @@ const mockHashPasswd = hashPasswd as jest.MockedFunction<typeof hashPasswd>
 const mockComparePasswd = comparePasswd as jest.MockedFunction<typeof comparePasswd>
 const mockDummyComparePasswd = dummyComparePasswd as jest.MockedFunction<typeof dummyComparePasswd>
 const mockUpdateUser = updateUser as jest.MockedFunction<typeof updateUser>
+const mockMigrateUserPasswdHash = migrateUserPasswdHash as jest.MockedFunction<typeof migrateUserPasswdHash>
+
+const makeArgon2Stub = (tag = 'stored') => ['', 'argon2id', 'v=19', 'm=19456,t=2,p=1', 'mock-salt', tag].join('$')
+const makeBcryptStub = (tag = 'legacy') => ['', '2b', '12', tag].join('$')
 
 describe('auth.service', () => {
     beforeEach(() => {
@@ -77,19 +82,19 @@ describe('auth.service', () => {
 
         it('returns invalid when comparePasswd fails with 401', async () => {
             mockFindUserPasswd.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: '$argon2id$stored' })
+                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: makeArgon2Stub() })
             )
             mockComparePasswd.mockResolvedValueOnce(structuredReturn(false, 401, 'Incorrect password'))
 
             const result = await authService.verifyPasswd('email', 'user@example.com', 'pass')
 
             expect(result).toEqual(structuredReturn(false, 401, 'Invalid password'))
-            expect(mockUpdateUser).not.toHaveBeenCalled()
+            expect(mockMigrateUserPasswdHash).not.toHaveBeenCalled()
         })
 
         it('returns success without migration when argon2 hash matches', async () => {
             mockFindUserPasswd.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: '$argon2id$stored' })
+                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: makeArgon2Stub() })
             )
             mockComparePasswd.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'Password comparison successful', {
@@ -103,44 +108,72 @@ describe('auth.service', () => {
             const result = await authService.verifyPasswd('email', 'user@example.com', 'pass')
 
             expect(result).toEqual(structuredReturn(true, 200, 'Password is valid', { compare: true }))
-            expect(mockUpdateUser).not.toHaveBeenCalled()
+            expect(mockMigrateUserPasswdHash).not.toHaveBeenCalled()
         })
 
-        it('silently migrates legacy bcrypt hash to argon2id on valid login', async () => {
+        it('silently migrates legacy bcrypt hash via CAS update on valid login', async () => {
+            const legacyHash = makeBcryptStub()
+            const newHash = makeArgon2Stub('upgraded')
             mockFindUserPasswd.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: '$2b$12$legacy' })
+                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: legacyHash })
             )
             mockComparePasswd.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'Password comparison successful', {
                     isMatch: true,
                     hashMethod: 'bcrypt',
                     needUpdate: true,
-                    newHash: '$argon2id$v=19$m=19456,t=2,p=1$new$hash'
+                    newHash
                 })
             )
-            mockUpdateUser.mockResolvedValueOnce(structuredReturn(true, 200, 'User updated successfully'))
+            mockMigrateUserPasswdHash.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'Password hash migration completed', { updated: true })
+            )
 
             const result = await authService.verifyPasswd('email', 'user@example.com', 'pass')
 
             expect(result).toEqual(structuredReturn(true, 200, 'Password is valid', { compare: true }))
-            expect(mockUpdateUser).toHaveBeenCalledWith('user-1', {
-                password: '$argon2id$v=19$m=19456,t=2,p=1$new$hash'
-            })
+            expect(mockMigrateUserPasswdHash).toHaveBeenCalledWith('user-1', legacyHash, newHash)
         })
 
-        it('still succeeds login when silent migration persistence fails', async () => {
+        it('skips overwriting when CAS detects concurrent password update', async () => {
+            const legacyHash = makeBcryptStub()
+            const newHash = makeArgon2Stub('upgraded')
             mockFindUserPasswd.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: '$2b$12$legacy' })
+                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: legacyHash })
             )
             mockComparePasswd.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'Password comparison successful', {
                     isMatch: true,
                     hashMethod: 'bcrypt',
                     needUpdate: true,
-                    newHash: '$argon2id$v=19$m=19456,t=2,p=1$new$hash'
+                    newHash
                 })
             )
-            mockUpdateUser.mockRejectedValueOnce(new Error('db write failed'))
+            mockMigrateUserPasswdHash.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'Password hash migration completed', { updated: false })
+            )
+
+            const result = await authService.verifyPasswd('email', 'user@example.com', 'pass')
+
+            expect(result).toEqual(structuredReturn(true, 200, 'Password is valid', { compare: true }))
+            expect(mockMigrateUserPasswdHash).toHaveBeenCalledWith('user-1', legacyHash, newHash)
+        })
+
+        it('still succeeds login when silent migration persistence fails', async () => {
+            const legacyHash = makeBcryptStub()
+            const newHash = makeArgon2Stub('upgraded')
+            mockFindUserPasswd.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: legacyHash })
+            )
+            mockComparePasswd.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'Password comparison successful', {
+                    isMatch: true,
+                    hashMethod: 'bcrypt',
+                    needUpdate: true,
+                    newHash
+                })
+            )
+            mockMigrateUserPasswdHash.mockRejectedValueOnce(new Error('db write failed'))
 
             const result = await authService.verifyPasswd('email', 'user@example.com', 'pass')
 
@@ -149,7 +182,7 @@ describe('auth.service', () => {
 
         it('returns error when compare throws', async () => {
             mockFindUserPasswd.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: '$argon2id$stored' })
+                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: makeArgon2Stub() })
             )
             mockComparePasswd.mockRejectedValueOnce(new Error('boom'))
 
@@ -160,7 +193,7 @@ describe('auth.service', () => {
 
         it('verifies with username identifier', async () => {
             mockFindUserPasswd.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: '$argon2id$stored' })
+                structuredReturn(true, 200, 'ok', { userId: 'user-1', password: makeArgon2Stub() })
             )
             mockComparePasswd.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'Password comparison successful', {
@@ -179,7 +212,7 @@ describe('auth.service', () => {
 
         it('verifies with id identifier', async () => {
             mockFindUserPasswd.mockResolvedValueOnce(
-                structuredReturn(true, 200, 'ok', { userId: 'user-123', password: '$argon2id$stored' })
+                structuredReturn(true, 200, 'ok', { userId: 'user-123', password: makeArgon2Stub() })
             )
             mockComparePasswd.mockResolvedValueOnce(
                 structuredReturn(true, 200, 'Password comparison successful', {

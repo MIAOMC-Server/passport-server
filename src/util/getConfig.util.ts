@@ -89,9 +89,6 @@ export const verifyCriticalConfigs = () => {
     const criticalConfigs = [
         'APP_PORT',
         'APP_SECRET',
-        'APP_ARGON2_MEMORY_COST',
-        'APP_ARGON2_TIME_COST',
-        'APP_ARGON2_PARALLELISM',
         'APP_DATABASE_URL',
         'APP_CACHE_TYPE',
         'APP_REDIS_HOST',

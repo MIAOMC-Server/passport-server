@@ -68,7 +68,10 @@ export type UpdateUserPatch = Partial<
 
 export const updateUser = async (userId: string, patch: UpdateUserPatch) => {
     const normalizedPatch: UpdateUserPatch = patch.email ? { ...patch, email: normalizeEmail(patch.email) } : patch
-    logger.debug('repo/user', 'Updating user', { userId, patch: normalizedPatch })
+    logger.debug('repo/user', 'Updating user', {
+        userId,
+        patch: { ...normalizedPatch, ...(normalizedPatch.password !== undefined ? { password: '[REDACTED]' } : {}) }
+    })
 
     try {
         const dataToUpdate = Object.fromEntries(
@@ -90,6 +93,32 @@ export const updateUser = async (userId: string, patch: UpdateUserPatch) => {
         return structuredReturn(true, 200, 'User updated successfully', safeUser)
     } catch (error) {
         return repoErrorHandler(error, 'repo/user', 'Error when updating user')
+    }
+}
+
+/**
+ * 带 CAS 条件的密码哈希静默迁移更新：
+ * 仅当数据库中的当前密码哈希与 expectedCurrentHash 完全一致时才写入 newHash，
+ * 避免登录校验窗口期内与用户改密/找回密码产生竞态覆盖。
+ */
+export const migrateUserPasswdHash = async (userId: string, expectedCurrentHash: string, newHash: string) => {
+    logger.debug('repo/user', 'Migrating user password hash with CAS check', { userId })
+
+    try {
+        const result = await db.user.updateMany({
+            where: {
+                id: userId,
+                password: expectedCurrentHash,
+                deletedAt: null
+            },
+            data: {
+                password: newHash
+            }
+        })
+
+        return structuredReturn(true, 200, 'Password hash migration completed', { updated: result.count > 0 })
+    } catch (error) {
+        return repoErrorHandler(error, 'repo/user', 'Error when migrating user password hash')
     }
 }
 

@@ -21,6 +21,7 @@ import {
     authLogoutResponseSchema,
     authRegisterResponseSchema
 } from '@schema/api/auth/response.schema'
+import bcrypt from 'bcryptjs'
 
 import { createTestHarness, TestHarness } from '../harness/testHarness'
 
@@ -213,6 +214,39 @@ describe('Auth API (black-box integration)', () => {
             })
             expect(unknownUser.statusCode).toBe(401)
             expect(unknownUser.json()).toMatchObject({ status: false, code: 401 })
+        })
+
+        it('logs in a legacy bcrypt user and silently migrates stored hash to argon2id', async () => {
+            const legacyRawPassword = 'LegacyUser123!'
+            const legacyBcryptHash = await bcrypt.hash(legacyRawPassword, 4)
+            const seeded = await h.seedUser({
+                email: 'legacy@example.com',
+                password: legacyRawPassword
+            })
+            await memoryDb.user.update({
+                where: { id: seeded.id },
+                data: { password: legacyBcryptHash }
+            })
+
+            const firstLogin = await h.app.inject({
+                method: 'POST',
+                url: '/api/v1/auth/login',
+                payload: { identifier: seeded.email, password: legacyRawPassword }
+            })
+            expect(firstLogin.statusCode).toBe(200)
+            expect(firstLogin.json()).toMatchObject({ status: true, code: 200 })
+
+            const updatedUser = await memoryDb.user.findUnique({ where: { id: seeded.id } })
+            expect(updatedUser?.password.startsWith('$argon2id$v=19$')).toBe(true)
+
+            // 使用迁移后的 Argon2id 哈希再次登录也应成功
+            const secondLogin = await h.app.inject({
+                method: 'POST',
+                url: '/api/v1/auth/login',
+                payload: { identifier: seeded.email, password: legacyRawPassword }
+            })
+            expect(secondLogin.statusCode).toBe(200)
+            expect(secondLogin.json()).toMatchObject({ status: true, code: 200 })
         })
 
         it('returns 403 when user account is suspended', async () => {

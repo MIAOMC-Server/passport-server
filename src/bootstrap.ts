@@ -4,6 +4,7 @@ import fastifyRateLimit from '@fastify/rate-limit'
 import { challengeHook } from '@plugin/hook/challenge.hook'
 import { globalHook } from '@plugin/hook/global.hook'
 import { mainRouter } from '@plugin/router/main.router'
+import { validateArgon2Runtime } from '@util/argon2.util'
 import { structuredResponse } from '@util/common.util'
 import { corsResolver } from '@util/corsResolver.util'
 import { appConfig, verifyCriticalConfigs } from '@util/getConfig.util'
@@ -22,6 +23,7 @@ export const buildApp = async (options: BuildAppOptions = {}) => {
 
     if (!skipConfigValidation) {
         verifyCriticalConfigs()
+        validateArgon2Runtime()
     }
 
     const app = Fastify({
