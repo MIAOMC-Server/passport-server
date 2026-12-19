@@ -174,7 +174,7 @@ export const introspectDataSchema = z.object({
     subject_type: z.enum(['user', 'profile']),
     subject_id: z.string(),
     subject_name: z.string(),
-    app_scope: z.array(z.string()).optional(),
+    app_scope: z.array(z.string()),
     meta_data: introspectMetaDataSchema.optional(),
     required_data: introspectRequiredDataSchema.optional()
 })

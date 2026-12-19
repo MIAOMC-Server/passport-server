@@ -229,6 +229,11 @@ describe('OAuth API (black-box integration)', () => {
             // pairwise=true 时返回的 subject_id 应为脱敏后的 pairwise ID，而非真实 profileId
             expect(introspectBody.introspect_data.subject_id).not.toBe(seededProfile.profileId)
             expect(introspectBody.introspect_data.meta_data.pairwised).toBe(true)
+            expect(introspectBody.introspect_data.app_scope).toEqual([
+                'passport:identity:basic',
+                'passport:identity:email',
+                'passport:identity:real_id'
+            ])
 
             // 8. 按需提取 email 与 real_id 声明
             const reqEmail = h.signAppHeaders(appCred, { required: 'email' })

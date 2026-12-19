@@ -819,6 +819,7 @@ export const processAppIntrospectRedeem = async (it: string, appId: string) => {
         // 剔除 InternalData
         const finalResult = {
             ...introspectData,
+            appScope: normalizedScopes,
             requiredData,
             internalData: undefined
         }
