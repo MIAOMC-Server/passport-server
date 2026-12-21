@@ -34,7 +34,14 @@ export const createProfile = async (userId: string, playerUUID: string, isPrimar
         30,
         'Profile creation is already in progress. Please wait.'
     )
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.profile.create.failed',
+            details: { userId, errorReason: lockResult.message || 'Profile creation is already in progress' },
+            userId
+        })
+        return lockResult
+    }
 
     try {
         const checkPlayerExistResult = await readProfileByPlayerUUID(playerUUID)
@@ -131,7 +138,7 @@ export const removeProfile = async (profileId: string, reason: string = 'User re
         AuditService.recordAudit({
             action: 'user.profile.delete.success',
             details: { profileId, reason },
-            userId: (deleteResult.data as { userId?: string } | null)?.userId,
+            userId: deleteResult.data?.userId,
             profileId
         })
 
@@ -157,7 +164,14 @@ export const editProfile = async (profileId: string, patch: ProfileUpdatePatch) 
         30,
         'Profile editing is already in progress. Please wait.'
     )
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.profile.update.failed',
+            details: { profileId, errorReason: lockResult.message || 'Profile editing is already in progress' },
+            profileId
+        })
+        return lockResult
+    }
 
     let existingUserId: string | undefined
 

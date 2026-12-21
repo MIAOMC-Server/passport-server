@@ -171,12 +171,26 @@ export const editUser = async (userId: string, patch: UpdateUserPatch) => {
     const lockKey = buildCacheKey('user.update.lock', { userId })
     const lockToken = randomUUID()
     const lockResult = await lockOperation(lockKey, lockToken, 30, 'User update is already in progress. Please wait.')
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.account.update.failed',
+            details: { userId, errorReason: lockResult.message || 'User update is already in progress' },
+            userId
+        })
+        return lockResult
+    }
 
     try {
         const isUserExistResult = await readUser('id', userId)
-        if (!isUserExistResult.status)
-            return structuredReturn(false, isUserExistResult.code || 500, isUserExistResult.message || 'User not found')
+        if (!isUserExistResult.status) {
+            const errorReason = isUserExistResult.message || 'User not found'
+            AuditService.recordAudit({
+                action: 'user.account.update.failed',
+                details: { userId, errorReason },
+                userId
+            })
+            return structuredReturn(false, isUserExistResult.code || 500, errorReason)
+        }
 
         const userData = isUserExistResult.data!
 

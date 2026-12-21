@@ -45,6 +45,13 @@ interface CommonAuditActionTypes {
                 success: Detail<{ userId: string; changes: RecordChange }>
                 failed: Detail<{ userId: string; errorReason: string }>
             }
+            password: {
+                reset: {
+                    otpSent: Detail<{ identifier: string; userId: string }>
+                    success: Detail<{ userId: string }>
+                    failed: Detail<{ identifier: string; userId?: string; errorReason: string }>
+                }
+            }
             logoutAll: Detail<{ userId: string }>
             revokeAllSessions: Detail<{ userId: string; revoked: { success: number; failed: number } }>
         }

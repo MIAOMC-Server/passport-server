@@ -93,7 +93,16 @@ class Loggers {
             'introspectToken',
             'introspect',
             'introspectTokenData',
-            'sToken'
+            'sToken',
+            'authorization',
+            'Authorization',
+            'cookie',
+            'Cookie',
+            'set-cookie',
+            'Set-Cookie',
+            'x-api-key',
+            'apiKey',
+            'apiSecret'
         ]
         return omitDeepKeys(data, sensitiveFields)
     }
@@ -111,23 +120,26 @@ class Loggers {
         seen.add(value)
 
         if (value instanceof Error) {
+            // 白名单序列化 Error 字段，严禁复制 axios/http 等 Error 上的 config/headers/request/response 等任意可枚举属性
             const serialized: Record<string, unknown> = {
                 name: value.name,
                 message: value.message
             }
             const errWithMeta = value as Error & { code?: unknown; cause?: unknown }
-            if (errWithMeta.code !== undefined) {
+            if (typeof errWithMeta.code === 'string' || typeof errWithMeta.code === 'number') {
                 serialized.code = errWithMeta.code
             }
             if (value.stack !== undefined) {
                 serialized.stack = value.stack
             }
             if (errWithMeta.cause !== undefined) {
-                serialized.cause = this.serializeErrors(errWithMeta.cause, seen)
-            }
-            for (const [k, v] of Object.entries(value)) {
-                if (!(k in serialized)) {
-                    serialized[k] = this.serializeErrors(v, seen)
+                const cause = errWithMeta.cause
+                if (cause instanceof Error) {
+                    serialized.cause = this.serializeErrors(cause, seen)
+                } else if (typeof cause === 'string' || typeof cause === 'number' || typeof cause === 'boolean') {
+                    serialized.cause = cause
+                } else {
+                    serialized.cause = '[Non-Error cause omitted]'
                 }
             }
             return serialized

@@ -128,7 +128,17 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
         30,
         'Another app with the same name is being created. Please try again later.'
     )
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.app.create.failed',
+            details: {
+                userId: createdByUserId ?? 'unknown',
+                errorReason: lockResult.message || 'Another app with the same name is being created'
+            },
+            userId: createdByUserId
+        })
+        return lockResult
+    }
 
     try {
         if (Params.scopes && Params.scopes.length > 0) {
@@ -286,13 +296,25 @@ export const editApp = async (appId: string, updateData: UpdateAppParams, revoke
         'This app is being updated by another process. Please try again later.'
     )
 
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.app.update.failed',
+            details: { appId, errorReason: lockResult.message || 'This app is being updated by another process' }
+        })
+        return lockResult
+    }
 
     let existingOwnerId: string | undefined
 
     try {
         const appResult = await readApp(appId)
-        if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
+        if (!appResult.status || !appResult.data) {
+            AuditService.recordAudit({
+                action: 'user.app.update.failed',
+                details: { appId, errorReason: appResult.message || 'App not found' }
+            })
+            return structuredReturn(false, appResult.code, appResult.message)
+        }
 
         const existingApp = appResult.data
         existingOwnerId = existingApp.createdByUserId ?? undefined
@@ -608,14 +630,25 @@ export const removeApp = async (appId: string, reason: string = 'User requested 
         90,
         'This app is being deleted by another process. Please try again later.'
     )
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.app.delete.failed',
+            details: { appId, errorReason: lockResult.message || 'This app is being deleted by another process' }
+        })
+        return lockResult
+    }
 
     let existingOwnerId: string | undefined
 
     try {
         const isAppExistResult = await readApp(appId)
-        if (!isAppExistResult.status || !isAppExistResult.data)
+        if (!isAppExistResult.status || !isAppExistResult.data) {
+            AuditService.recordAudit({
+                action: 'user.app.delete.failed',
+                details: { appId, errorReason: isAppExistResult.message || 'App not found' }
+            })
             return structuredReturn(false, isAppExistResult.code, isAppExistResult.message)
+        }
 
         existingOwnerId = isAppExistResult.data.createdByUserId ?? undefined
 

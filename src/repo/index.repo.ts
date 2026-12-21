@@ -24,6 +24,10 @@ export const runInTransaction = async <T>(callback: () => Promise<T>) => {
     })
 }
 
+export const runOutsideTransaction = <T>(callback: () => T): T => {
+    return als.exit(callback)
+}
+
 const db = new Proxy(prisma, {
     get(target, prop, receiver) {
         const tx = als.getStore()

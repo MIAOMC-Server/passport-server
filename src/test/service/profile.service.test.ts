@@ -100,6 +100,21 @@ describe('profile.service audit logging', () => {
                 userId: 'user-1'
             })
         })
+
+        it('records user.profile.create.failed when lock acquisition fails', async () => {
+            mockLockOperation.mockResolvedValueOnce(
+                structuredReturn(false, 409, 'Profile creation is already in progress. Please wait.')
+            )
+
+            const res = await createProfile('user-1', 'player-uuid-1', false)
+
+            expect(res.status).toBe(false)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.profile.create.failed',
+                details: { userId: 'user-1', errorReason: 'Profile creation is already in progress. Please wait.' },
+                userId: 'user-1'
+            })
+        })
     })
 
     describe('editProfile', () => {
@@ -156,6 +171,21 @@ describe('profile.service audit logging', () => {
                 action: 'user.profile.update.failed',
                 details: { profileId: 'prof-1', errorReason: 'db error' },
                 userId: 'user-1',
+                profileId: 'prof-1'
+            })
+        })
+
+        it('records user.profile.update.failed when lock acquisition fails', async () => {
+            mockLockOperation.mockResolvedValueOnce(
+                structuredReturn(false, 409, 'Profile editing is already in progress. Please wait.')
+            )
+
+            const res = await editProfile('prof-1', { status: ProfileStatus.suspended })
+
+            expect(res.status).toBe(false)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.profile.update.failed',
+                details: { profileId: 'prof-1', errorReason: 'Profile editing is already in progress. Please wait.' },
                 profileId: 'prof-1'
             })
         })

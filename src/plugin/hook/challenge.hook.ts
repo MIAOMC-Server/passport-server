@@ -1,5 +1,4 @@
-import { AuditService } from '@service/audit.service'
-import { findChallengePassKey } from '@service/challenge.service'
+import { findChallengePassKey, recordThrottledChallengeSecurityLog } from '@service/challenge.service'
 import { ContextService } from '@service/context.service'
 import { structuredResponse } from '@util/common.util'
 import { clearSecureCookie, readSecureCookie } from '@util/cookie.util'
@@ -63,14 +62,12 @@ export const challengeHook = async (req: FastifyRequest, reply: FastifyReply) =>
     const passKey = readSecureCookie(req, 'passport-challenge-passkey')
     if (!passKey) {
         logger.debug('hook/challenge', 'No challenge passKey cookie found, returning 999')
-        AuditService.recordSecurityLog({
-            action: 'security.passportGuard.request.challenge.required',
-            details: {
-                ipAddress: normalizedIp,
-                userAgent: req.headers['user-agent'] || 'unknown',
-                level: guardState.level
-            }
-        })
+        await recordThrottledChallengeSecurityLog(
+            'required',
+            normalizedIp,
+            req.headers['user-agent'] || 'unknown',
+            guardState.level
+        )
         return sendChallenge999(reply)
     }
 
@@ -81,14 +78,12 @@ export const challengeHook = async (req: FastifyRequest, reply: FastifyReply) =>
             message: passKeyResult.message
         })
         clearSecureCookie(reply, { name: 'passport-challenge-passkey' })
-        AuditService.recordSecurityLog({
-            action: 'security.passportGuard.request.challenge.required',
-            details: {
-                ipAddress: normalizedIp,
-                userAgent: req.headers['user-agent'] || 'unknown',
-                level: guardState.level
-            }
-        })
+        await recordThrottledChallengeSecurityLog(
+            'required',
+            normalizedIp,
+            req.headers['user-agent'] || 'unknown',
+            guardState.level
+        )
         return sendChallenge999(reply)
     }
 

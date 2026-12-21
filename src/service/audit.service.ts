@@ -11,6 +11,7 @@ import {
     readSecurityAuditLogList,
     ReadSecurityAuditLogListFilters
 } from '@repo/audit.security.repo'
+import * as indexRepo from '@repo/index.repo'
 import { ContextService } from '@service/context.service'
 import { structuredReturn } from '@util/common.util'
 import { logger } from '@util/logger.util'
@@ -54,16 +55,23 @@ class AuditServiceClass {
         // operatorId 通过 details 中的 operatorId 字段或 ctx 自动附加，这里注入到 details 中
         const details = operatorId ? { ...data.details, operatorId } : data.details
 
-        insertAuditLog(
-            action as AuditAction,
-            details as AuditDetail<A>,
-            ipAddress,
-            userAgent,
-            userId,
-            profileId,
-            requestId,
-            operatorId
-        ).catch((err) => {
+        // 脱离外层事务上下文异步落库，避免 fire-and-forget 的审计 INSERT 污染或滞留于即将提交/回滚的 Prisma tx
+        const runWrite = () =>
+            insertAuditLog(
+                action as AuditAction,
+                details as AuditDetail<A>,
+                ipAddress,
+                userAgent,
+                userId,
+                profileId,
+                requestId,
+                operatorId
+            )
+        const writePromise =
+            typeof indexRepo.runOutsideTransaction === 'function'
+                ? indexRepo.runOutsideTransaction(runWrite)
+                : runWrite()
+        writePromise.catch((err) => {
             logger.error('service/audit', 'Failed to insert audit log', { err, data })
         })
     }
@@ -101,7 +109,12 @@ class AuditServiceClass {
         const userAgent = data.userAgent ?? ctx?.userAgent
         const requestId = data.requestId ?? ctx?.requestId
 
-        insertSecurityAuditLog(data.action, data.details, ipAddress, userAgent, requestId).catch((err) => {
+        const runWrite = () => insertSecurityAuditLog(data.action, data.details, ipAddress, userAgent, requestId)
+        const writePromise =
+            typeof indexRepo.runOutsideTransaction === 'function'
+                ? indexRepo.runOutsideTransaction(runWrite)
+                : runWrite()
+        writePromise.catch((err) => {
             logger.error('service/audit', 'Failed to insert security audit log', { err, data })
         })
     }
