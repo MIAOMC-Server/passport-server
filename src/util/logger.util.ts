@@ -93,13 +93,75 @@ class Loggers {
             'introspectToken',
             'introspect',
             'introspectTokenData',
-            'sToken'
+            'sToken',
+            'authorization',
+            'Authorization',
+            'cookie',
+            'Cookie',
+            'set-cookie',
+            'Set-Cookie',
+            'x-api-key',
+            'apiKey',
+            'apiSecret'
         ]
         return omitDeepKeys(data, sensitiveFields)
     }
 
+    serializeErrors(value: unknown, seen = new WeakSet<object>()): unknown {
+        if (value === null || typeof value !== 'object') {
+            return value
+        }
+        if (value instanceof Date || value instanceof RegExp || value instanceof Uint8Array) {
+            return value
+        }
+        if (seen.has(value)) {
+            return '[Circular]'
+        }
+        seen.add(value)
+
+        if (value instanceof Error) {
+            // 白名单序列化 Error 字段，严禁复制 axios/http 等 Error 上的 config/headers/request/response 等任意可枚举属性
+            const serialized: Record<string, unknown> = {
+                name: value.name,
+                message: value.message
+            }
+            const errWithMeta = value as Error & { code?: unknown; cause?: unknown }
+            if (typeof errWithMeta.code === 'string' || typeof errWithMeta.code === 'number') {
+                serialized.code = errWithMeta.code
+            }
+            if (value.stack !== undefined) {
+                serialized.stack = value.stack
+            }
+            if (errWithMeta.cause !== undefined) {
+                const cause = errWithMeta.cause
+                if (cause instanceof Error) {
+                    serialized.cause = this.serializeErrors(cause, seen)
+                } else if (typeof cause === 'string' || typeof cause === 'number' || typeof cause === 'boolean') {
+                    serialized.cause = cause
+                } else {
+                    serialized.cause = '[Non-Error cause omitted]'
+                }
+            }
+            return serialized
+        }
+
+        if (Array.isArray(value)) {
+            return value.map((item) => this.serializeErrors(item, seen))
+        }
+
+        const output: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(value)) {
+            output[k] = this.serializeErrors(v, seen)
+        }
+        return output
+    }
+
     log(level: string, domain: string, message: string, args?: ArgType) {
-        const filteredArgs = args && typeof args === 'object' ? this.dataFilter(args as object) : args
+        const serializedArgs = args && typeof args === 'object' ? this.serializeErrors(args) : args
+        const filteredArgs =
+            serializedArgs && typeof serializedArgs === 'object'
+                ? this.dataFilter(serializedArgs as object)
+                : serializedArgs
         const arg = filteredArgs ? this.typeConvertor(filteredArgs) : ''
 
         const logLevel = this.getLogLevel(level)

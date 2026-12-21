@@ -1,5 +1,9 @@
 import { ChallengeAnswerRequest } from '@schema/challenge.schema'
-import { createChallenge, verifyChallenge as verifyChallengeAnswer } from '@service/challenge.service'
+import {
+    createChallenge,
+    recordThrottledChallengeSecurityLog,
+    verifyChallenge as verifyChallengeAnswer
+} from '@service/challenge.service'
 import { PassportGuard, RiskyLevel, riskyLevel } from '@service/passportguard.service'
 import { currentTimestamp, structuredResponse } from '@util/common.util'
 import { clearSecureCookie, readSecureCookie, setSecureCookie, SetSecureCookieConfig } from '@util/cookie.util'
@@ -81,14 +85,21 @@ export const verifyChallengeHandler = async (
     if (!req.body || req.body.answer === undefined || req.body.answer === null)
         return reply.status(400).send(structuredResponse(false, 400, 'Challenge answer is required'))
 
+    const level = req.passportGuard?.level ?? riskyLevel.LOW
+    const userAgent = req.headers['user-agent'] || 'unknown'
+
     try {
         const challengeTicket = readSecureCookie(req, 'passport-challenge-ticket')
-        if (!challengeTicket)
+        if (!challengeTicket) {
+            await recordThrottledChallengeSecurityLog('failed', normalizedIp, userAgent, level)
             return reply.status(400).send(structuredResponse(false, 400, 'Challenge ticket not found or expired'))
+        }
 
         const answer = Number(req.body.answer)
-        if (isNaN(answer))
+        if (isNaN(answer)) {
+            await recordThrottledChallengeSecurityLog('failed', normalizedIp, userAgent, level)
             return reply.status(400).send(structuredResponse(false, 400, 'Challenge answer must be a number'))
+        }
 
         const verifyResult = await verifyChallengeAnswer(challengeTicket, answer, normalizedIp)
         if (!verifyResult.status || !verifyResult.data) {
@@ -96,6 +107,7 @@ export const verifyChallengeHandler = async (
                 code: verifyResult.code,
                 message: verifyResult.message
             })
+            await recordThrottledChallengeSecurityLog('failed', normalizedIp, userAgent, level)
             return reply
                 .status(verifyResult.code || 400)
                 .send(structuredResponse(false, verifyResult.code || 400, verifyResult.message))
@@ -114,6 +126,8 @@ export const verifyChallengeHandler = async (
 
         // 清除当前 IP 的 challenge 要求，避免 passKey 过期前后重复质询
         await PassportGuard.clearChallengeRequirement(normalizedIp)
+
+        await recordThrottledChallengeSecurityLog('passed', normalizedIp, userAgent, level)
 
         return reply.send(
             structuredResponse(true, 200, 'Challenge verified successfully', {

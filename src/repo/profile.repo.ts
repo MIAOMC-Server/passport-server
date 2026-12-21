@@ -27,7 +27,7 @@ export const insertProfile = async (userId: string, playerId: string, isPrimary:
 export const deleteProfile = async (profileId: string) => {
     logger.debug('repo/profile', 'Deleting profile', { profileId })
     try {
-        await db.profile.update({
+        const profile = await db.profile.update({
             where: {
                 id: profileId
             },
@@ -38,7 +38,7 @@ export const deleteProfile = async (profileId: string) => {
             }
         })
         logger.debug('repo/profile', 'Profile deleted successfully', { profileId })
-        return structuredReturn(true, 200, 'Profile deleted successfully')
+        return structuredReturn(true, 200, 'Profile deleted successfully', profile)
     } catch (error) {
         return repoErrorHandler(error, 'repo/profile', 'Error deleting profile')
     }

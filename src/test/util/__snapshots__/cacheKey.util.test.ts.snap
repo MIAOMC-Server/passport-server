@@ -23,6 +23,7 @@ exports[`Cache Key 注册的 key 集合应该保持稳定（新增 key 时此快
   "guard.action",
   "guard.ban",
   "guard.challenge",
+  "guard.challengeAuditThrottle",
   "guard.dimension",
   "guard.history",
   "introspect.data",

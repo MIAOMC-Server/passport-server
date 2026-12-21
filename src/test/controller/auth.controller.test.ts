@@ -331,6 +331,10 @@ describe('Auth API (black-box integration)', () => {
                 headers: { cookie: session.cookieHeader }
             })
             expect(checkAfter.json()).toMatchObject({ status: false, code: 401, data: { is_login: false } })
+
+            await new Promise((r) => setImmediate(r))
+            const audits = await memoryDb.auditLog.findMany({})
+            expect(audits.some((a) => a.action === 'user.account.logout' && a.userId === user.id)).toBe(true)
         })
 
         it('rejects global logout (all: true) for non-primary session and allows it for primary session', async () => {
@@ -363,6 +367,10 @@ describe('Auth API (black-box integration)', () => {
                 headers: { cookie: secondary.cookieHeader }
             })
             expect(checkSecondary.json().data.is_login).toBe(false)
+
+            await new Promise((r) => setImmediate(r))
+            const audits = await memoryDb.auditLog.findMany({})
+            expect(audits.some((a) => a.action === 'user.account.logoutAll' && a.userId === user.id)).toBe(true)
         })
     })
 
@@ -421,6 +429,15 @@ describe('Auth API (black-box integration)', () => {
                 payload: { identifier: user.email, password: 'NewPassword456!' }
             })
             expect(newLogin.statusCode).toBe(200)
+
+            await new Promise((r) => setImmediate(r))
+            const audits = await memoryDb.auditLog.findMany({})
+            expect(audits.some((a) => a.action === 'user.account.password.reset.otpSent' && a.userId === user.id)).toBe(
+                true
+            )
+            expect(audits.some((a) => a.action === 'user.account.password.reset.success' && a.userId === user.id)).toBe(
+                true
+            )
         })
 
         it('returns 200 sent_otp: true for non-existent user without sending email (anti-enumeration)', async () => {
@@ -437,6 +454,10 @@ describe('Auth API (black-box integration)', () => {
             expect(res.statusCode).toBe(200)
             expect(res.json()).toMatchObject({ status: true, code: 200, data: { sent_otp: true } })
             expect(h.outbox).toHaveLength(0)
+
+            await new Promise((r) => setImmediate(r))
+            const audits = await memoryDb.auditLog.findMany({})
+            expect(audits.some((a) => a.action === 'user.account.password.reset.failed')).toBe(true)
         })
     })
 

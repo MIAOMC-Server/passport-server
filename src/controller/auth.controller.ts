@@ -7,6 +7,7 @@ import {
     AuthLogoutRequest,
     AuthRegistrationRequest
 } from '@schema/auth.schema'
+import { AuditService } from '@service/audit.service'
 import { revokeAllIntrospectsForUser } from '@service/introspect.service'
 import { checkPasswd } from '@service/passwd.service'
 import { revokeAllSessionsForUser, revokeSession } from '@service/session.service'
@@ -176,11 +177,21 @@ export const logoutHandler = async (req: FastifyRequest<{ Body?: AuthLogoutReque
                     .status(500)
                     .send(structuredResponse(false, 500, 'Error revoking user sessions and introspect tokens'))
             clearSecureCookie(reply, { name: 'passport-session' })
+            AuditService.recordAudit({
+                action: 'user.account.logoutAll',
+                details: { userId: req.session.data.userId },
+                userId: req.session.data.userId
+            })
         } else {
             const revokeSessionResult = await revokeSession(req.session.token)
             if (!revokeSessionResult.status)
                 return reply.status(500).send(structuredResponse(false, 500, 'Error revoking user session'))
             clearSecureCookie(reply, { name: 'passport-session' })
+            AuditService.recordAudit({
+                action: 'user.account.logout',
+                details: { userId: req.session.data.userId },
+                userId: req.session.data.userId
+            })
         }
 
         return reply.status(200).send(structuredResponse(true, 200, 'User logged out successfully', { all }))

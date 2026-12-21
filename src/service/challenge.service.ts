@@ -1,11 +1,42 @@
 import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
-import { PassportGuard } from '@service/passportguard.service'
+import { AuditService } from '@service/audit.service'
+import { PassportGuard, RiskyLevel } from '@service/passportguard.service'
 import { currentTimestamp, generateHex, structuredReturn } from '@util/common.util'
 import { serviceErrorHandler } from '@util/errorHandler'
+import { ipSubject } from '@util/ip.util'
 import { lockOperation, unlockOperation } from '@util/lock.util'
 import { logger } from '@util/logger.util'
 import { createHash, randomUUID } from 'crypto'
+
+const CHALLENGE_AUDIT_THROTTLE_TTL_SECONDS: Record<'required' | 'passed' | 'failed', number> = {
+    required: 60,
+    failed: 30,
+    passed: 60
+}
+
+/**
+ * 按 IP subject（IPv6 /64 归并）+ 事件类型在时间窗内去重写入挑战安全审计，防止高并发请求放大数据库写入。
+ * 节流 key 写入失败或已存在时均跳过写入（fail-closed）。
+ */
+export const recordThrottledChallengeSecurityLog = async (
+    event: 'required' | 'passed' | 'failed',
+    normalizedIp: string,
+    userAgent: string,
+    level: RiskyLevel
+): Promise<boolean> => {
+    const subjectRes = ipSubject(normalizedIp)
+    const subject = subjectRes.status && subjectRes.subject ? subjectRes.subject : normalizedIp
+    const throttleKey = buildCacheKey('guard.challengeAuditThrottle', { ip: subject, event })
+    const acquired = await cache.insertCache(throttleKey, 1, CHALLENGE_AUDIT_THROTTLE_TTL_SECONDS[event], true)
+    if (!acquired) return false
+
+    AuditService.recordSecurityLog({
+        action: `security.passportGuard.request.challenge.${event}`,
+        details: { ipAddress: normalizedIp, userAgent, level }
+    })
+    return true
+}
 
 interface ChallengeData {
     difficulty: number

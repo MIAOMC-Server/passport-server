@@ -247,48 +247,114 @@ export const processUserFindPasswd = async (
     })
 
     const normalizedValue = identifier === 'email' ? normalizeEmail(value) : value
+    const auditIdentifier = `${identifier}:${normalizedValue}`
+    let targetUserId: string | undefined
 
     const guardDecision = await PassportGuard.evaluateAction('user.findPasswd.attempt')
-    if (!guardDecision.allowed)
+    if (!guardDecision.allowed) {
+        AuditService.recordAudit({
+            action: 'user.account.password.reset.failed',
+            details: {
+                identifier: auditIdentifier,
+                errorReason: 'Too many password reset attempts. Please try again later.'
+            }
+        })
         return structuredReturn(false, 429, 'Too many password reset attempts. Please try again later.')
+    }
 
     try {
         const checkPasswdResult = await checkPasswd(newPasswd)
-        if (!checkPasswdResult.status)
-            return structuredReturn(
-                false,
-                checkPasswdResult.code || 400,
-                checkPasswdResult.message || 'Password does not meet complexity requirements'
-            )
+        if (!checkPasswdResult.status) {
+            const errorReason = checkPasswdResult.message || 'Password does not meet complexity requirements'
+            AuditService.recordAudit({
+                action: 'user.account.password.reset.failed',
+                details: { identifier: auditIdentifier, errorReason }
+            })
+            return structuredReturn(false, checkPasswdResult.code || 400, errorReason)
+        }
 
         // 找到对应用户
         const findUserResult = await findUser(identifier, normalizedValue)
-        if (!findUserResult.status)
-            return structuredReturn(false, findUserResult.code || 500, findUserResult.message || 'Failed to find user')
-        if (!findUserResult.data) return structuredReturn(false, 404, 'User not found')
+        if (!findUserResult.status) {
+            const errorReason = findUserResult.message || 'Failed to find user'
+            AuditService.recordAudit({
+                action: 'user.account.password.reset.failed',
+                details: { identifier: auditIdentifier, errorReason }
+            })
+            return structuredReturn(false, findUserResult.code || 500, errorReason)
+        }
+        if (!findUserResult.data) {
+            AuditService.recordAudit({
+                action: 'user.account.password.reset.failed',
+                details: { identifier: auditIdentifier, errorReason: 'User not found' }
+            })
+            return structuredReturn(false, 404, 'User not found')
+        }
 
         const userData = findUserResult.data
+        targetUserId = userData.id
         if (!OTP) {
             const isEmailCanSendResult = await isEmailCanSend(userData.email, 'user.resetPassword.OTP')
-            if (!isEmailCanSendResult.status)
+            if (!isEmailCanSendResult.status) {
+                AuditService.recordAudit({
+                    action: 'user.account.password.reset.failed',
+                    details: {
+                        identifier: auditIdentifier,
+                        userId: userData.id,
+                        errorReason: isEmailCanSendResult.message || 'Email cannot be sent'
+                    },
+                    userId: userData.id
+                })
                 return structuredReturn(false, isEmailCanSendResult.code, isEmailCanSendResult.message)
+            }
 
             const sendResult = await sendOTPEmail(userData.email, 'user.resetPassword.OTP', 10, 6)
-            if (!sendResult.status) return structuredReturn(false, sendResult.code, sendResult.message)
+            if (!sendResult.status) {
+                AuditService.recordAudit({
+                    action: 'user.account.password.reset.failed',
+                    details: {
+                        identifier: auditIdentifier,
+                        userId: userData.id,
+                        errorReason: sendResult.message || 'Failed to send OTP email'
+                    },
+                    userId: userData.id
+                })
+                return structuredReturn(false, sendResult.code, sendResult.message)
+            }
+
+            AuditService.recordAudit({
+                action: 'user.account.password.reset.otpSent',
+                details: { identifier: auditIdentifier, userId: userData.id },
+                userId: userData.id
+            })
 
             return structuredReturn(true, 202, 'OTP sent successfully. Please check your email.', { sentOTP: true })
         }
 
         const verifyResult = await verifyOTP(userData.email, 'user.resetPassword.OTP', OTP)
-        if (!verifyResult.status) return structuredReturn(false, verifyResult.code, verifyResult.message)
+        if (!verifyResult.status) {
+            AuditService.recordAudit({
+                action: 'user.account.password.reset.failed',
+                details: {
+                    identifier: auditIdentifier,
+                    userId: userData.id,
+                    errorReason: verifyResult.message || 'Invalid or expired OTP'
+                },
+                userId: userData.id
+            })
+            return structuredReturn(false, verifyResult.code, verifyResult.message)
+        }
 
         const updateUserPasswd = await editUser(userData.id, { password: newPasswd })
-        if (!updateUserPasswd.status || !updateUserPasswd.data)
-            return structuredReturn(
-                false,
-                updateUserPasswd.code || 500,
-                updateUserPasswd.message || 'Failed to update user password'
-            )
+        if (!updateUserPasswd.status || !updateUserPasswd.data) {
+            const errorReason = updateUserPasswd.message || 'Failed to update user password'
+            AuditService.recordAudit({
+                action: 'user.account.password.reset.failed',
+                details: { identifier: auditIdentifier, userId: userData.id, errorReason },
+                userId: userData.id
+            })
+            return structuredReturn(false, updateUserPasswd.code || 500, errorReason)
+        }
 
         // 密码已更改，撤销该用户所有已有 Session 和 Introspect，防止旧凭据继续有效
         const revokeResult = await revokeAllSessionsForUser(userData.id)
@@ -300,8 +366,23 @@ export const processUserFindPasswd = async (
             // 即使撤销失败，密码已更改，仍返回成功但记录告警
         }
 
+        AuditService.recordAudit({
+            action: 'user.account.password.reset.success',
+            details: { userId: userData.id },
+            userId: userData.id
+        })
+
         return structuredReturn(true, 200, 'Password reset successfully')
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'user.account.password.reset.failed',
+            details: {
+                identifier: auditIdentifier,
+                userId: targetUserId,
+                errorReason: error instanceof Error ? error.message : 'Unknown error'
+            },
+            userId: targetUserId
+        })
         return serviceErrorHandler(error, 'processor/auth', 'Error processing user find password')
     }
 }

@@ -199,6 +199,8 @@ export const CacheKey = {
         dimension: defineCacheKey('passport:guard:ip:{ip}:dim:{dimension}', 'counter'),
         ban: defineCacheKey('passport:guard:ip:{ip}:ban'),
         challenge: defineCacheKey('passport:guard:ip:{ip}:challenge'),
+        /** 挑战安全审计写入节流（按 IP subject + 事件类型时间窗去重，防流量放大写库） */
+        challengeAuditThrottle: defineCacheKey('passport:guard:ip:{ip}:challengeAudit:{event}'),
         history: defineCacheKey('passport:guard:ip:{ip}:history', 'zset')
     }
 }

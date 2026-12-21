@@ -23,7 +23,7 @@ MIAOMC Passport Server 是 MIAOMC 生态的**统一身份认证与账号中心�
 
 | 层级       | 技术选型                                     |
 | ---------- | -------------------------------------------- |
-| 运行时     | Node.js `>= 24.19.0` / Bun `>= 1.4`          |
+| 运行时     | Node.js `>= 24.19.0` / Bun `>= 1.5`          |
 | Web 框架   | Fastify 5 + `fastify-type-provider-zod`      |
 | 数据持久化 | PostgreSQL + Prisma 7（`@prisma/adapter-pg`）|
 | 缓存与风控 | Redis（`ioredis`）                           |
@@ -42,7 +42,7 @@ Controller (路由与参数校验) → Processor (业务编排与鉴权) → Ser
 
 ### 1. 环境准备
 
-- **Node.js** `>= 24.19.0`（或 **Bun** `>= 1.4`）与 **pnpm**
+- **Node.js** `>= 24.19.0`（或 **Bun** `>= 1.5`）与 **pnpm**
 - **PostgreSQL**（推荐 17+）
 - **Redis**（推荐 7+）
 
@@ -82,8 +82,8 @@ pnpm dev
 # 1. 生成 Prisma Client 并构建 JS 产物（自动注入 version 与 git build hash）
 pnpm build
 
-# 2. 编译为单二进制可执行文件
-bun build ./dist/app.js --compile --minify --outfile ./dist/passport
+# 2. 编译为单二进制可执行文件（--trim 可裁剪未使用的运行时 API，显著减小体积）
+bun build ./dist/app.js --compile --minify --trim --outfile ./dist/passport
 ```
 
 > 若目标服务器架构不同，可附加 `--target=bun-linux-x64` 或 `--target=bun-linux-arm64` 进行交叉编译。

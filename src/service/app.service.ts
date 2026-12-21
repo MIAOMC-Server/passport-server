@@ -1,5 +1,6 @@
 import { App, AppStatus, SubjectType } from '@generated/prisma/browser'
 import { AppScope } from '@passport-types/appScopes.type'
+import { RecordChange } from '@passport-types/audit.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import {
     areProfilesAuthorized,
@@ -127,12 +128,32 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
         30,
         'Another app with the same name is being created. Please try again later.'
     )
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.app.create.failed',
+            details: {
+                userId: createdByUserId ?? 'unknown',
+                errorReason: lockResult.message || 'Another app with the same name is being created'
+            },
+            userId: createdByUserId
+        })
+        return lockResult
+    }
 
     try {
         if (Params.scopes && Params.scopes.length > 0) {
             const validScopesResult = AppIdentityScopeHelper.verify(Params.scopes)
-            if (!validScopesResult) return structuredReturn(false, 400, 'Invalid app scopes provided')
+            if (!validScopesResult) {
+                AuditService.recordAudit({
+                    action: 'user.app.create.failed',
+                    details: {
+                        userId: createdByUserId ?? 'unknown',
+                        errorReason: 'Invalid app scopes provided'
+                    },
+                    userId: createdByUserId
+                })
+                return structuredReturn(false, 400, 'Invalid app scopes provided')
+            }
         }
 
         const normalizedScopes = AppIdentityScopeHelper.normalize(Params.scopes ?? ['passport:identity:none'])
@@ -140,6 +161,14 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
         const secretKeyResult = generateHex(64)
         if (!secretKeyResult.status || !secretKeyResult.data) {
             logger.error('repo/apps', 'Error generating secret key', { error: secretKeyResult })
+            AuditService.recordAudit({
+                action: 'user.app.create.failed',
+                details: {
+                    userId: createdByUserId ?? 'unknown',
+                    errorReason: 'Error generating secret key'
+                },
+                userId: createdByUserId
+            })
             return structuredReturn(false, 500, 'Error generating secret key')
         }
 
@@ -147,7 +176,17 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
         let normalizedCallbackUrls: string[] = []
         if (Params.callbackUrls && Params.callbackUrls.length > 0) {
             const normalizeResult = normalizeCallbackUrls(Params.callbackUrls)
-            if (!normalizeResult.status) return structuredReturn(false, 400, 'Invalid callback URL provided')
+            if (!normalizeResult.status) {
+                AuditService.recordAudit({
+                    action: 'user.app.create.failed',
+                    details: {
+                        userId: createdByUserId ?? 'unknown',
+                        errorReason: 'Invalid callback URL provided'
+                    },
+                    userId: createdByUserId
+                })
+                return structuredReturn(false, 400, 'Invalid callback URL provided')
+            }
             normalizedCallbackUrls = normalizeResult.data
         }
 
@@ -167,14 +206,40 @@ export const createApp = async (Params: CreateAppParams, createdByUserId?: strin
         } satisfies InsertAppParams
 
         const insertResult = await insertApp(dataToInsert)
-        if (!insertResult.status || !insertResult.data)
+        if (!insertResult.status || !insertResult.data) {
+            AuditService.recordAudit({
+                action: 'user.app.create.failed',
+                details: {
+                    userId: createdByUserId ?? 'unknown',
+                    errorReason: insertResult.message || 'Failed to create app'
+                },
+                userId: createdByUserId
+            })
             return structuredReturn(false, insertResult.code, insertResult.message)
+        }
+
+        AuditService.recordAudit({
+            action: 'user.app.create.success',
+            details: {
+                appId: insertResult.data.id,
+                userId: createdByUserId ?? 'unknown'
+            },
+            userId: createdByUserId
+        })
 
         return structuredReturn(true, 200, 'App created successfully', {
             appId: insertResult.data.id,
             secret: secretKeyResult.data
         })
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'user.app.create.failed',
+            details: {
+                userId: createdByUserId ?? 'unknown',
+                errorReason: error instanceof Error ? error.message : 'Unknown error'
+            },
+            userId: createdByUserId
+        })
         return serviceErrorHandler(error, 'service/apps', 'Error creating app')
     } finally {
         await unlockOperation(lockKey, lockToken)
@@ -231,33 +296,107 @@ export const editApp = async (appId: string, updateData: UpdateAppParams, revoke
         'This app is being updated by another process. Please try again later.'
     )
 
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.app.update.failed',
+            details: { appId, errorReason: lockResult.message || 'This app is being updated by another process' }
+        })
+        return lockResult
+    }
+
+    let existingOwnerId: string | undefined
 
     try {
         const appResult = await readApp(appId)
-        if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
+        if (!appResult.status || !appResult.data) {
+            AuditService.recordAudit({
+                action: 'user.app.update.failed',
+                details: { appId, errorReason: appResult.message || 'App not found' }
+            })
+            return structuredReturn(false, appResult.code, appResult.message)
+        }
+
+        const existingApp = appResult.data
+        existingOwnerId = existingApp.createdByUserId ?? undefined
+
+        const changes: RecordChange = {}
+        if (updateData.status !== undefined) {
+            changes.status = { former: existingApp.status, current: updateData.status }
+        }
+        if (updateData.isInternal !== undefined) {
+            changes.isInternal = { former: existingApp.isInternal, current: updateData.isInternal }
+        }
+        if (updateData.info?.name !== undefined) {
+            changes.name = { former: existingApp.name, current: updateData.info.name }
+        }
+        if (updateData.info?.description !== undefined) {
+            changes.description = { former: existingApp.description ?? null, current: updateData.info.description }
+        }
+        if (updateData.info?.iconURL !== undefined) {
+            changes.appIcon = { former: existingApp.appIcon ?? null, current: updateData.info.iconURL ?? null }
+        }
+        if (updateData.info?.appURL !== undefined) {
+            changes.appUrl = { former: existingApp.appUrl ?? null, current: updateData.info.appURL }
+        }
+        if (updateData.callbackUrls !== undefined) {
+            changes.callbackUrls = {
+                former: (existingApp.callbackUrls ?? []).join(','),
+                current: updateData.callbackUrls.join(',')
+            }
+        }
+        if (updateData.scopes !== undefined) {
+            changes.scopes = {
+                former: (existingApp.scopes ?? []).join(','),
+                current: updateData.scopes.join(',')
+            }
+        }
+        if (updateData.createdByUserId !== undefined) {
+            changes.createdByUserId = {
+                former: existingApp.createdByUserId ?? null,
+                current: updateData.createdByUserId ?? null
+            }
+        }
 
         const updateResult = await updateApp(appId, updateData)
 
         if (!updateResult.status) {
             logger.error('service/apps', 'failed to update app basic info', { appId })
+            AuditService.recordAudit({
+                action: 'user.app.update.failed',
+                details: { appId, errorReason: 'Failed to update app basic info' },
+                userId: existingOwnerId
+            })
             return structuredReturn(false, 500, 'Failed to update app basic info')
         }
 
         // 先改再撤销
         const isScopeUpdated = !AppIdentityScopeHelper.isEqual(
-            appResult.data.scopes,
-            updateData.scopes ?? appResult.data.scopes
+            existingApp.scopes,
+            updateData.scopes ?? existingApp.scopes
         )
 
         if (updateData.scopes && revokeAllConsent && isScopeUpdated) {
             // 先撤销数据库中所有关于该 App 的授权，再写入全局撤销时间戳，避免并发读库写回过期的已授权缓存
-            const batchRevokeConsentsResult = await batchDeleteConsentsByApp(appResult.data.subjectType, appId)
-            if (!batchRevokeConsentsResult.status) return structuredReturn(false, 500, 'Failed to revoke user consents')
+            const batchRevokeConsentsResult = await batchDeleteConsentsByApp(existingApp.subjectType, appId)
+            if (!batchRevokeConsentsResult.status) {
+                AuditService.recordAudit({
+                    action: 'user.app.update.failed',
+                    details: { appId, errorReason: 'Failed to revoke user consents' },
+                    userId: existingOwnerId
+                })
+                return structuredReturn(false, 500, 'Failed to revoke user consents')
+            }
 
             const cacheKey = buildCacheKey('app.oauth.revokedAllAt', { appId })
             const cacheInsertResult = await cache.insertCache(cacheKey, currentTimestamp('milliseconds'), 60 * 60)
-            if (!cacheInsertResult) return structuredReturn(false, 500, 'Failed to revoke user consents')
+            if (!cacheInsertResult) {
+                AuditService.recordAudit({
+                    action: 'user.app.update.failed',
+                    details: { appId, errorReason: 'Failed to revoke user consents' },
+                    userId: existingOwnerId
+                })
+                return structuredReturn(false, 500, 'Failed to revoke user consents')
+            }
         }
 
         // 删除 App 缓存（若状态发生变更，同步清除 app.secret 缓存，确保停用/封禁在下次验签时立刻生效）
@@ -265,14 +404,25 @@ export const editApp = async (appId: string, updateData: UpdateAppParams, revoke
         if (!cacheDeleteResult)
             logger.error('service/apps', 'failed to delete app info cache after app update', { appId })
 
-        if (updateData.status !== undefined && updateData.status !== appResult.data.status) {
+        if (updateData.status !== undefined && updateData.status !== existingApp.status) {
             const secretCacheDeleteResult = await cache.removeCache(buildCacheKey('app.secret', { appId }))
             if (!secretCacheDeleteResult)
                 logger.error('service/apps', 'failed to delete app secret cache after app status update', { appId })
         }
 
+        AuditService.recordAudit({
+            action: 'user.app.update.success',
+            details: { appId, changes },
+            userId: existingOwnerId
+        })
+
         return structuredReturn(true, 200, 'App basic info updated successfully')
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'user.app.update.failed',
+            details: { appId, errorReason: error instanceof Error ? error.message : 'Unknown error' },
+            userId: existingOwnerId
+        })
         return serviceErrorHandler(error, 'service/apps', 'Error updating app basic info')
     } finally {
         await unlockOperation(lockKey, lockToken)
@@ -315,21 +465,46 @@ export const transferAppOwnership = async (appId: string, newOwnerUserId: string
 
 export const rotateAppSecret = async (appId: string) => {
     logger.debug('service/apps', 'rotating app secret', { appId })
+    let existingOwnerId: string | undefined
     try {
         const appResult = await readApp(appId)
-        if (!appResult.status || !appResult.data) return structuredReturn(false, appResult.code, appResult.message)
+        if (!appResult.status || !appResult.data) {
+            AuditService.recordAudit({
+                action: 'user.app.rotateSecret.failed',
+                details: { appId, errorReason: appResult.message || 'App not found' }
+            })
+            return structuredReturn(false, appResult.code, appResult.message)
+        }
+
+        existingOwnerId = appResult.data.createdByUserId ?? undefined
 
         const secretKeyResult = generateHex(64)
         if (!secretKeyResult.status || !secretKeyResult.data) {
             logger.error('repo/apps', 'Error generating new secret key', { error: secretKeyResult })
+            AuditService.recordAudit({
+                action: 'user.app.rotateSecret.failed',
+                details: { appId, errorReason: 'Error generating new secret key' },
+                userId: existingOwnerId
+            })
             return structuredReturn(false, 500, 'Error generating new secret key')
         }
 
         const updateResult = await updateApp(appId, { secret: secretKeyResult.data })
         if (!updateResult.status) {
             logger.error('service/apps', 'failed to rotate app secret', { appId })
+            AuditService.recordAudit({
+                action: 'user.app.rotateSecret.failed',
+                details: { appId, errorReason: 'Failed to rotate app secret' },
+                userId: existingOwnerId
+            })
             return structuredReturn(false, 500, 'Failed to rotate app secret')
         }
+
+        AuditService.recordAudit({
+            action: 'user.app.rotateSecret.success',
+            details: { appId },
+            userId: existingOwnerId
+        })
 
         const cacheDeleteResult = await cache.removeCache(buildCacheKey('app.secret', { appId }))
         if (!cacheDeleteResult)
@@ -340,6 +515,11 @@ export const rotateAppSecret = async (appId: string) => {
             newSecret: secretKeyResult.data
         })
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'user.app.rotateSecret.failed',
+            details: { appId, errorReason: error instanceof Error ? error.message : 'Unknown error' },
+            userId: existingOwnerId
+        })
         return serviceErrorHandler(error, 'service/apps', 'Error rotating app secret')
     }
 }
@@ -450,16 +630,36 @@ export const removeApp = async (appId: string, reason: string = 'User requested 
         90,
         'This app is being deleted by another process. Please try again later.'
     )
-    if (!lockResult.status) return lockResult
+    if (!lockResult.status) {
+        AuditService.recordAudit({
+            action: 'user.app.delete.failed',
+            details: { appId, errorReason: lockResult.message || 'This app is being deleted by another process' }
+        })
+        return lockResult
+    }
+
+    let existingOwnerId: string | undefined
 
     try {
         const isAppExistResult = await readApp(appId)
-        if (!isAppExistResult.status || !isAppExistResult.data)
+        if (!isAppExistResult.status || !isAppExistResult.data) {
+            AuditService.recordAudit({
+                action: 'user.app.delete.failed',
+                details: { appId, errorReason: isAppExistResult.message || 'App not found' }
+            })
             return structuredReturn(false, isAppExistResult.code, isAppExistResult.message)
+        }
+
+        existingOwnerId = isAppExistResult.data.createdByUserId ?? undefined
 
         const appDeleteResult = await deleteApp('id', appId)
         if (!appDeleteResult.status) {
             logger.error('service/apps', 'failed to delete app', { appId })
+            AuditService.recordAudit({
+                action: 'user.app.delete.failed',
+                details: { appId, errorReason: 'Failed to delete app' },
+                userId: existingOwnerId
+            })
             return structuredReturn(false, 500, 'Failed to delete app')
         }
 
@@ -474,7 +674,7 @@ export const removeApp = async (appId: string, reason: string = 'User requested 
         AuditService.recordAudit({
             action: 'user.app.delete.success',
             details: { appId, reason },
-            userId: isAppExistResult.data.createdByUserId ?? undefined
+            userId: existingOwnerId
         })
 
         const cachedSecretDeleteResult = await cache.removeCache(buildCacheKey('app.secret', { appId }))
@@ -487,6 +687,11 @@ export const removeApp = async (appId: string, reason: string = 'User requested 
 
         return structuredReturn(true, 200, 'App deleted successfully')
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'user.app.delete.failed',
+            details: { appId, errorReason: error instanceof Error ? error.message : 'Unknown error' },
+            userId: existingOwnerId
+        })
         return serviceErrorHandler(error, 'service/apps', 'Error deleting app')
     } finally {
         await unlockOperation(lockKey, lockToken)

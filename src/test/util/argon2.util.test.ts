@@ -167,6 +167,47 @@ describe('argon2.util', () => {
             expect(() => validateArgon2Runtime({ memoryCost: ARGON2_LIMITS.maxMemoryCost + 1 })).toThrow(/memoryCost/)
             expect(() => validateArgon2Runtime({ maxConcurrency: 0 })).toThrow(/maxConcurrency/)
         })
+
+        it('rejects Bun runtimes older than 1.5.0 and accepts Bun >= 1.5.0', () => {
+            const originalDescriptor = Object.getOwnPropertyDescriptor(process.versions, 'bun')
+            try {
+                Object.defineProperty(process.versions, 'bun', {
+                    value: '1.4.0',
+                    configurable: true,
+                    enumerable: true,
+                    writable: true
+                })
+                expect(() => validateArgon2Runtime()).toThrow(/Bun.*1\.4\.0.*1\.5\.0/)
+
+                Object.defineProperty(process.versions, 'bun', {
+                    value: '1.5.0',
+                    configurable: true,
+                    enumerable: true,
+                    writable: true
+                })
+                expect(() => validateArgon2Runtime()).not.toThrow()
+            } finally {
+                if (originalDescriptor) {
+                    Object.defineProperty(process.versions, 'bun', originalDescriptor)
+                } else {
+                    Reflect.deleteProperty(process.versions, 'bun')
+                }
+            }
+        })
+
+        it('rejects when crypto.argon2Sync self-test probe throws', () => {
+            const stubError = Object.assign(new Error('Argon2 is not supported'), {
+                code: 'ERR_CRYPTO_ARGON2_NOT_SUPPORTED'
+            })
+            const spy = jest.spyOn(crypto, 'argon2Sync').mockImplementationOnce(() => {
+                throw stubError
+            })
+            try {
+                expect(() => validateArgon2Runtime()).toThrow(/self-test.*Argon2 is not supported/)
+            } finally {
+                spy.mockRestore()
+            }
+        })
     })
 
     describe('needsRehash', () => {

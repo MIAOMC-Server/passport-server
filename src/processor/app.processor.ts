@@ -9,6 +9,7 @@ import {
     removeApp,
     transferAppOwnership
 } from '@service/app.service'
+import { AuditService } from '@service/audit.service'
 import { verifyPasswd } from '@service/auth.service'
 import { sendOTPEmail, verifyOTP } from '@service/mailer.service'
 import { SessionData } from '@service/session.service'
@@ -22,27 +23,71 @@ import { randomUUID } from 'crypto'
 export const processAppCreate = async (sessionData: SessionData, appData: CreateAppParams) => {
     logger.debug('processor/app', 'Processing app creation', { userId: sessionData.userId, appData })
 
-    if (!sessionData.isPrimary) return structuredReturn(false, 403, 'Only primary accounts can create apps')
+    if (!sessionData.isPrimary) {
+        AuditService.recordAudit({
+            action: 'user.app.create.failed',
+            details: { userId: sessionData.userId, errorReason: 'Only primary accounts can create apps' },
+            userId: sessionData.userId
+        })
+        return structuredReturn(false, 403, 'Only primary accounts can create apps')
+    }
 
     try {
         const findUserResult = await findUser('id', sessionData.userId)
-        if (!findUserResult.status || !findUserResult.data)
+        if (!findUserResult.status || !findUserResult.data) {
+            AuditService.recordAudit({
+                action: 'user.app.create.failed',
+                details: {
+                    userId: sessionData.userId,
+                    errorReason: findUserResult.message || 'User not found'
+                },
+                userId: sessionData.userId
+            })
             return structuredReturn(false, findUserResult.code, findUserResult.message)
+        }
         const userData = findUserResult.data
 
-        if (userData.globalRole === 'member')
+        if (userData.globalRole === 'member') {
+            AuditService.recordAudit({
+                action: 'user.app.create.failed',
+                details: {
+                    userId: sessionData.userId,
+                    errorReason: 'Your account does not have permission to create apps'
+                },
+                userId: sessionData.userId
+            })
             return structuredReturn(false, 403, 'Your account does not have permission to create apps')
+        }
 
         const countExistingAppsResult = await countAppListByUser(sessionData.userId)
-        if (!countExistingAppsResult.status || !countExistingAppsResult.data)
+        if (!countExistingAppsResult.status || !countExistingAppsResult.data) {
+            AuditService.recordAudit({
+                action: 'user.app.create.failed',
+                details: {
+                    userId: sessionData.userId,
+                    errorReason: countExistingAppsResult.message || 'Failed to count existing apps'
+                },
+                userId: sessionData.userId
+            })
             return structuredReturn(false, countExistingAppsResult.code, countExistingAppsResult.message)
+        }
 
-        if (countExistingAppsResult.data.count >= 5)
+        if (countExistingAppsResult.data.count >= 5) {
+            AuditService.recordAudit({
+                action: 'user.app.create.failed',
+                details: {
+                    userId: sessionData.userId,
+                    errorReason:
+                        'You have reached the maximum number of apps you can create. Please delete existing apps before creating new ones.'
+                },
+                userId: sessionData.userId
+            })
             return structuredReturn(
                 false,
                 403,
                 'You have reached the maximum number of apps you can create. Please delete existing apps before creating new ones.'
             )
+        }
 
         const createAppResult = await createApp(appData, sessionData.userId)
         if (!createAppResult.status || !createAppResult.data)
@@ -51,6 +96,14 @@ export const processAppCreate = async (sessionData: SessionData, appData: Create
         const { appId, secret } = createAppResult.data
         return structuredReturn(true, 200, 'App created successfully', { appId, secret })
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'user.app.create.failed',
+            details: {
+                userId: sessionData.userId,
+                errorReason: error instanceof Error ? error.message : 'Unknown error'
+            },
+            userId: sessionData.userId
+        })
         return serviceErrorHandler(error, 'processor/app', 'Error processing app creation')
     }
 }

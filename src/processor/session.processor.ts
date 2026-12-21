@@ -64,6 +64,13 @@ export const processSessionGeneration = async (identifier: 'email' | 'username' 
                 )
             }
 
+            AuditService.recordAudit({
+                action: 'system.user.session.generate.success',
+                details: { userId, profileId: findResult.data.id },
+                userId,
+                profileId: findResult.data.id
+            })
+
             return structuredReturn(true, 200, 'Session generated successfully', generateResult.data)
         } else {
             // 通过 email 或 username 生成 Session 的流程
@@ -105,6 +112,12 @@ export const processSessionGeneration = async (identifier: 'email' | 'username' 
                     generateResult.message || 'Failed to generate session'
                 )
             }
+
+            AuditService.recordAudit({
+                action: 'system.user.session.generate.success',
+                details: { userId },
+                userId
+            })
 
             return structuredReturn(true, 200, 'Session generated successfully', generateResult.data)
         }
