@@ -1,13 +1,28 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 import { applyTestEnvDefaults, memoryCache, memoryDb } from '../harness/offlineEnv'
 
 applyTestEnvDefaults()
 
-const mockRunInTransaction = jest.fn(async <T>(cb: () => Promise<T>) => cb())
-const mockRunOutsideTransaction = jest.fn(<T>(cb: () => T) => cb())
+const mockTxAls = new AsyncLocalStorage<{ afterCommitHooks: Array<() => void> }>()
+const mockRunInTransaction = jest.fn(async <T>(cb: () => Promise<T>) => {
+    const afterCommitHooks: Array<() => void> = []
+    const result = await mockTxAls.run({ afterCommitHooks }, cb)
+    for (const hook of afterCommitHooks) hook()
+    return result
+})
+const mockOnTransactionCommit = jest.fn((hook: () => void) => {
+    const store = mockTxAls.getStore()
+    if (!store) return false
+    store.afterCommitHooks.push(hook)
+    return true
+})
+const mockRunOutsideTransaction = jest.fn(<T>(cb: () => T) => mockTxAls.exit(cb))
 
 jest.mock('@repo/index.repo', () => ({
     db: memoryDb,
     runInTransaction: <T>(cb: () => Promise<T>) => mockRunInTransaction(cb),
+    onTransactionCommit: (hook: () => void) => mockOnTransactionCommit(hook),
     runOutsideTransaction: <T>(cb: () => T) => mockRunOutsideTransaction(cb)
 }))
 jest.mock('@repo/cache.repo', () => ({ cache: memoryCache }))
@@ -62,6 +77,7 @@ import { structuredReturn } from '@util/common.util'
 describe('audit flows (admin prefix, transaction exit, bind, session, editUser)', () => {
     beforeEach(async () => {
         jest.clearAllMocks()
+        jest.restoreAllMocks()
         memoryDb.reset()
         memoryCache.reset()
     })
@@ -234,5 +250,48 @@ describe('audit flows (admin prefix, transaction exit, bind, session, editUser)'
                 userId: user.id
             })
         )
+    })
+
+    it('drops inner success audits when bind transaction rolls back while keeping failure audits', async () => {
+        ;(createPlayer as jest.Mock).mockImplementationOnce(async () => {
+            AuditService.recordAudit({
+                action: 'system.player.create.success',
+                details: { playerId: 'uuid-rollback' }
+            })
+            return structuredReturn(true, 200, 'ok', { uuid: 'uuid-rollback' })
+        })
+        ;(processUserRegister as jest.Mock).mockImplementationOnce(async () => {
+            AuditService.recordAudit({
+                action: 'user.account.register.success',
+                details: { userId: 'user-rollback' }
+            })
+            return structuredReturn(true, 201, 'ok', {
+                user: { id: 'user-rollback' },
+                session: { token: 'sess-rollback' }
+            })
+        })
+        ;(createProfile as jest.Mock).mockImplementationOnce(async () => {
+            AuditService.recordAudit({
+                action: 'user.profile.create.failed',
+                details: { userId: 'user-rollback', errorReason: 'profile conflict' },
+                userId: 'user-rollback'
+            })
+            return structuredReturn(false, 409, 'profile conflict')
+        })
+
+        const res = await processNewUserBind(
+            { email: 'rollback@example.com', password: 'Password@123', OTP: '123456' },
+            { uuid: 'uuid-rollback', name: 'Rollback', needCreate: true }
+        )
+
+        expect(res.status).toBe(false)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+
+        const actions = (await memoryDb.auditLog.findMany({})).map((r) => r.action)
+        expect(actions).toContain('user.profile.create.failed')
+        expect(actions).toContain('system.user.profile.player.bind.failed')
+        expect(actions).not.toContain('system.player.create.success')
+        expect(actions).not.toContain('user.account.register.success')
+        expect(actions).not.toContain('system.user.profile.player.bind.success')
     })
 })

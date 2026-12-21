@@ -16,12 +16,37 @@ process.on('beforeExit', async () => {
     await prisma.$disconnect()
 })
 
-const als = new AsyncLocalStorage<PrismaClient>()
+interface TransactionStore {
+    tx: PrismaClient
+    afterCommitHooks: Array<() => void>
+}
 
-export const runInTransaction = async <T>(callback: () => Promise<T>) => {
-    return prisma.$transaction((tx) => {
-        return als.run(tx as PrismaClient, callback)
+const als = new AsyncLocalStorage<TransactionStore>()
+
+export const runInTransaction = async <T>(callback: () => Promise<T>): Promise<T> => {
+    const afterCommitHooks: Array<() => void> = []
+    const result = await prisma.$transaction((tx) => {
+        return als.run({ tx: tx as PrismaClient, afterCommitHooks }, callback)
     })
+    for (const hook of afterCommitHooks) {
+        try {
+            hook()
+        } catch (err) {
+            console.error('[repo/index] After-commit hook threw synchronously:', err)
+        }
+    }
+    return result
+}
+
+/**
+ * 若当前处于 `runInTransaction` 事务上下文中，注册一个仅在事务成功提交后执行的回调并返回 `true`；
+ * 若事务回滚则不会执行。若当前不在事务中，返回 `false`。
+ */
+export const onTransactionCommit = (hook: () => void): boolean => {
+    const store = als.getStore()
+    if (!store) return false
+    store.afterCommitHooks.push(hook)
+    return true
 }
 
 export const runOutsideTransaction = <T>(callback: () => T): T => {
@@ -30,8 +55,8 @@ export const runOutsideTransaction = <T>(callback: () => T): T => {
 
 const db = new Proxy(prisma, {
     get(target, prop, receiver) {
-        const tx = als.getStore()
-        return Reflect.get(tx || target, prop, receiver)
+        const store = als.getStore()
+        return Reflect.get(store?.tx || target, prop, receiver)
     }
 })
 

@@ -55,25 +55,38 @@ class AuditServiceClass {
         // operatorId 通过 details 中的 operatorId 字段或 ctx 自动附加，这里注入到 details 中
         const details = operatorId ? { ...data.details, operatorId } : data.details
 
-        // 脱离外层事务上下文异步落库，避免 fire-and-forget 的审计 INSERT 污染或滞留于即将提交/回滚的 Prisma tx
-        const runWrite = () =>
-            insertAuditLog(
-                action as AuditAction,
-                details as AuditDetail<A>,
-                ipAddress,
-                userAgent,
-                userId,
-                profileId,
-                requestId,
-                operatorId
-            )
-        const writePromise =
-            typeof indexRepo.runOutsideTransaction === 'function'
-                ? indexRepo.runOutsideTransaction(runWrite)
-                : runWrite()
-        writePromise.catch((err) => {
-            logger.error('service/audit', 'Failed to insert audit log', { err, data })
-        })
+        const executeWrite = () => {
+            // 脱离外层事务上下文异步落库，避免 fire-and-forget 的审计 INSERT 污染或滞留于即将提交/回滚的 Prisma tx
+            const runWrite = () =>
+                insertAuditLog(
+                    action as AuditAction,
+                    details as AuditDetail<A>,
+                    ipAddress,
+                    userAgent,
+                    userId,
+                    profileId,
+                    requestId,
+                    operatorId
+                )
+            const writePromise =
+                typeof indexRepo.runOutsideTransaction === 'function'
+                    ? indexRepo.runOutsideTransaction(runWrite)
+                    : runWrite()
+            writePromise.catch((err) => {
+                logger.error('service/audit', 'Failed to insert audit log', { err, data })
+            })
+        }
+
+        // 失败与系统异常类审计即使事务回滚也应立刻落库；其余成功/状态变更审计在事务内时延后至 commit 后执行，回滚时自动丢弃
+        const isFailureOrErrorAudit = action.endsWith('.failed') || action === 'system.process.error'
+        const deferred =
+            !isFailureOrErrorAudit &&
+            typeof indexRepo.onTransactionCommit === 'function' &&
+            indexRepo.onTransactionCommit(executeWrite)
+
+        if (!deferred) {
+            executeWrite()
+        }
     }
 
     async findAuditByUser(userId: string, offset: number = 0, limit: number = 10) {
