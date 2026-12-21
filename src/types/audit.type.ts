@@ -117,38 +117,6 @@ interface CommonAuditActionTypes {
         }
     }
 
-    client: {
-        user: {
-            read: {
-                success: Detail<{ appId: string; userId: string; fields: string[] }>
-                failed: Detail<{ appId: string; userId: string; errorReason: string }>
-            }
-
-            update: {
-                success: Detail<{ appId: string; userId: string; changes: RecordChange }>
-                failed: Detail<{ appId: string; userId: string; errorReason: string }>
-            }
-
-            profile: {
-                read: {
-                    success: Detail<{ appId: string; profileId: string; fields: string[] }>
-                    failed: Detail<{ appId: string; profileId: string; errorReason: string }>
-                }
-
-                update: {
-                    success: Detail<{ appId: string; profileId: string; changes: RecordChange }>
-                    failed: Detail<{ appId: string; profileId: string; errorReason: string }>
-                }
-            }
-        }
-        introspect: {
-            generate: {
-                success: Detail<{ appId: string; profileId: string; introspectToken: string }>
-                failed: Detail<{ appId: string; profileId: string; errorReason: string }>
-            }
-        }
-    }
-
     system: {
         process: {
             error: Detail<{

@@ -2,7 +2,7 @@ import { buildCacheKey } from '@passport-types/cache.type'
 import { cache } from '@repo/cache.repo'
 import { insertSiteOption, readAllSiteOptions, readSiteOption, updateSiteOption } from '@repo/siteoptions.repo'
 import { AuditService } from '@service/audit.service'
-import { editSiteOption, findPublicSiteConfigs, findSiteOption } from '@service/site.service'
+import { createSiteOption, editSiteOption, findPublicSiteConfigs, findSiteOption } from '@service/site.service'
 import { structuredReturn } from '@util/common.util'
 
 jest.mock('@repo/siteoptions.repo', () => ({
@@ -75,7 +75,26 @@ describe('Site Service', () => {
             expect(res.code).toBe(500)
             expect(updateSiteOption).not.toHaveBeenCalled()
             expect(insertSiteOption).not.toHaveBeenCalled()
-            expect(AuditService.recordAudit).not.toHaveBeenCalled()
+            expect(AuditService.recordAudit).toHaveBeenCalledWith({
+                action: 'system.site.options.update.failed',
+                details: { errorReason: 'db down' }
+            })
+            expect(AuditService.recordAudit).not.toHaveBeenCalledWith(
+                expect.objectContaining({ action: 'system.site.options.update.success' })
+            )
+        })
+
+        it('audits system.site.options.update.failed when updateSiteOption fails', async () => {
+            ;(readSiteOption as jest.Mock).mockResolvedValue(structuredReturn(true, 200, 'ok', 'Old Title'))
+            ;(updateSiteOption as jest.Mock).mockResolvedValue(structuredReturn(false, 500, 'write error'))
+
+            const res = await editSiteOption('site.brand.title', 'New Title')
+
+            expect(res.status).toBe(false)
+            expect(AuditService.recordAudit).toHaveBeenCalledWith({
+                action: 'system.site.options.update.failed',
+                details: { errorReason: 'write error' }
+            })
         })
 
         it('upserts a missing option via updateSiteOption and audits former as null', async () => {
@@ -200,6 +219,41 @@ describe('Site Service', () => {
                 }
             })
             expect(cache.insertCache).toHaveBeenCalledWith(buildCacheKey('site.publicConfigs', {}), res.data, 300)
+        })
+    })
+
+    describe('createSiteOption', () => {
+        it('audits system.site.options.create.success on success and failed on insert error', async () => {
+            ;(insertSiteOption as jest.Mock).mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', { key: 'site.brand.title' })
+            )
+            ;(cache.insertCachePermanently as jest.Mock).mockResolvedValueOnce(true)
+            ;(cache.removeCache as jest.Mock).mockResolvedValueOnce(true)
+
+            const okRes = await createSiteOption('site.brand.title', 'Hello')
+
+            expect(okRes.status).toBe(true)
+            expect(AuditService.recordAudit).toHaveBeenCalledWith({
+                action: 'system.site.options.create.success',
+                details: {
+                    optionName: 'site.brand.title',
+                    value: JSON.stringify('Hello')
+                }
+            })
+
+            ;(AuditService.recordAudit as jest.Mock).mockClear()
+            ;(insertSiteOption as jest.Mock).mockResolvedValueOnce(structuredReturn(false, 500, 'insert failed'))
+
+            const failRes = await createSiteOption('site.brand.title', 'Hello')
+
+            expect(failRes.status).toBe(false)
+            expect(AuditService.recordAudit).toHaveBeenCalledWith({
+                action: 'system.site.options.create.failed',
+                details: {
+                    optionName: 'site.brand.title',
+                    errorReason: 'insert failed'
+                }
+            })
         })
     })
 })

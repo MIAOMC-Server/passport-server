@@ -556,13 +556,6 @@ describe('Admin Service', () => {
                 status: ProfileStatus.banned,
                 statusReason: 'Alt abuse'
             })
-            expect(AuditService.recordAudit).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    action: 'user.profile.update.success',
-                    userId: 'member-1',
-                    profileId: 'prof-1'
-                })
-            )
         })
     })
 
@@ -680,12 +673,6 @@ describe('Admin Service', () => {
             expect(res.status).toBe(true)
             expect(res.code).toBe(200)
             expect(editApp).toHaveBeenCalledWith('app-1', { status: AppStatus.suspended, isInternal: true }, true)
-            expect(AuditService.recordAudit).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    action: 'user.app.update.success',
-                    userId: 'member-1'
-                })
-            )
         })
 
         it('passes admin deletion reason to removeApp for accurate audit logging', async () => {

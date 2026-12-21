@@ -13,6 +13,7 @@ import {
     ProfileSetPrimaryResponse,
     profileSetPrimaryResponseSchema
 } from '@schema/api/profile/response.schema'
+import { AuditService } from '@service/audit.service'
 import * as profileService from '@service/profile.service'
 import { SnakeCaseProps, structuredReturn } from '@util/common.util'
 
@@ -23,6 +24,13 @@ jest.mock('@processor/profile.processor', () => ({
 jest.mock('@service/profile.service', () => ({
     findProfileWithPlayer: jest.fn(),
     transferPrimaryProfile: jest.fn()
+}))
+
+jest.mock('@service/audit.service', () => ({
+    AuditService: {
+        recordAudit: jest.fn(),
+        recordSecurityLog: jest.fn()
+    }
 }))
 
 jest.mock('@service/passportguard.service', () => ({
@@ -153,6 +161,10 @@ describe('profile.controller response contract test', () => {
 
             expect(reply.status).toHaveBeenCalledWith(403)
             expect(reply.payload.status).toBe(false)
+            expect(AuditService.recordSecurityLog).toHaveBeenCalledWith({
+                action: 'security.dangerouslyRequest.user.profile.profileThatNotBelongToUser',
+                details: { userId: 'user-uuid-1', profileId: 'prof-uuid-1' }
+            })
         })
     })
 

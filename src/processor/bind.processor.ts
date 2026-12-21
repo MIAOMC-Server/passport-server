@@ -152,12 +152,27 @@ export const processExistingUserBind = async (
             if (!createProfileResult.status || !createProfileResult.data)
                 throw new Error(createProfileResult.message || 'Error creating player profile during bind')
 
+            AuditService.recordAudit({
+                action: 'system.user.profile.player.bind.success',
+                details: { profileId: createProfileResult.data.id, playerId: uuid },
+                userId: userData.id,
+                profileId: createProfileResult.data.id
+            })
+
             return structuredReturn(true, 200, 'Player bind completed successfully', {
                 user: userData,
                 profile: createProfileResult.data
             })
         })
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'system.user.profile.player.bind.failed',
+            details: {
+                profileId: 'unknown',
+                playerId: playerCxt.uuid,
+                errorReason: error instanceof Error ? error.message : 'Unknown error'
+            }
+        })
         return serviceErrorHandler(error, 'processor/bind', 'Error processing existing user bind')
     }
 }
@@ -196,6 +211,13 @@ export const processNewUserBind = async (
                 if (!createProfileResult.status || !createProfileResult.data)
                     throw new Error(createProfileResult.message || 'Error creating player profile during bind')
 
+                AuditService.recordAudit({
+                    action: 'system.user.profile.player.bind.success',
+                    details: { profileId: createProfileResult.data.id, playerId: playerCxt.uuid },
+                    userId: createUserResult.data.user.id,
+                    profileId: createProfileResult.data.id
+                })
+
                 return structuredReturn(true, 200, 'User registration and player bind completed successfully', {
                     user: createUserResult.data.user,
                     session: createUserResult.data.session,
@@ -204,6 +226,16 @@ export const processNewUserBind = async (
             })
         }
     } catch (error) {
+        if (usrCxt.OTP) {
+            AuditService.recordAudit({
+                action: 'system.user.profile.player.bind.failed',
+                details: {
+                    profileId: 'unknown',
+                    playerId: playerCxt.uuid,
+                    errorReason: error instanceof Error ? error.message : 'Unknown error'
+                }
+            })
+        }
         return serviceErrorHandler(error, 'processor/bind', 'Error processing new user bind')
     }
 }

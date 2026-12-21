@@ -2,6 +2,7 @@ import { buildCacheKey } from '@passport-types/cache.type'
 import * as appRepo from '@repo/app.repo'
 import { cache } from '@repo/cache.repo'
 import * as appService from '@service/app.service'
+import { AuditService } from '@service/audit.service'
 import { currentTimestamp, structuredReturn } from '@util/common.util'
 import { lockOperation, unlockOperation } from '@util/lock.util'
 
@@ -70,6 +71,7 @@ jest.mock('@util/common.util', () => {
 
 const mockedAppRepo = appRepo as jest.Mocked<typeof appRepo>
 const mockedCache = cache as jest.Mocked<typeof cache>
+const mockRecordAudit = AuditService.recordAudit as jest.MockedFunction<typeof AuditService.recordAudit>
 const mockCurrentTimestamp = currentTimestamp as jest.MockedFunction<typeof currentTimestamp>
 const mockLockOperation = lockOperation as jest.MockedFunction<typeof lockOperation>
 const mockUnlockOperation = unlockOperation as jest.MockedFunction<typeof unlockOperation>
@@ -263,6 +265,240 @@ describe('app.service', () => {
                 2500,
                 60 * 60
             )
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.update.success',
+                details: {
+                    appId,
+                    changes: {
+                        scopes: {
+                            former: 'passport:identity:none',
+                            current: 'passport:identity:basic'
+                        }
+                    }
+                },
+                userId: undefined
+            })
+        })
+
+        it('records user.app.update.success with diffed fields and user.app.update.failed on update error', async () => {
+            const appId = 'app-1'
+            mockLockOperation.mockResolvedValue(structuredReturn(true, 200, 'locked'))
+            mockUnlockOperation.mockResolvedValue(structuredReturn(true, 200, 'unlocked'))
+
+            const existingApp = {
+                id: appId,
+                name: 'Old Name',
+                description: 'Old Desc',
+                appIcon: null,
+                appUrl: 'https://old.example.com',
+                callbackUrls: ['https://old.example.com/cb'],
+                status: 'active',
+                isInternal: false,
+                subjectType: 'user',
+                scopes: ['passport:identity:none'],
+                createdByUserId: 'user-1'
+            }
+
+            mockedAppRepo.readApp.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', existingApp as never))
+            mockedAppRepo.updateApp.mockResolvedValueOnce(structuredReturn(true, 200, 'ok'))
+            mockedCache.removeCache.mockResolvedValue(true)
+
+            const okResult = await appService.editApp(appId, {
+                status: 'suspended',
+                info: { name: 'New Name' },
+                callbackUrls: ['https://new.example.com/cb']
+            })
+
+            expect(okResult.status).toBe(true)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.update.success',
+                details: {
+                    appId,
+                    changes: {
+                        status: { former: 'active', current: 'suspended' },
+                        name: { former: 'Old Name', current: 'New Name' },
+                        callbackUrls: {
+                            former: 'https://old.example.com/cb',
+                            current: 'https://new.example.com/cb'
+                        }
+                    }
+                },
+                userId: 'user-1'
+            })
+
+            mockRecordAudit.mockClear()
+            mockedAppRepo.readApp.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', existingApp as never))
+            mockedAppRepo.updateApp.mockResolvedValueOnce(structuredReturn(false, 500, 'db error'))
+
+            const failResult = await appService.editApp(appId, { info: { name: 'Fail Name' } })
+
+            expect(failResult.status).toBe(false)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.update.failed',
+                details: {
+                    appId,
+                    errorReason: 'Failed to update app basic info'
+                },
+                userId: 'user-1'
+            })
+        })
+    })
+
+    describe('createApp', () => {
+        const baseParams: appService.CreateAppParams = {
+            name: 'Demo App',
+            description: 'Demo description',
+            url: 'https://example.com',
+            subjectType: 'user',
+            scopes: ['passport:identity:basic']
+        }
+
+        it('records user.app.create.success without leaking secret', async () => {
+            mockLockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'locked'))
+            mockUnlockOperation.mockResolvedValueOnce(structuredReturn(true, 200, 'unlocked'))
+            mockedAppRepo.insertApp.mockResolvedValueOnce(structuredReturn(true, 200, 'ok', { id: 'app-new' } as never))
+
+            const result = await appService.createApp(baseParams, 'user-1')
+
+            expect(result.status).toBe(true)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.create.success',
+                details: {
+                    appId: 'app-new',
+                    userId: 'user-1'
+                },
+                userId: 'user-1'
+            })
+            const recordedDetails = mockRecordAudit.mock.calls[0][0].details
+            expect(recordedDetails).not.toHaveProperty('secret')
+        })
+
+        it('records user.app.create.failed on invalid scopes and on insertApp failure', async () => {
+            mockLockOperation.mockResolvedValue(structuredReturn(true, 200, 'locked'))
+            mockUnlockOperation.mockResolvedValue(structuredReturn(true, 200, 'unlocked'))
+
+            const invalidScopeRes = await appService.createApp(
+                { ...baseParams, scopes: ['invalid:scope' as never] },
+                'user-1'
+            )
+
+            expect(invalidScopeRes.status).toBe(false)
+            expect(invalidScopeRes.code).toBe(400)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.create.failed',
+                details: {
+                    userId: 'user-1',
+                    errorReason: 'Invalid app scopes provided'
+                },
+                userId: 'user-1'
+            })
+
+            mockRecordAudit.mockClear()
+            mockedAppRepo.insertApp.mockResolvedValueOnce(structuredReturn(false, 500, 'Unique constraint violation'))
+
+            const insertFailRes = await appService.createApp(baseParams, 'user-1')
+
+            expect(insertFailRes.status).toBe(false)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.create.failed',
+                details: {
+                    userId: 'user-1',
+                    errorReason: 'Unique constraint violation'
+                },
+                userId: 'user-1'
+            })
+        })
+    })
+
+    describe('rotateAppSecret', () => {
+        it('records user.app.rotateSecret.success without leaking secret and failed on update error', async () => {
+            mockedAppRepo.readApp.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', { id: 'app-1', createdByUserId: 'user-1' } as never)
+            )
+            mockedAppRepo.updateApp.mockResolvedValueOnce(structuredReturn(true, 200, 'ok'))
+            mockedCache.removeCache.mockResolvedValueOnce(true)
+
+            const okRes = await appService.rotateAppSecret('app-1')
+
+            expect(okRes.status).toBe(true)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.rotateSecret.success',
+                details: { appId: 'app-1' },
+                userId: 'user-1'
+            })
+            expect(mockRecordAudit.mock.calls[0][0].details).not.toHaveProperty('newSecret')
+
+            mockRecordAudit.mockClear()
+            mockedAppRepo.readApp.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', { id: 'app-1', createdByUserId: 'user-1' } as never)
+            )
+            mockedAppRepo.updateApp.mockResolvedValueOnce(structuredReturn(false, 500, 'db error'))
+
+            const failRes = await appService.rotateAppSecret('app-1')
+
+            expect(failRes.status).toBe(false)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.rotateSecret.failed',
+                details: {
+                    appId: 'app-1',
+                    errorReason: 'Failed to rotate app secret'
+                },
+                userId: 'user-1'
+            })
+        })
+    })
+
+    describe('removeApp', () => {
+        it('records user.app.delete.success on success and user.app.delete.failed when deleteApp fails', async () => {
+            const pairwiseRepo = jest.requireMock('@repo/pairwise.repo') as {
+                batchDeletePairwiseByApp: jest.Mock
+            }
+            mockLockOperation.mockResolvedValue(structuredReturn(true, 200, 'locked'))
+            mockUnlockOperation.mockResolvedValue(structuredReturn(true, 200, 'unlocked'))
+
+            mockedAppRepo.readApp.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'app-1',
+                    subjectType: 'user',
+                    createdByUserId: 'user-1'
+                } as never)
+            )
+            mockedAppRepo.deleteApp.mockResolvedValueOnce(structuredReturn(true, 200, 'ok'))
+            mockedAppRepo.batchDeleteConsentsByApp.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', { deleted: 0 })
+            )
+            pairwiseRepo.batchDeletePairwiseByApp.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', { deleted: 0 })
+            )
+            mockedCache.removeCache.mockResolvedValue(true)
+
+            const okRes = await appService.removeApp('app-1', 'cleanup')
+
+            expect(okRes.status).toBe(true)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.delete.success',
+                details: { appId: 'app-1', reason: 'cleanup' },
+                userId: 'user-1'
+            })
+
+            mockRecordAudit.mockClear()
+            mockedAppRepo.readApp.mockResolvedValueOnce(
+                structuredReturn(true, 200, 'ok', {
+                    id: 'app-1',
+                    subjectType: 'user',
+                    createdByUserId: 'user-1'
+                } as never)
+            )
+            mockedAppRepo.deleteApp.mockResolvedValueOnce(structuredReturn(false, 500, 'db error'))
+
+            const failRes = await appService.removeApp('app-1', 'cleanup')
+
+            expect(failRes.status).toBe(false)
+            expect(mockRecordAudit).toHaveBeenCalledWith({
+                action: 'user.app.delete.failed',
+                details: { appId: 'app-1', errorReason: 'Failed to delete app' },
+                userId: 'user-1'
+            })
         })
     })
 })

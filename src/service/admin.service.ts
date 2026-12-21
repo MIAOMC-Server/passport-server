@@ -440,19 +440,6 @@ export const adminEditProfileStatus = async (
             return structuredReturn(false, editResult.code || 500, editResult.message || 'Failed to update profile')
         }
 
-        AuditService.recordAudit({
-            action: 'user.profile.update.success',
-            details: {
-                profileId,
-                changes: {
-                    status: { former: profile.status, current: status },
-                    statusReason: { former: profile.statusReason ?? null, current: nextStatusReason ?? null }
-                }
-            },
-            userId: profile.userId,
-            profileId
-        })
-
         return structuredReturn(true, 200, 'Profile status updated successfully', {
             profile: editResult.data
         })
@@ -547,34 +534,27 @@ export const adminEditApp = async (
         const permissionCheck = await checkAppOperatorPermission(operator, existingApp, patch.isInternal !== undefined)
         if (!permissionCheck.status) return permissionCheck
         const updateParams: UpdateAppParams = {}
-        const changes: RecordChange = {}
 
         if (patch.status !== undefined) {
             updateParams.status = patch.status
-            changes.status = { former: existingApp.status, current: patch.status }
         }
 
         if (patch.isInternal !== undefined) {
             updateParams.isInternal = patch.isInternal
-            changes.isInternal = { former: existingApp.isInternal, current: patch.isInternal }
         }
 
         const infoPatch: NonNullable<UpdateAppParams['info']> = {}
         if (patch.name !== undefined) {
             infoPatch.name = patch.name
-            changes.name = { former: existingApp.name, current: patch.name }
         }
         if (patch.description !== undefined) {
             infoPatch.description = patch.description
-            changes.description = { former: existingApp.description ?? null, current: patch.description }
         }
         if (patch.iconURL !== undefined) {
             infoPatch.iconURL = patch.iconURL
-            changes.appIcon = { former: existingApp.appIcon ?? null, current: patch.iconURL }
         }
         if (patch.appURL !== undefined) {
             infoPatch.appURL = patch.appURL
-            changes.appUrl = { former: existingApp.appUrl ?? null, current: patch.appURL }
         }
         if (Object.keys(infoPatch).length > 0) {
             updateParams.info = infoPatch
@@ -586,10 +566,6 @@ export const adminEditApp = async (
                 return structuredReturn(false, 400, 'Invalid callback URL provided')
             }
             updateParams.callbackUrls = normalized.data
-            changes.callbackUrls = {
-                former: existingApp.callbackUrls.join(','),
-                current: normalized.data.join(',')
-            }
         }
 
         if (patch.scopes !== undefined) {
@@ -599,25 +575,12 @@ export const adminEditApp = async (
             }
             const normalizedScopes = AppIdentityScopeHelper.normalize(patch.scopes as AppScope[])
             updateParams.scopes = normalizedScopes
-            changes.scopes = {
-                former: existingApp.scopes.join(','),
-                current: normalizedScopes.join(',')
-            }
         }
 
         const editResult = await editApp(appId, updateParams, true)
         if (!editResult.status) {
             return structuredReturn(false, editResult.code || 500, editResult.message || 'Failed to update app')
         }
-
-        AuditService.recordAudit({
-            action: 'user.app.update.success',
-            details: {
-                appId,
-                changes
-            },
-            userId: existingApp.createdByUserId ?? undefined
-        })
 
         const updatedApp = await findApp(appId)
         return structuredReturn(true, 200, 'App updated successfully', updatedApp.data ?? null)

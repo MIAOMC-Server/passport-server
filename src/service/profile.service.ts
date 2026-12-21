@@ -1,4 +1,5 @@
 import { Profile } from '@generated/prisma/browser'
+import { RecordChange } from '@passport-types/audit.type'
 import { buildCacheKey } from '@passport-types/cache.type'
 import { runInTransaction } from '@repo/index.repo'
 import { readProfileByPlayerUUID } from '@repo/player.repo'
@@ -37,40 +38,74 @@ export const createProfile = async (userId: string, playerUUID: string, isPrimar
 
     try {
         const checkPlayerExistResult = await readProfileByPlayerUUID(playerUUID)
-        if (!checkPlayerExistResult.status)
-            return structuredReturn(
-                false,
-                checkPlayerExistResult.code || 500,
-                checkPlayerExistResult.message || 'Failed to check existing profile by playerUUID'
-            )
+        if (!checkPlayerExistResult.status) {
+            const errorReason = checkPlayerExistResult.message || 'Failed to check existing profile by playerUUID'
+            AuditService.recordAudit({
+                action: 'user.profile.create.failed',
+                details: { userId, errorReason },
+                userId
+            })
+            return structuredReturn(false, checkPlayerExistResult.code || 500, errorReason)
+        }
 
-        if (checkPlayerExistResult.data?.profile)
+        if (checkPlayerExistResult.data?.profile) {
+            AuditService.recordAudit({
+                action: 'user.profile.create.failed',
+                details: { userId, errorReason: 'Profile already exists for this playerUUID' },
+                userId
+            })
             return structuredReturn(false, 400, 'Profile already exists for this playerUUID')
+        }
 
         const findExistingResult = await readUserProfileList('id', userId)
-        if (!findExistingResult.status)
-            return structuredReturn(
-                false,
-                findExistingResult.code || 500,
-                findExistingResult.message || 'Failed to check existing profile by playerUUID'
-            )
+        if (!findExistingResult.status) {
+            const errorReason = findExistingResult.message || 'Failed to check existing profile by playerUUID'
+            AuditService.recordAudit({
+                action: 'user.profile.create.failed',
+                details: { userId, errorReason },
+                userId
+            })
+            return structuredReturn(false, findExistingResult.code || 500, errorReason)
+        }
 
         if (isPrimary) {
             const hasPrimary = findExistingResult.data?.some((profile) => profile.isPrimary)
-            if (hasPrimary)
-                return structuredReturn(
-                    false,
-                    400,
-                    'User already has a primary profile. Cannot create another primary profile.'
-                )
+            if (hasPrimary) {
+                const errorReason = 'User already has a primary profile. Cannot create another primary profile.'
+                AuditService.recordAudit({
+                    action: 'user.profile.create.failed',
+                    details: { userId, errorReason },
+                    userId
+                })
+                return structuredReturn(false, 400, errorReason)
+            }
         }
 
         const insertResult = await insertProfile(userId, playerUUID, isPrimary)
-        if (!insertResult.status || !insertResult.data)
-            return structuredReturn(false, 500, insertResult.message || 'Failed to create profile')
+        if (!insertResult.status || !insertResult.data) {
+            const errorReason = insertResult.message || 'Failed to create profile'
+            AuditService.recordAudit({
+                action: 'user.profile.create.failed',
+                details: { userId, errorReason },
+                userId
+            })
+            return structuredReturn(false, 500, errorReason)
+        }
+
+        AuditService.recordAudit({
+            action: 'user.profile.create.success',
+            details: { profileId: insertResult.data.id, userId },
+            userId,
+            profileId: insertResult.data.id
+        })
 
         return structuredReturn(true, 201, 'Profile created successfully', insertResult.data)
     } catch (err) {
+        AuditService.recordAudit({
+            action: 'user.profile.create.failed',
+            details: { userId, errorReason: err instanceof Error ? err.message : 'Unknown error' },
+            userId
+        })
         return serviceErrorHandler(err, 'service/profile', 'Error creating profile')
     } finally {
         await unlockOperation(lockKey, lockToken)
@@ -78,16 +113,35 @@ export const createProfile = async (userId: string, playerUUID: string, isPrimar
 }
 
 // 这个函数不太对劲，后期考虑添加 Profile -> introspectToken 的 redis set
-export const removeProfile = async (profileId: string) => {
+export const removeProfile = async (profileId: string, reason: string = 'User requested profile deletion') => {
     logger.debug('service/profile', 'Removing profile', { profileId })
 
     try {
         const deleteResult = await deleteProfile(profileId)
-        if (!deleteResult.status)
-            return structuredReturn(false, 500, deleteResult.message || 'Failed to remove profile')
+        if (!deleteResult.status) {
+            const errorReason = deleteResult.message || 'Failed to remove profile'
+            AuditService.recordAudit({
+                action: 'user.profile.delete.failed',
+                details: { profileId, errorReason },
+                profileId
+            })
+            return structuredReturn(false, 500, errorReason)
+        }
+
+        AuditService.recordAudit({
+            action: 'user.profile.delete.success',
+            details: { profileId, reason },
+            userId: (deleteResult.data as { userId?: string } | null)?.userId,
+            profileId
+        })
 
         return structuredReturn(true, 200, 'Profile removed successfully')
     } catch (err) {
+        AuditService.recordAudit({
+            action: 'user.profile.delete.failed',
+            details: { profileId, errorReason: err instanceof Error ? err.message : 'Unknown error' },
+            profileId
+        })
         return serviceErrorHandler(err, 'service/profile', 'Error removing profile')
     }
 }
@@ -105,12 +159,64 @@ export const editProfile = async (profileId: string, patch: ProfileUpdatePatch) 
     )
     if (!lockResult.status) return lockResult
 
+    let existingUserId: string | undefined
+
     try {
+        const existingResult = await readProfile('id', profileId)
+        if (!existingResult.status || !existingResult.data) {
+            const errorReason = existingResult.message || 'Profile not found'
+            AuditService.recordAudit({
+                action: 'user.profile.update.failed',
+                details: { profileId, errorReason },
+                profileId
+            })
+            return structuredReturn(false, existingResult.code || 500, errorReason)
+        }
+
+        const existingProfile = existingResult.data
+        existingUserId = existingProfile.userId
+
+        const changes: RecordChange = {}
+        if (patch.status !== undefined) {
+            changes.status = { former: existingProfile.status, current: patch.status }
+        }
+        if (patch.statusReason !== undefined) {
+            changes.statusReason = {
+                former: existingProfile.statusReason ?? null,
+                current: patch.statusReason ?? null
+            }
+        }
+        if (patch.isPrimary !== undefined) {
+            changes.isPrimary = { former: existingProfile.isPrimary, current: patch.isPrimary }
+        }
+
         const updateResult = await updateProfile(profileId, patch)
-        if (!updateResult.status) return structuredReturn(false, 500, updateResult.message || 'Failed to edit profile')
+        if (!updateResult.status) {
+            const errorReason = updateResult.message || 'Failed to edit profile'
+            AuditService.recordAudit({
+                action: 'user.profile.update.failed',
+                details: { profileId, errorReason },
+                userId: existingUserId,
+                profileId
+            })
+            return structuredReturn(false, 500, errorReason)
+        }
+
+        AuditService.recordAudit({
+            action: 'user.profile.update.success',
+            details: { profileId, changes },
+            userId: existingUserId,
+            profileId
+        })
 
         return structuredReturn(true, 200, 'Profile edited successfully', updateResult.data)
     } catch (err) {
+        AuditService.recordAudit({
+            action: 'user.profile.update.failed',
+            details: { profileId, errorReason: err instanceof Error ? err.message : 'Unknown error' },
+            userId: existingUserId,
+            profileId
+        })
         return serviceErrorHandler(err, 'service/profile', 'Error editing profile')
     } finally {
         await unlockOperation(lockKey, lockToken)
@@ -204,8 +310,13 @@ export const transferPrimaryProfile = async (userId: string, pendingToSetPrimary
 
         if (!readProfileResult.data.length) return structuredReturn(false, 404, 'No profiles found for user')
 
-        if (!readProfileResult.data.some((profile) => profile.id === pendingToSetPrimaryProfileId))
+        if (!readProfileResult.data.some((profile) => profile.id === pendingToSetPrimaryProfileId)) {
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.user.profile.profileThatNotBelongToUser',
+                details: { userId, profileId: pendingToSetPrimaryProfileId }
+            })
             return structuredReturn(false, 403, 'This profile does not belong to the user')
+        }
 
         const currentPrimary = readProfileResult.data.find((profile) => profile.isPrimary)
 

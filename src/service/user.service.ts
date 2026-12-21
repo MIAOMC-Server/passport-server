@@ -184,12 +184,25 @@ export const editUser = async (userId: string, patch: UpdateUserPatch) => {
         if (normalizedPatch.password) {
             const passwdCheckResult = await checkPasswd(normalizedPatch.password)
             if (!passwdCheckResult.status) {
-                return structuredReturn(false, 400, passwdCheckResult.message || 'Password does not meet requirements')
+                const errorReason = passwdCheckResult.message || 'Password does not meet requirements'
+                AuditService.recordAudit({
+                    action: 'user.account.update.failed',
+                    details: { userId, errorReason },
+                    userId
+                })
+                return structuredReturn(false, 400, errorReason)
             }
 
             const passwdHashResult = await hashPasswd(normalizedPatch.password)
-            if (!passwdHashResult.status || !passwdHashResult.data)
-                return structuredReturn(false, 500, passwdHashResult.message || 'Failed to hash password')
+            if (!passwdHashResult.status || !passwdHashResult.data) {
+                const errorReason = passwdHashResult.message || 'Failed to hash password'
+                AuditService.recordAudit({
+                    action: 'user.account.update.failed',
+                    details: { userId, errorReason },
+                    userId
+                })
+                return structuredReturn(false, 500, errorReason)
+            }
 
             hashedPasswd = passwdHashResult.data as string
         }
@@ -203,7 +216,15 @@ export const editUser = async (userId: string, patch: UpdateUserPatch) => {
         }
 
         const updateResult = await updateUser(userId, finalUpdateData)
-        if (!updateResult.status) return structuredReturn(false, 500, updateResult.message || 'Failed to update user')
+        if (!updateResult.status) {
+            const errorReason = updateResult.message || 'Failed to update user'
+            AuditService.recordAudit({
+                action: 'user.account.update.failed',
+                details: { userId, errorReason },
+                userId
+            })
+            return structuredReturn(false, 500, errorReason)
+        }
 
         // 这些字段的更新不记录到变更详情中
         const excludedFields = ['lastLoginAt']
@@ -241,6 +262,11 @@ export const editUser = async (userId: string, patch: UpdateUserPatch) => {
         const safeUsrData = omitDeepKeys(updateResult.data, ['password'])
         return structuredReturn(true, 200, 'User updated successfully', safeUsrData)
     } catch (err) {
+        AuditService.recordAudit({
+            action: 'user.account.update.failed',
+            details: { userId, errorReason: err instanceof Error ? err.message : 'Unknown error' },
+            userId
+        })
         return serviceErrorHandler(err, 'service/user', 'Error editing user')
     } finally {
         await unlockOperation(lockKey, lockToken)

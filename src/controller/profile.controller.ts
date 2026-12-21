@@ -1,6 +1,7 @@
 import { Profile } from '@generated/prisma/browser'
 import { processProfileFetchList } from '@processor/profile.processor'
 import { ProfileChangePrimaryRequest, ProfileIdParams } from '@schema/profile.schema'
+import { AuditService } from '@service/audit.service'
 import { PassportGuard } from '@service/passportguard.service'
 import { findProfileWithPlayer, transferPrimaryProfile } from '@service/profile.service'
 import { omitDeepKeys, structuredResponse } from '@util/common.util'
@@ -38,6 +39,10 @@ export const fetchProfileHandler = async (req: FastifyRequest<{ Params: ProfileI
 
         if (findResult.data.userId !== sessionData.userId) {
             PassportGuard.count('user.profile.oauth.readThatNotBelongToUser')
+            AuditService.recordSecurityLog({
+                action: 'security.dangerouslyRequest.user.profile.profileThatNotBelongToUser',
+                details: { userId: sessionData.userId, profileId }
+            })
             return reply.status(403).send(structuredResponse(false, 403, 'Forbidden: Profile does not belong to user'))
         }
 

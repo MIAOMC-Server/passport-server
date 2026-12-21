@@ -42,12 +42,14 @@ export const createSiteOption = async <A extends SiteOptions>(optionKey: A, valu
     logger.debug('service/site', 'Creating site option', { optionKey, value })
     try {
         const insertResult = await insertSiteOption(optionKey, value)
-        if (!insertResult.status || !insertResult.data)
-            return structuredReturn(
-                false,
-                insertResult.code || 500,
-                insertResult.message || 'Error creating site option'
-            )
+        if (!insertResult.status || !insertResult.data) {
+            const errorReason = insertResult.message || 'Error creating site option'
+            AuditService.recordAudit({
+                action: 'system.site.options.create.failed',
+                details: { optionName: optionKey, errorReason }
+            })
+            return structuredReturn(false, insertResult.code || 500, errorReason)
+        }
 
         // 创建成功后将选项缓存起来，永久有效（除非被更新或删除）
         await cache.insertCachePermanently(cacheKeys.siteOptions(optionKey), value)
@@ -66,6 +68,13 @@ export const createSiteOption = async <A extends SiteOptions>(optionKey: A, valu
             key: insertResult.data.key
         })
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'system.site.options.create.failed',
+            details: {
+                optionName: optionKey,
+                errorReason: error instanceof Error ? error.message : 'Unknown error'
+            }
+        })
         return serviceErrorHandler(error, 'service/site', 'Error creating site option')
     }
 }
@@ -205,22 +214,25 @@ export const editSiteOption = async <A extends SiteOptions>(optionKey: A, value:
         // 直接读库获取旧值（不经缓存）。读库失败必须中止：不能把故障误判成“选项不存在”再去 create
         const formerResult = await readSiteOption(optionKey)
         if (!formerResult.status) {
-            return structuredReturn(
-                false,
-                formerResult.code || 500,
-                formerResult.message || 'Error reading site option before update'
-            )
+            const errorReason = formerResult.message || 'Error reading site option before update'
+            AuditService.recordAudit({
+                action: 'system.site.options.update.failed',
+                details: { errorReason }
+            })
+            return structuredReturn(false, formerResult.code || 500, errorReason)
         }
         const formerValue = formerResult.code === 404 ? null : ((formerResult.data as AuditValue | undefined) ?? null)
 
         // updateSiteOption 内部是 upsert：选项不存在时自动创建，并发首次写入也不会触发主键冲突
         const updateResult = await updateSiteOption(optionKey, value)
-        if (!updateResult.status || !updateResult.data)
-            return structuredReturn(
-                false,
-                updateResult.code || 500,
-                updateResult.message || 'Error updating site option'
-            )
+        if (!updateResult.status || !updateResult.data) {
+            const errorReason = updateResult.message || 'Error updating site option'
+            AuditService.recordAudit({
+                action: 'system.site.options.update.failed',
+                details: { errorReason }
+            })
+            return structuredReturn(false, updateResult.code || 500, errorReason)
+        }
 
         // 同步刷新永久缓存；刷新失败时退而删除缓存，避免旧值永久滞留
         const cacheKey = cacheKeys.siteOptions(optionKey)
@@ -252,6 +264,10 @@ export const editSiteOption = async <A extends SiteOptions>(optionKey: A, value:
 
         return structuredReturn(true, 200, 'Site option updated successfully', { key: optionKey, value })
     } catch (error) {
+        AuditService.recordAudit({
+            action: 'system.site.options.update.failed',
+            details: { errorReason: error instanceof Error ? error.message : 'Unknown error' }
+        })
         return serviceErrorHandler(error, 'service/site', 'Error updating site option')
     }
 }
