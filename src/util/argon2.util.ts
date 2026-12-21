@@ -280,7 +280,11 @@ export const parseArgon2Phc = (phc: string): ParsedArgon2Phc | null => {
 const derive = (algorithm: crypto.Argon2Algorithm, params: crypto.Argon2Parameters): Promise<Buffer> => {
     return new Promise((resolve, reject) => {
         if (typeof crypto.argon2 !== 'function') {
-            reject(new Error('Current runtime does not support node:crypto argon2 (requires Node.js >= 24.7.0 or Bun)'))
+            reject(
+                new Error(
+                    'Current runtime does not support node:crypto argon2 (requires Node.js >= 24.7.0 or Bun >= 1.5.0)'
+                )
+            )
             return
         }
         crypto.argon2(algorithm, params, (err, derivedKey) => {
@@ -293,12 +297,42 @@ const derive = (algorithm: crypto.Argon2Algorithm, params: crypto.Argon2Paramete
     })
 }
 
+const isSupportedBunVersion = (bunVersion: string): boolean => {
+    const match = /^(\d+)\.(\d+)/.exec(bunVersion)
+    if (!match) return false
+    const major = Number(match[1])
+    const minor = Number(match[2])
+    return major > 1 || (major === 1 && minor >= 5)
+}
+
 /**
- * 启动期前置校验：确保当前运行时支持 node:crypto argon2，且环境变量中的参数合法在安全范围内。
+ * 启动期前置校验：确保当前运行时支持 node:crypto argon2（含实际自检探针），且环境变量中的参数合法在安全范围内。
  */
 export const validateArgon2Runtime = (options: Argon2InstanceOptions = {}) => {
-    if (typeof crypto.argon2 !== 'function') {
-        throw new Error('Current runtime does not support node:crypto argon2 (requires Node.js >= 24.7.0 or Bun)')
+    const bunVersion = process.versions?.bun
+    if (typeof bunVersion === 'string' && !isSupportedBunVersion(bunVersion)) {
+        throw new Error(`Current Bun runtime (${bunVersion}) is unsupported (requires Bun >= 1.5.0)`)
+    }
+    if (typeof crypto.argon2 !== 'function' || typeof crypto.argon2Sync !== 'function') {
+        throw new Error(
+            'Current runtime does not support node:crypto argon2 (requires Node.js >= 24.7.0 or Bun >= 1.5.0)'
+        )
+    }
+    try {
+        crypto.argon2Sync('argon2id', {
+            message: 'argon2-runtime-probe',
+            nonce: Buffer.alloc(16),
+            memory: 8,
+            passes: 1,
+            parallelism: 1,
+            tagLength: 16
+        })
+    } catch (err) {
+        const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+        throw new Error(
+            `Current runtime failed node:crypto argon2 self-test (requires Node.js >= 24.7.0 with OpenSSL >= 3.2 or Bun >= 1.5.0): ${detail}`,
+            { cause: err }
+        )
     }
     resolveHashOptions(options, {})
     resolveMaxConcurrency(options.maxConcurrency)

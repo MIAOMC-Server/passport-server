@@ -98,8 +98,58 @@ class Loggers {
         return omitDeepKeys(data, sensitiveFields)
     }
 
+    serializeErrors(value: unknown, seen = new WeakSet<object>()): unknown {
+        if (value === null || typeof value !== 'object') {
+            return value
+        }
+        if (value instanceof Date || value instanceof RegExp || value instanceof Uint8Array) {
+            return value
+        }
+        if (seen.has(value)) {
+            return '[Circular]'
+        }
+        seen.add(value)
+
+        if (value instanceof Error) {
+            const serialized: Record<string, unknown> = {
+                name: value.name,
+                message: value.message
+            }
+            const errWithMeta = value as Error & { code?: unknown; cause?: unknown }
+            if (errWithMeta.code !== undefined) {
+                serialized.code = errWithMeta.code
+            }
+            if (value.stack !== undefined) {
+                serialized.stack = value.stack
+            }
+            if (errWithMeta.cause !== undefined) {
+                serialized.cause = this.serializeErrors(errWithMeta.cause, seen)
+            }
+            for (const [k, v] of Object.entries(value)) {
+                if (!(k in serialized)) {
+                    serialized[k] = this.serializeErrors(v, seen)
+                }
+            }
+            return serialized
+        }
+
+        if (Array.isArray(value)) {
+            return value.map((item) => this.serializeErrors(item, seen))
+        }
+
+        const output: Record<string, unknown> = {}
+        for (const [k, v] of Object.entries(value)) {
+            output[k] = this.serializeErrors(v, seen)
+        }
+        return output
+    }
+
     log(level: string, domain: string, message: string, args?: ArgType) {
-        const filteredArgs = args && typeof args === 'object' ? this.dataFilter(args as object) : args
+        const serializedArgs = args && typeof args === 'object' ? this.serializeErrors(args) : args
+        const filteredArgs =
+            serializedArgs && typeof serializedArgs === 'object'
+                ? this.dataFilter(serializedArgs as object)
+                : serializedArgs
         const arg = filteredArgs ? this.typeConvertor(filteredArgs) : ''
 
         const logLevel = this.getLogLevel(level)
